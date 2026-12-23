@@ -55,7 +55,7 @@ void main(){
     float st = texture2D(uNoise, vec2(wallU * 0.21, vP.y * 0.018)).g; float dirt = smoothstep(0.52, 0.78, st) * (1.0 - abs(N.y));
     alb *= 0.93 + 0.14 * lo.r; alb = mix(alb, alb * vec3(0.80, 0.76, 0.70), dirt * 0.42); alb *= 0.97 + 0.06 * hi.g; N = bump(N, gg, 0.012 * fade); rough = 0.88;
   } else if (mid < 1.5) { // 콘크리트
-    alb *= 0.80 + 0.36 * lo.r; alb *= 0.90 + 0.18 * hi.g; float st = texture2D(uNoise, vec2(wallU * 0.33, vP.y * 0.03)).g; alb = mix(alb, alb * 0.74, smoothstep(0.5, 0.75, st) * (1.0 - abs(N.y)) * 0.6); N = bump(N, gg + gr * 0.6, 0.014 * fade); rough = 0.9;
+    alb *= 0.84 + 0.28 * lo.r; alb *= 0.95 + 0.09 * hi.g; float st = texture2D(uNoise, vec2(wallU * 0.33, vP.y * 0.03)).g; alb = mix(alb, alb * 0.74, smoothstep(0.5, 0.75, st) * (1.0 - abs(N.y)) * 0.6); N = bump(N, gg * 0.5 + gr * 0.6, 0.009 * fade); rough = 0.9;
   } else if (mid < 2.5) { // 나무
     vec2 g = abs(N.y) > 0.6 ? vP.xz : vec2(wallU, vP.y).yx; float gn = texture2D(uNoise, g * vec2(0.35, 3.2)).g; alb *= 0.72 + 0.52 * gn; vec2 wg = gtex(g * vec2(0.35, 3.2)).zw * vec2(0.35, 3.2); N = bump(N, abs(Ng.y) > 0.6 ? vec3(wg.x, 0.0, wg.y) : vec3(0.0, wg.x, 0.0) + wa * wg.y, 0.007 * fade); rough = 0.7;
   } else if (mid < 3.5) { // 돌축대
@@ -63,7 +63,7 @@ void main(){
     alb *= 0.72 + 0.42 * lo.r + 0.20 * (hi.g - 0.5); alb = mix(alb * vec3(0.52, 0.50, 0.47), alb, e); float ep = 0.012 + dist * 0.0015; vec2 ge = vec2(smoothstep(0.03, 0.22, texture2D(uNoise, (q + vec2(ep, 0.0)) * 0.30).b), smoothstep(0.03, 0.22, texture2D(uNoise, (q + vec2(0.0, ep)) * 0.30).b)) - e; ge /= ep; N = bump(N, (abs(Ng.y) > 0.6 ? vec3(ge.x, 0.0, ge.y) : wa * ge.x + vec3(0.0, ge.y * 1.25, 0.0)) * 0.7 + gg * 0.22, 0.045 * fade); rough = 0.92;
     float moss = smoothstep(0.55, 0.75, lo.r + N.y * 0.2) * 0.5; alb = mix(alb, vec3(0.20, 0.27, 0.10), moss * 0.55);
   } else if (mid < 4.5) { // 옥상 방수칠
-    alb *= 0.80 + 0.34 * lo.r; float puddle = smoothstep(0.55, 0.72, texture2D(uNoise, vP.xz * 0.07).r); alb = mix(alb, alb * 0.72, puddle * 0.55); rough = mix(0.62, 0.30, puddle); alb = mix(alb, vec3(0.52, 0.50, 0.46), smoothstep(0.62, 0.86, hi.r) * 0.28);
+    alb *= 0.80 + 0.34 * lo.r; float puddle = smoothstep(0.55, 0.72, texture2D(uNoise, vP.xz * 0.07).r); alb = mix(alb, alb * 0.72, puddle * 0.55); rough = mix(0.62, 0.30, puddle); vec2 rq = mat2(0.83, -0.56, 0.56, 0.83) * vP.xz; float wr = texture2D(uNoise, rq * 0.163 + 0.13).r * 0.62 + texture2D(uNoise, rq.yx * 0.437 + 0.57).r * 0.26 + texture2D(uNoise, vP.xz * 1.31).g * 0.12; alb = mix(alb, mix(alb * 1.35, vec3(0.50, 0.49, 0.45), 0.55), smoothstep(0.56, 0.70, wr) * 0.55); alb *= 0.95 + 0.08 * texture2D(uNoise, vec2(vP.x * 0.35, vP.z * 3.1)).g; /* 볕에 바랜 자리와 롤러 자국 */
   } else if (mid < 5.5) { // 시멘트 길
     alb *= 0.84 + 0.28 * lo.r; alb *= 0.92 + 0.15 * hi.g; if (abs(N.y) > 0.6) { vec2 j = abs(fract(vP.xz / 1.65 + 0.5) - 0.5) * 1.65; float ln = 1.0 - smoothstep(0.012, 0.03 + dist * 0.0012, min(j.x, j.y)); alb *= 1.0 - 0.34 * ln * fade; vec2 js = (fract(vP.xz / 1.65 + 0.5) - 0.5) * 1.65; float dl = dss(0.012, 0.03 + dist * 0.0012, min(j.x, j.y)); vec3 gl = j.x < j.y ? vec3(sign(js.x) * dl, 0.0, 0.0) : vec3(0.0, 0.0, sign(js.y) * dl); N = bump(N, gg * 0.6 + gr * 0.5 + gl * 0.35, 0.014 * fade);
       float cr = texture2D(uNoise, vP.xz * 0.19 + 0.37).b; alb *= 1.0 - 0.26 * (1.0 - smoothstep(0.0, 0.035, cr)) * smoothstep(0.5, 0.62, lo.r) * fade; } rough = 0.86;

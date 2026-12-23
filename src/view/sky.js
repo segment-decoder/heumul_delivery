@@ -58,13 +58,18 @@ export function makeSkyDome(sea = true) {
   const m = new T.ShaderMaterial({
     uniforms: U, side: T.BackSide, depthWrite: false, defines: sea ? { SEA: 1 } : {},
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: COMMON + `varying vec3 vD; uniform vec3 uSunDisc; void main(){ vec3 d = normalize(vD); vec3 e = vec3(d.x, max(d.y, 0.0), d.z);
+    fragmentShader: COMMON + `varying vec3 vD; uniform vec3 uSunDisc;
+      float h1(float x){ return fract(sin(x * 127.1 + 3.1) * 43758.5453); } float n1(float x){ float i = floor(x), f = fract(x); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(h1(i), h1(i + 1.0), f); }
+      float isle(float az, float f){ float x = az * (2.6 + f * 1.3) + f * 13.7 + 40.0, e = smoothstep(0.50 + 0.05 * f, 0.92, n1(x) * 0.75 + n1(x * 2.1 + 5.0) * 0.38); float r = 0.62 * n1(x * 3.7 + 2.0) + 0.28 * n1(x * 8.3 + 7.0) + 0.07 * n1(x * 21.0) + 0.03 * n1(x * 47.0); return e * (0.35 + 0.95 * r) * (f < 0.5 ? 0.048 : f < 1.5 ? 0.036 : 0.019); }
+      void main(){ vec3 d = normalize(vD); vec3 e = vec3(d.x, max(d.y, 0.0), d.z);
       vec2 uv = skyUV(normalize(e)); vec3 c = textureLod(uSky, uv, 0.0).rgb; float mu = dot(d, uSunDir); c += uSunDisc * smoothstep(0.99955, 0.9998, mu) + uSunDisc * vec3(0.111, 0.108, 0.106) * pow(sat(mu), 700.0) * 1.2;
 #ifdef SEA
       vec3 hz = horizonCol(d); c = mix(hz, c, smoothstep(0.0, 0.07, d.y));
-      // 수평선에 걸친 섬 두 겹
-      { float az = atan(d.z, d.x), w = fwidth(d.y) * 0.8 + 1e-5; vec2 q = vec2(az * 0.9, 0.31); float m1 = texture2D(uNoise, q * vec2(0.55, 1.0)).r, m2 = texture2D(uNoise, q * vec2(3.7, 1.0) + 0.2).g, m3 = texture2D(uNoise, q * vec2(0.8, 1.0) + 0.47).r;
-        float h2 = smoothstep(0.55, 0.72, m3) * (0.030 + 0.012 * m2), h1 = smoothstep(0.58, 0.70, m1) * (0.024 + 0.020 * (m2 - 0.35)); c = mix(c, hz * vec3(0.74, 0.84, 0.93), smoothstep(h2 + w, h2 - w, d.y) * step(0.0005, h2)); c = mix(c, hz * vec3(0.50, 0.65, 0.76), smoothstep(h1 + w, h1 - w, d.y) * step(0.0005, h1)); }
+      // 수평선에 걸친 섬 세 겹: 오래 깎여 둥근 능선, 아래는 물안개에 잠기고 볕 드는 쪽 등성이가 살짝 밝다
+      { float az = atan(d.z, d.x), w = fwidth(d.y) * 0.9 + 1e-5; vec2 sd = normalize(uSunDir.xz);
+        for (int i = 0; i < 3; i++) { float f = float(i), h = isle(az, f), k = smoothstep(h + w, h - w, d.y) * smoothstep(0.0004, 0.0016, h); if (k <= 0.0) continue;
+          float y = d.y / max(h, 1e-4), e = 0.004, sl = (isle(az + e, f) - isle(az - e, f)) / (2.0 * e), fold = n1(az * (26.0 + 9.0 * f) + y * 1.7 + f * 9.1) - 0.5 + (n1(az * (61.0 + 20.0 * f) - y * 2.3 + 4.0) - 0.5) * 0.5;
+          vec3 b = hz * (f < 0.5 ? vec3(0.80, 0.88, 0.95) : f < 1.5 ? vec3(0.62, 0.74, 0.84) : vec3(0.42, 0.55, 0.60)); float lit = clamp(-sl * 1.6 * sign(d.x * sd.y - d.z * sd.x) + fold * 0.9, -1.0, 1.0); b *= 1.0 + lit * (0.04 + 0.05 * f); b = mix(b, uFogCol * 0.98, 0.10 + (0.62 - 0.16 * f) * exp(-d.y / (0.0065 - 0.0012 * f))); c = mix(c, b, k); } }
       c = mix(c, seaFar(d), smoothstep(0.0, -fwidth(d.y) * 1.5, d.y));
 #else
       c = mix(uFogCol, c, smoothstep(-0.02, 0.10, d.y));

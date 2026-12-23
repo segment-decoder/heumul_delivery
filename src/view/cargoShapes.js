@@ -39,12 +39,12 @@ const MAKE = {
       L[1](x, y, z, t[1]); L[2](x, y, z, t[2]); L[3](x, y, z, t[3]);
       const n0 = cone(...t[1], 0, -0.12, 0.0, 0, 0.95, 0, 0.30, 0.205), n1 = cone(...t[2], 0, 0, 0, 0, 0.95, 0, 0.205, 0.165), n2 = smin(cone(...t[3], 0, 0, 0, 0, 0.92, 0, 0.165, 0.14), head(...t[3]), 0.09);
       return [r, n0, n1, n2]; };
-    const mane = (x, y, z) => { let m = 9; for (const [i, h, r0, r1] of [[1, 0.95, 0.30, 0.205], [2, 0.95, 0.205, 0.165], [3, 1.12, 0.165, 0.17]]) { const q = L[i](x, y, z, t[i]); const u = Math.max(0, Math.min(1, q[1] / h)), rr = r0 + (r1 - r0) * u; const yy = q[1] < 0 ? q[1] : q[1] > h ? q[1] - h : 0; m = smin(m, Math.hypot(Math.max(0, Math.abs(q[0]) - 0.012), Math.max(0, Math.abs(q[2] + rr + 0.02) - 0.05), yy) - 0.026, 0.02); } return m; };
+    const mane = (x, y, z) => { let m = 9; for (const [i, h, r0, r1] of [[1, 0.95, 0.30, 0.205], [2, 0.95, 0.205, 0.165], [3, 1.12, 0.165, 0.17]]) { const q = L[i](x, y, z, t[i]); const u = Math.max(0, Math.min(1, q[1] / h)), rr = r0 + (r1 - r0) * u; const lo = i === 1 ? 0.34 : 0, yy = q[1] < lo ? q[1] - lo : q[1] > h ? q[1] - h : 0; m = smin(m, Math.hypot(Math.max(0, Math.abs(q[0]) - 0.012), Math.max(0, Math.abs(q[2] + rr + 0.02) - 0.05), yy) - 0.026, 0.02); } return m; };
     const f = (x, y, z) => { const p = parts(x, y, z); return smin(smin(smin(smin(p[0], p[1], 0.22), p[2], 0.05), p[3], 0.05), mane(x, y, z), 0.02); };
     const g = meshSDF(f, [-0.6, -0.04, -1.12, 0.6, 5.05, 1.75], 0.042); skinGeo(g, parts, [-1, 0, 1, 2], 0.09);
     { // 목은 마디 셋이 넓게 섞여 호스처럼 휜다
       const P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), p = parts(x, y, z), s = L[1](x, y, z, [0, 0, 0])[1]; const nk = sst(0.16, -0.05, Math.min(p[1], p[2], p[3]) - p[0]), a = sst(-0.30, 0.42, s) * nk, b = sst(0.45, 1.45, s), c = sst(1.42, 2.30, s); SI.setXYZW(i, 0, 1, 2, 3); SW.setXYZW(i, 1 - a, a * (1 - b), a * b * (1 - c), a * b * c); } }
-    const cream = C('#f7dfa6'), white = C('#fbf0d6'), dark = C('#3b2417'), pink = C('#e9a694'), maneC = C('#9a5426');
+    const cream = C('#f7dfa6'), white = C('#fbf0d6'), dark = C('#3b2417'), pink = C('#e9a694'), maneC = C('#7d4420');
     paintGeo(g, (x, y, z) => { // 거칠기 + 2×무늬 세기
       const h = L[3](x, y, z, [0, 0, 0]); const isM = mane(x, y, z) < 0.012; if (isM && parts(x, y, z).every((d) => d > 0.006)) return [...maneC, 0.85];
       if (y < 0.115) return [...dark, 0.35]; if (z < -0.86 && y < 1.13) return [...dark, 0.8];
@@ -56,7 +56,7 @@ const MAKE = {
   },
   sloth() {
     const M = restMats('sloth'), L = M.map(local), t = M.map(() => []);
-    const claw = (q, i) => { let d = 9; for (const s of [-1, 0, 1]) d = Math.min(d, cone(q[0], q[1], q[2], s * 0.058, -0.52, 0.05, s * 0.072, -0.76, 0.17, 0.034, 0.013)); void i; return d; };
+    const claw = (q, i) => { let d = 9; for (const s of [-1, 0, 1]) d = Math.min(d, smin(cone(q[0], q[1], q[2], s * 0.066, -0.50, 0.05, s * 0.080, -0.72, 0.10, 0.046, 0.038), cone(q[0], q[1], q[2], s * 0.080, -0.72, 0.10, s * 0.074, -0.83, 0.25, 0.038, 0.011), 0.01)); void i; return d; };
     const parts = (x, y, z) => { let r = ell(x, y, z, 0, 0.74, 0.0, 0.5, 0.62, 0.46); r = smin(r, ell(x, y, z, 0, 1.18, 0.02, 0.38, 0.36, 0.34), 0.2); r = smin(r, ell(x, y, z, 0, 1.70, 0.15, 0.43, 0.385, 0.385), 0.13); r = smin(r, ell(x, y, z, 0, 1.63, 0.47, 0.16, 0.115, 0.1), 0.1); r = smin(r, cone(x, y, z, 0, 2.02, 0.08, 0.05, 2.17, 0.16, 0.09, 0.02), 0.09); r = Math.max(r, -y);
       const o = [r]; for (let i = 1; i < M.length; i++) { const q = L[i](x, y, z, t[i]), leg = i > 4, a = (i - 1) % 2; const r0 = leg ? 0.175 : 0.155; o.push(a === 0 ? cone(...q, 0, 0.0, 0, 0, -0.54, 0, r0 + 0.02, r0 - 0.012) : smin(cone(...q, 0, 0, 0, 0, leg ? -0.36 : -0.44, 0, r0 - 0.012, r0 - 0.03), ell(...q, 0, leg ? -0.41 : -0.5, 0.03, 0.115, 0.12, 0.12), 0.05)); } return o; };
     const claws = (x, y, z) => { let d = 9; for (const i of [2, 4, 6, 8]) { const q = L[i](x, y, z, t[i]); if (i > 4) q[1] -= 0.09; d = Math.min(d, claw(q, i)); } return d; };
