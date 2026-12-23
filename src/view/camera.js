@@ -23,7 +23,7 @@ export class CameraRig {
       if (o.mode === 'fall') { const c2 = o.lastCargo; A.lerp(c2, 0.8); P.y += 1.2; F = 44; }
       if (o.mode === 'ascend') { const c2 = o.lastCargo; A.lerp(c2, 0.85); F = 50; }
       if (o.mode === 'break') { A.lerp(o.lastCargo, 0.7); F = 42; }
-      if (o.mode === 'ok') { P.set(44.6, 12.2, L.pad.z + 2.6); A.set(50.6, 10.9, L.pad.z); F = tall ? 64 : 44; }
+      if (o.mode === 'ok') { P.set(43.2 - tall * 1.6, 11.75, L.pad.z + 0.9); A.set(50.2, 10.65 + (o.tall ? 0.7 : 0) - tall * 1.2, L.pad.z); F = tall ? 66 : 42 + (o.tall ? 6 : 0); }
     }
     return { P, A, F };
   }

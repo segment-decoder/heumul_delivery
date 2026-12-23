@@ -108,9 +108,10 @@ export class CharacterView {
       if (holding) { const g = p.grips.find((g2) => g2.side === a.side) || p.grips[0]; hand = g.world; stiff = 1; }
       else if (a.slap > 0.16) { hand = V(a.side * 0.1, 0.2, 0.33).applyQuaternion(c[2].q).add(hdB); stiff = 0.42; }
       else if (reach) { const wob = Math.sin(this.t * 9 + a.side) * 0.03; hand = p.leverHold ? V(3.7 + a.side * 0.05, 13.25 - (game?.phase === 'spin' ? 0.55 : 0), 0.95) : W(a.side * 0.2, 0.92 + wob, 0.74); stiff = 0.3; }
+      else if (p.cheer && !down && !gone) { const k = Math.sin(this.t * 13 + a.side * 0.6 + this.idx * 1.7); hand = W(a.side * (0.40 + 0.07 * k), 1.80 + 0.05 * Math.cos(this.t * 13), 0.06); stiff = 0.34; }
       const L = holding ? Math.max(ARM, sh.distanceTo(hand)) : ARM, seg = L / (NODES - 1); a.thick += ((holding ? clamp(Math.pow(ARM / L, 0.62), 0.42, 1) : 1) - a.thick) * 0.35;
       for (let i = 1; i < NODES; i++) { const n = a.n[i], o = a.o[i], dx = (n.x - o.x) * 0.975, dy2 = (n.y - o.y) * 0.975, dz = (n.z - o.z) * 0.975; o.copy(n); const vm = Math.hypot(dx, dy2, dz), lim = 0.3, k = vm > lim ? lim / vm : 1; n.x += dx * k; n.y += dy2 * k - (holding ? 7 : 15) * dt * dt; n.z += dz * k; }
-      a.n[0].copy(sh); if (hand) { const h = a.n[NODES - 1]; if (stiff === 1) h.copy(hand); else { h.lerp(hand, stiff); if (reach) for (let i = 1; i < NODES - 1; i++) a.n[i].lerp(_v.copy(sh).lerp(hand, i / (NODES - 1)), 0.22); } }
+      a.n[0].copy(sh); if (hand) { const h = a.n[NODES - 1]; if (stiff === 1) h.copy(hand); else { h.lerp(hand, stiff); if (reach || p.cheer) for (let i = 1; i < NODES - 1; i++) a.n[i].lerp(_v.copy(sh).lerp(hand, i / (NODES - 1)), 0.22); } }
       for (let it = 0; it < 9; it++) {
         for (let i = 0; i < NODES - 1; i++) { const A = a.n[i], B = a.n[i + 1]; _v.subVectors(B, A); const d = _v.length() || 1e-6, e = (d - seg) / d; const wa = i === 0 ? 0 : 0.5, wb = i + 1 === NODES - 1 && stiff === 1 ? 0 : 0.5, w = wa + wb || 1; A.addScaledVector(_v, e * wa / w); B.addScaledVector(_v, -e * wb / w); }
         // 몸통 속으로 안 들어가게
@@ -120,7 +121,7 @@ export class CharacterView {
     if (fresh) { this.prev.forEach((b, i) => { b.p.copy(c[i].p); b.q.copy(c[i].q); b.s.copy(c[i].s); }); for (const a of this.arms) { a.psh.copy(a.sh); a.pn.forEach((n, i) => n.copy(a.n[i])); } }
     // 표정
     const F = this.face; this.blinkT -= dt; if (this.blinkT < 0) this.blinkT = 1.6 + ((this.t * 7.3) % 1) * 3; const bl = this.blinkT < 0.13 ? 1 : 0; F.blink += (bl - F.blink) * 0.6; this.shock = Math.max(0, this.shock - dt);
-    const sq = holding ? clamp((p.stretch - 0.35) * 1.7, 0, 1) : down ? 1 : this.arms[0].slap > 0 ? 1 : 0; F.squint += (sq - F.squint) * 0.3; F.gasp += ((this.shock > 0 || gone ? 1 : 0) - F.gasp) * 0.4;
+    const sq = p.cheer ? (Math.sin(this.t * 2.6 + this.idx) > -0.35 ? 1 : 0) : holding ? clamp((p.stretch - 0.35) * 1.7, 0, 1) : down ? 1 : this.arms[0].slap > 0 ? 1 : 0; F.squint += (sq - F.squint) * 0.3; F.gasp += ((this.shock > 0 || gone ? 1 : 0) - F.gasp) * 0.4;
   }
 
   render(al, dt) {

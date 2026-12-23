@@ -8,7 +8,8 @@ import { Gate } from './gate.js';
 import { findCulprit, GRADE } from './culprit.js';
 import { drawCombo, makeCombo } from './words.js';
 import { mulberry32 } from './rng.js';
-import { V, Quaternion, clamp } from './mathx.js';
+import { V, Quaternion, clamp, wrapPi, quatToRotVec } from './mathx.js';
+const _q = new Quaternion(), _q2 = new Quaternion(), UPV = V(0, 1, 0);
 
 export const DT = 1 / 60, SUB = 2;
 export const LEVER = { x: 3.7, y: 13.1, z: 0.75 };
@@ -118,7 +119,7 @@ export class Game {
   step(inputs) {
     this.time += DT; this.phaseT += DT; this.frame++;
     this.players.forEach((p, i) => { const s = inputs?.[p.idx] ?? inputs?.[i]; if (s) Object.assign(p.input, s); });
-    this._flow();
+    this._flow(); this._cheer();
     const cg = this.cargo;
     const frozen = this.phase === 'receipt';
     this.holders = this.players.filter((p) => p.grips).length;
@@ -253,10 +254,29 @@ export class Game {
     if (kind === 'break') { this._clearCargoSoon = true; }
   }
   _succeed() {
-    this.phase = 'ending'; this.phaseT = 0; const g = GRADE(this.hp); this.streak++; this.newBest = this.streak > this.best; this.best = Math.max(this.best, this.streak);
+    this.phase = 'ending'; this.phaseT = 0; for (const p of this.players) { p.spot = undefined; p.there = false; p.hopT = 0; } const g = GRADE(this.hp); this.streak++; this.newBest = this.streak > this.best; this.best = Math.max(this.best, this.streak);
     const mx = Math.max(...this.players.map((p) => p.holdTime)); const lead = this.players.filter((p) => p.holdTime > mx - 0.25).map((p) => p.idx);
     this._finish({ ok: true, kind: 'ok', state: g.label, stars: g.stars, longest: lead, holdTime: mx });
     this.emit({ t: 'success', stars: g.stars });
+  }
+  // 배달 성공: 물건 양옆으로 비켜서서 화면을 보고 폴짝폴짝 뛴다
+  _cheer() {
+    const on = !!this.result?.ok && (this.phase === 'ending' || this.phase === 'receipt'); if (!on) { for (const p of this.players) p.cheer = 0; return; }
+    const cg = this.cargo; if (cg) { // 물건도 발판 위에 똑바로 서서 얼굴을 내민다
+      cg.active = false; cg.tied = true; const b = cg.root.body, p = b.translation(), r = b.rotation(), v = b.linvel(), w = b.angvel(), k = Math.min(1, this.phaseT * 3), sp = (x, m) => clamp(x * 9, -m, m);
+      const ty = L.pad.y + (cg.standY ?? 1) + 0.05 + 0.5 * Math.sin(Math.min(1, this.phaseT / 0.55) * Math.PI);
+      _q.setFromAxisAngle(UPV, -Math.PI / 2 + ({ cake: 0, glass: 0, fridge: 0.35 }[this.combo.noun.id] ?? 0.55)).multiply(_q2.set(r.x, r.y, r.z, r.w).invert()); quatToRotVec(_q, _b); if (_b.length() > 0.9) _b.setLength(0.9);
+      b.setLinvel({ x: v.x + (sp(L.pad.x + 0.1 - p.x, 4) - v.x) * k * 0.5, y: v.y + (sp(ty - p.y, 5) - v.y) * k * 0.5, z: v.z + (sp(L.pad.z - p.z, 4) - v.z) * k * 0.5 }, true); b.setAngvel({ x: w.x + (_b.x * 9 - w.x) * k * 0.5, y: w.y + (_b.y * 9 - w.y) * k * 0.5, z: w.z + (_b.z * 9 - w.z) * k * 0.5 }, true);
+    }
+    const solo = this.players.length === 1, left = solo ? null : this.players[0].pos.z <= this.players[1].pos.z ? 0 : 1; const t = this.time;
+    for (const p of this.players) {
+      const inp = p.input; inp.grab = false; inp.jump = false; inp.x = inp.z = 0; if (p.state !== 'walk') { p.cheer = 0; continue; }
+      p.spot ??= (solo ? (p.pos.z < L.pad.z ? -1 : 1) : this.players.indexOf(p) === left ? -1 : 1);
+      const dx = 48.55 - p.pos.x, dz = L.pad.z + p.spot * 1.95 - p.pos.z, d = Math.hypot(dx, dz);
+      if (d > 0.22 && !p.there) { const k = Math.min(1, d * 1.6 + 0.25); inp.x = dx / d * k; inp.z = dz / d * k; if (this.phaseT > 1.6 && this.phase === 'ending') p.there = true; continue; }
+      p.there = true; p.cheer = 1; p.yaw += clamp(wrapPi(-Math.PI / 2 - p.spot * 0.42 - p.yaw), -9 * DT, 9 * DT);
+      if (p.grounded && t > (p.hopT ?? 0)) { p.hopT = t + (this.phase === 'ending' ? 0.5 : 1.15) + p.idx * 0.07; p.body.applyImpulse({ x: 0, y: P.mass * 3.3, z: 0 }, true); p.jumpCd = 0.16; }
+    }
   }
   _finish(r) {
     const mostN = Math.max(0, ...this.players.map((p) => p.slips));
@@ -275,14 +295,14 @@ export class Game {
       if (t > 0.6) for (const p of this.players) p.leverHold = false;
       if (t >= 2.95) this._reveal();
     } else if (this.phase === 'reveal') {
-      if (t >= 2) { this.phase = 'carry'; this.phaseT = 0; this.runTime = 0; this.cargo.active = true; this.emit({ t: 'go' }); }
+      if (t >= 2) { this.phase = 'carry'; this.phaseT = 0; this.runTime = 0; this.cargo.active = true; this.cargo.standY = this.cargo.root.body.translation().y - DROP.y; this.emit({ t: 'go' }); }
     } else if (this.phase === 'carry') {
       this.runTime += DT;
       for (const p of this.players) if (p.grips) p.holdTime += DT;
       // 다 같이 포기 2초
       if (this.players.every((p) => p.input.giveup)) { this.giveUp += DT; if (this.giveUp >= 2) this._fail('giveup'); } else this.giveUp = Math.max(0, this.giveUp - DT * 3);
     } else if (this.phase === 'ending') {
-      if (t >= (this.result.ok ? 2.1 : this.result.kind === 'break' ? 1.9 : this.result.kind === 'giveup' ? 0.5 : 1.7)) { this.phase = 'receipt'; this.phaseT = 0; for (const p of this.players) this.release(p, 'end'); this.emit({ t: 'receipt', result: this.result }); }
+      if (t >= (this.result.ok ? 3.0 : this.result.kind === 'break' ? 1.9 : this.result.kind === 'giveup' ? 0.5 : 1.7)) { this.phase = 'receipt'; this.phaseT = 0; for (const p of this.players) this.release(p, 'end'); this.emit({ t: 'receipt', result: this.result }); }
     }
   }
 
