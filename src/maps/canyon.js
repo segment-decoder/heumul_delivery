@@ -45,7 +45,7 @@ export default {
     const n = g.diff.id, l = L.ledge; g.falls = new Belt(g, { kind: 'sand', ax: 'z', ox: 0, oz: l.z1, y: l.y1, slope: -(l.y1 - l.y0) / (l.z1 - l.z0), hw: 2.15, speed: [1.6, 2.5, 3.0, 3.4][n], push: [6, 11, 16, 17.5][n], on: [1.3, 1.7, 1.8, 1.8][n], off: [4.2, 3.2, 2.7, 2.7][n], warn: 0.9, items: l.falls.map((z, i) => ({ u: l.z1 - z, w: l.w, dir: -1, phase: [0, 0.45][i] * [5.5, 4.9, 4.5, 4.5][n] })) });
     const s = L.slab; g.crumble = new Crumble(g, { ax: 'x', ox: s.x0, oz: Z, n: s.n, w: s.w, hw: s.hw, y: s.y, solid: s.solid[n], hold: [2.4, 1.6, 1.35, 1.25][n] + (g.nPlayers > 1 ? 1.5 : 0), back: [2.6, 3, 3, 3][n] });
     const m = L.temple, T = [1.35, 1.15, 0.85, 0.6][n]; g.stomp = new Stomp(g, { ax: 'x', ox: m.x0, oz: Z, y: m.y, hi: 5.4, half: [1.15, 1.95], up: 2.1 * T + 0.5, warn: 0.75, fall: 0.24, down: 0.75, rise: 1.1, dv: [4.2, 4.8, 6.4, 7.6][n], items: m.heads.map((x, i) => ({ u: x - m.x0, phase: [0, 1.9][i] })) });
-    const h = L.hill; g.twist = new Twister(g, { ax: 'x', ox: h.x0, oz: Z, amp: 2.7, period: [10.5, 8.8, 7.0, 6.4][n] + (g.nPlayers > 1 ? [0, 0, 0.3, 0.6][n] : 0), r: 1.15, items: h.tw.map((x, i) => ({ u: x - h.x0, phase: [0, 0.5][i] })) });
+    const h = L.hill; g.twist = new Twister(g, { ax: 'x', ox: h.x0, oz: Z, amp: 2.7, period: [10.5, 8.8, 7.5, 7.0][n] + (g.nPlayers > 1 ? [0, 0, 0.3, 0.6][n] : 0), r: 1.15, items: h.tw.map((x, i) => ({ u: x - h.x0, phase: [0, 0.5][i] })) });
     return [g.falls, g.crumble, g.stomp, g.twist];
   },
   bot: {},
