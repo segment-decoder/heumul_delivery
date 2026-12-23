@@ -56,10 +56,11 @@ void main(){
 }`;
 const LEAF_F = /* glsl */`
 varying vec3 vP, vN; varying vec4 vT; varying vec2 vU; varying float vK; uniform sampler2D uAtlas;
+float bark(vec2 u){ return texture2D(uNoise, vec2(u.x * 0.9, u.y * 0.16)).b + texture2D(uNoise, u * vec2(1.5, 0.6)).g * 0.5; }
 void main(){
   cutaway(vP, gl_FragCoord.xy); vec3 V = normalize(uEye - vP); vec3 N = normalize(vN), alb = vT.rgb; float a = 1.0, thin = 0.0;
   if (vK >= 0.0) { vec4 t = texture2D(uAtlas, vU); a = t.a; alb *= t.rgb * t.rgb * 0.86; thin = vT.a >= 2.0 ? 0.0 : 1.0; }
-  else { float b = texture2D(uNoise, vec2(vU.x * 0.9, vU.y * 0.16)).b, h = texture2D(uNoise, vU * vec2(1.5, 0.6)).g; alb *= 0.55 + 0.55 * smoothstep(0.02, 0.3, b) + 0.35 * (h - 0.5); vec3 dx = dFdx(vP), dy = dFdy(vP); float hh = b + h * 0.5; vec3 r1 = cross(dy, N), r2 = cross(N, dx); float d = dot(dx, r1); N = normalize(abs(d) * N - 0.02 * sign(d) * (dFdx(hh) * r1 + dFdy(hh) * r2) + 1e-9 * N); if (!gl_FrontFacing) N = -N; }
+  else { float b = texture2D(uNoise, vec2(vU.x * 0.9, vU.y * 0.16)).b, h = texture2D(uNoise, vU * vec2(1.5, 0.6)).g; alb *= 0.55 + 0.55 * smoothstep(0.02, 0.3, b) + 0.35 * (h - 0.5); vec3 dx = dFdx(vP), dy = dFdy(vP); float hh = b + h * 0.5; vec2 gu = (vec2(bark(vU + vec2(0.012, 0.0)), bark(vU + vec2(0.0, 0.03))) - hh) / vec2(0.012, 0.03); float hx = dot(gu, dFdx(vU)), hy = dot(gu, dFdy(vU)); vec3 r1 = cross(dy, N), r2 = cross(N, dx); float d = dot(dx, r1); N = normalize(abs(d) * N - 0.02 * sign(d) * (hx * r1 + hy * r2) + 1e-9 * N); if (!gl_FrontFacing) N = -N; }
 #ifdef A2C
   if (vK >= 0.0) { a = clamp((a - 0.5) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0); if (a < 0.02) discard; }
 #else

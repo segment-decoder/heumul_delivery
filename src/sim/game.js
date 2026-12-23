@@ -13,6 +13,8 @@ import { V, Quaternion, clamp } from './mathx.js';
 export const DT = 1 / 60, SUB = 2;
 export const LEVER = { x: 3.7, y: 13.1, z: 0.75 };
 export const DROP = { x: 0, y: 12, z: 6.2 };
+// 등장할 때 카메라(+z) 쪽으로 얼굴이 비스듬히 보이게
+const FACE = { giraffe: 0.6, cake: 0, sloth: 0.35, fridge: 0.45, fish: 0.95, glass: 0 };
 const SPAWN = [{ x: 3.7, y: 12, z: 3.0, yaw: Math.PI }, { x: -2.9, y: 12, z: 5.2, yaw: Math.PI * 0.8 }];
 const _a = V(), _b = V();
 
@@ -81,7 +83,7 @@ export class Game {
 
   _spawnCargo() {
     this._clearCargo();
-    this.cargo = new CargoBody(this.R, this.world, this.combo, V(DROP.x, DROP.y + 5.2, DROP.z), Math.PI, this.players.length === 1 ? 0.5 : 1);
+    this.cargo = new CargoBody(this.R, this.world, this.combo, V(DROP.x, DROP.y + 5.2, DROP.z), FACE[this.combo.noun.id] ?? 0, this.players.length === 1 ? 0.5 : 1);
     this.cargo.active = false;
   }
   _clearCargo() { if (this.cargo) { this.cargo.removeFrom(this.world); this.cargo = null; } for (const p of this.players) p.grips = null; this.holders = 0; }
@@ -141,6 +143,7 @@ export class Game {
           else if (!p.input.grab && p.grips) this.release(p, 'release');
         }
         for (const p of this.players) if (p.grips) p.applyGrips(dt, this);
+        for (const d of cg.doors) d.gripped = this.players.some((p) => p.grips?.some((q) => q.owner.door === d));
         cg.substep(dt, this.holders, (e) => this.emit(e));
         if (cg.flopKick) { cg.flopKick = 0; for (const p of this.players) if (p.grips) p.loose += 0.2 * cg.s * Math.min(1, Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / 2); }
         this.bridge.loadCargo(cg, this.holders > 0);
@@ -230,7 +233,7 @@ export class Game {
     // 손에 들려 있으면 말랑한 팔이 충격을 받아 준다. 놓쳐서 떨어뜨리면 그대로 다 맞는다.
     const held = this.holders > 0; if (held) tough += 0.75;
     const over = dv - tough, top = 52 + (cg.adj === 'fragile' ? 9 * cg.s : 0);
-    let dmg = 0; if (over > 0 && !safe) dmg = Math.min(9.2 * cg.frag * (held ? 0.62 : 1) * Math.pow(over, 1.12), top);
+    let dmg = 0; if (over > 0 && !safe) dmg = Math.min(17 * cg.frag * (held ? 0.62 : 1) * Math.pow(over, 1.12), top);
     this.emit({ t: 'hit', v: dv, pos, dir, dmg });
     if (dmg > 0.8) this._damage(dmg, pos, dir);
   }
@@ -321,7 +324,7 @@ export class Game {
     // 문짝에 맞음
     for (const d of cg.doors) if (d.w > 2.4 && d.hitCd <= 0) {
       for (const p of this.players) {
-        if (p.state !== 'walk') continue;
+        if (p.state !== 'walk' || (p.grips && d.w < 4.6)) continue; // 물건을 쥔 사람은 세게 열릴 때만 맞는다
         const b = cg.root.body, t = b.translation(), r = b.rotation(); const q = new Quaternion(r.x, r.y, r.z, r.w).invert();
         _b.copy(p.pos).sub(t).applyQuaternion(q); if (_b.y < -0.2 || _b.y > 2.4) continue;
         const x = (_b.x - d.hinge[0]) * -d.side, z = _b.z - d.hinge[2], rr = Math.hypot(x, z), a = Math.atan2(z, x);

@@ -236,10 +236,10 @@ export class CargoBody {
     d.hitCd = Math.max(0, d.hitCd - dt); d.blocked = Math.max(0, d.blocked - dt);
     d.g = (d.g ?? 0) + (_v.z - (d.g ?? 0)) * Math.min(1, dt * 22);
     if (d.a <= 0 && d.w <= 0) {
-      if (d.g > GRAV * 0.42 && !d.blocked) { d.w = 1.2; emit({ t: 'doorOpen' }); } else { d.a = 0; d.w = 0; return; }
+      if (d.g > GRAV * 0.42 && !d.blocked && this.touched && !d.gripped) { d.w = 1.2; emit({ t: 'doorOpen' }); } else { d.a = 0; d.w = 0; return; }
     }
     const acc = (_v.x * d.side * s + _v.z * c) * 1.5 / 0.74;
-    d.w += acc * dt; d.w *= 1 - 1.1 * dt; d.w = clamp(d.w, -9, 9);
+    d.w += acc * dt; d.w *= 1 - 1.1 * dt; d.w = clamp(d.w, -9, 9); if (d.gripped) { d.w -= d.a * 90 * dt; d.w *= 1 - Math.min(1, 9 * dt); } // 문짝을 쥔 손이 문을 눌러 닫는다
     if (d.blocked && d.w > 0) d.w = 0;
     d.a += d.w * dt;
     if (d.a > 1.95) { d.a = 1.95; d.w *= -0.3; }

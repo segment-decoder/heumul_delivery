@@ -37,6 +37,8 @@ const MAKE = {
     const mane = (x, y, z) => { let m = 9; for (const [i, h, r0, r1] of [[1, 0.95, 0.30, 0.205], [2, 0.95, 0.205, 0.165], [3, 1.12, 0.165, 0.17]]) { const q = L[i](x, y, z, t[i]); const u = Math.max(0, Math.min(1, q[1] / h)), rr = r0 + (r1 - r0) * u; const yy = q[1] < 0 ? q[1] : q[1] > h ? q[1] - h : 0; m = smin(m, Math.hypot(Math.max(0, Math.abs(q[0]) - 0.012), Math.max(0, Math.abs(q[2] + rr + 0.02) - 0.05 - 0.008 * Math.sin(q[1] * 60)), yy) - 0.026, 0.02); } return m; };
     const f = (x, y, z) => { const p = parts(x, y, z); return smin(smin(smin(smin(p[0], p[1], 0.22), p[2], 0.05), p[3], 0.05), mane(x, y, z), 0.02); };
     const g = meshSDF(f, [-0.6, -0.04, -1.12, 0.6, 5.05, 1.75], 0.042); skinGeo(g, parts, [-1, 0, 1, 2], 0.09);
+    { // 목은 마디 셋이 넓게 섞여 호스처럼 휜다
+      const P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), p = parts(x, y, z), s = L[1](x, y, z, [0, 0, 0])[1]; const nk = sst(0.16, -0.05, Math.min(p[1], p[2], p[3]) - p[0]), a = sst(-0.30, 0.42, s) * nk, b = sst(0.45, 1.45, s), c = sst(1.42, 2.30, s); SI.setXYZW(i, 0, 1, 2, 3); SW.setXYZW(i, 1 - a, a * (1 - b), a * b * (1 - c), a * b * c); } }
     const cream = C('#f7dfa6'), white = C('#fbf0d6'), dark = C('#3b2417'), pink = C('#e9a694'), maneC = C('#9a5426');
     paintGeo(g, (x, y, z) => { // 거칠기 + 2×무늬 세기
       const h = L[3](x, y, z, [0, 0, 0]); const isM = mane(x, y, z) < 0.012; if (isM && parts(x, y, z).every((d) => d > 0.006)) return [...maneC, 0.85];

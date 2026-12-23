@@ -31,37 +31,44 @@ varying vec4 vB;
 #endif
 vec4 tex3(vec3 p, vec3 n, float s){ vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z; vec4 r = vec4(0.0);
   if (w.x > 0.02) r += texture2D(uNoise, p.zy * s) * w.x; if (w.y > 0.02) r += texture2D(uNoise, p.xz * s) * w.y; if (w.z > 0.02) r += texture2D(uNoise, p.xy * s) * w.z; return r; }
-vec3 bump(vec3 N, float h, float k){ vec3 dx = dFdx(vP), dy = dFdy(vP); float hx = dFdx(h), hy = dFdy(h); vec3 r1 = cross(dy, N), r2 = cross(N, dx); float d = dot(dx, r1); vec3 g = sign(d) * (hx * r1 + hy * r2); return normalize(abs(d) * N - k * g + 1e-9 * N); }
+// 요철: 잡음의 기울기(uGrad)를 세계 좌표 기울기로 바꿔 법선을 눕힌다
+const float KR = 256.0 / 20.0 * 255.0 / 127.0, KG = 256.0 / 4.0 * 255.0 / 127.0;
+vec4 gtex(vec2 uv){ return (texture2D(uGrad, uv) - 0.50196) * vec4(KR, KR, KG, KG); }
+void tex3g(vec3 p, vec3 n, float s, out vec3 gr, out vec3 gg){ vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z; gr = gg = vec3(0.0); vec4 t;
+  if (w.x > 0.02) { t = gtex(p.zy * s) * w.x * s; gr += vec3(0.0, t.y, t.x); gg += vec3(0.0, t.w, t.z); } if (w.y > 0.02) { t = gtex(p.xz * s) * w.y * s; gr += vec3(t.x, 0.0, t.y); gg += vec3(t.z, 0.0, t.w); } if (w.z > 0.02) { t = gtex(p.xy * s) * w.z * s; gr += vec3(t.xy, 0.0); gg += vec3(t.zw, 0.0); } }
+vec3 bump(vec3 N, vec3 g, float k){ g *= k; return normalize(N - (g - N * dot(g, N))); }
+float dss(float a, float b, float x){ float t = clamp((x - a) / (b - a), 0.0, 1.0); return 6.0 * t * (1.0 - t) / (b - a); }
 void main(){
   cutaway(vP, gl_FragCoord.xy);
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; vec3 V = normalize(uEye - vP); float dist = length(uEye - vP), fade = (1.0 - smoothstep(18.0, 60.0, dist)) * smoothstep(0.5, 3.0, dist);
   vec3 alb = vC; float rough = 0.82, f0 = 0.035, spec = 1.0; vec3 emit = vec3(0.0); float mid = floor(vM + 0.5); float wallU = abs(N.x) > abs(N.z) ? vP.z : vP.x;
   vec4 lo = tex3(vP, N, 0.11), hi = tex3(vP, N, 0.9); vec3 Ng = N; if (vM > 7.02 && vM < 7.98) mid = 7.0 + step(0.5, vM - 7.0 + (lo.r - 0.5) * 1.5 + (hi.g - 0.5) * 0.7);
+  vec3 gr = vec3(0.0), gg = vec3(0.0), wa = abs(N.x) > abs(N.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); if (fade > 0.0 && (mid < 3.5 || (mid > 4.5 && mid < 5.5) || (mid > 7.5 && mid < 8.5))) tex3g(vP, N, 0.9, gr, gg);
   if (mid < 0.5) { // 회벽
     float st = texture2D(uNoise, vec2(wallU * 0.21, vP.y * 0.018)).g; float dirt = smoothstep(0.52, 0.78, st) * (1.0 - abs(N.y));
-    alb *= 0.93 + 0.14 * lo.r; alb = mix(alb, alb * vec3(0.80, 0.76, 0.70), dirt * 0.42); alb *= 0.97 + 0.06 * hi.g; N = bump(N, hi.g, 0.012 * fade); rough = 0.88;
+    alb *= 0.93 + 0.14 * lo.r; alb = mix(alb, alb * vec3(0.80, 0.76, 0.70), dirt * 0.42); alb *= 0.97 + 0.06 * hi.g; N = bump(N, gg, 0.012 * fade); rough = 0.88;
   } else if (mid < 1.5) { // 콘크리트
-    alb *= 0.80 + 0.36 * lo.r; alb *= 0.90 + 0.18 * hi.g; float st = texture2D(uNoise, vec2(wallU * 0.33, vP.y * 0.03)).g; alb = mix(alb, alb * 0.74, smoothstep(0.5, 0.75, st) * (1.0 - abs(N.y)) * 0.6); N = bump(N, hi.g + hi.r * 0.6, 0.02 * fade); rough = 0.9;
+    alb *= 0.80 + 0.36 * lo.r; alb *= 0.90 + 0.18 * hi.g; float st = texture2D(uNoise, vec2(wallU * 0.33, vP.y * 0.03)).g; alb = mix(alb, alb * 0.74, smoothstep(0.5, 0.75, st) * (1.0 - abs(N.y)) * 0.6); N = bump(N, gg + gr * 0.6, 0.014 * fade); rough = 0.9;
   } else if (mid < 2.5) { // 나무
-    vec2 g = abs(N.y) > 0.6 ? vP.xz : vec2(wallU, vP.y).yx; float gr = texture2D(uNoise, g * vec2(0.35, 3.2)).g; alb *= 0.72 + 0.52 * gr; N = bump(N, gr, 0.014 * fade); rough = 0.7;
+    vec2 g = abs(N.y) > 0.6 ? vP.xz : vec2(wallU, vP.y).yx; float gn = texture2D(uNoise, g * vec2(0.35, 3.2)).g; alb *= 0.72 + 0.52 * gn; vec2 wg = gtex(g * vec2(0.35, 3.2)).zw * vec2(0.35, 3.2); N = bump(N, abs(Ng.y) > 0.6 ? vec3(wg.x, 0.0, wg.y) : vec3(0.0, wg.x, 0.0) + wa * wg.y, 0.007 * fade); rough = 0.7;
   } else if (mid < 3.5) { // 돌축대
     vec2 q = abs(N.y) > 0.6 ? vP.xz : vec2(wallU, vP.y * 1.25); vec4 c = texture2D(uNoise, q * 0.30); float e = smoothstep(0.03, 0.22, c.b); vec4 id = texture2D(uNoise, floor(q * 2.4) * 0.137 + 0.31);
-    alb *= 0.72 + 0.42 * lo.r + 0.20 * (hi.g - 0.5); alb = mix(alb * vec3(0.52, 0.50, 0.47), alb, e); N = bump(N, e * 0.7 + hi.g * 0.25, 0.05 * fade); rough = 0.92;
+    alb *= 0.72 + 0.42 * lo.r + 0.20 * (hi.g - 0.5); alb = mix(alb * vec3(0.52, 0.50, 0.47), alb, e); float ep = 0.012 + dist * 0.0015; vec2 ge = vec2(smoothstep(0.03, 0.22, texture2D(uNoise, (q + vec2(ep, 0.0)) * 0.30).b), smoothstep(0.03, 0.22, texture2D(uNoise, (q + vec2(0.0, ep)) * 0.30).b)) - e; ge /= ep; N = bump(N, (abs(Ng.y) > 0.6 ? vec3(ge.x, 0.0, ge.y) : wa * ge.x + vec3(0.0, ge.y * 1.25, 0.0)) * 0.7 + gg * 0.22, 0.045 * fade); rough = 0.92;
     float moss = smoothstep(0.55, 0.75, lo.r + N.y * 0.2) * 0.5; alb = mix(alb, vec3(0.20, 0.27, 0.10), moss * 0.55);
   } else if (mid < 4.5) { // 옥상 방수칠
     alb *= 0.80 + 0.34 * lo.r; float puddle = smoothstep(0.55, 0.72, texture2D(uNoise, vP.xz * 0.07).r); alb = mix(alb, alb * 0.72, puddle * 0.55); rough = mix(0.62, 0.30, puddle); alb = mix(alb, vec3(0.52, 0.50, 0.46), smoothstep(0.62, 0.86, hi.r) * 0.28);
   } else if (mid < 5.5) { // 시멘트 길
-    alb *= 0.84 + 0.28 * lo.r; alb *= 0.92 + 0.15 * hi.g; if (abs(N.y) > 0.6) { vec2 j = abs(fract(vP.xz / 1.65 + 0.5) - 0.5) * 1.65; float ln = 1.0 - smoothstep(0.012, 0.03 + dist * 0.0012, min(j.x, j.y)); alb *= 1.0 - 0.34 * ln * fade; N = bump(N, hi.g * 0.6 + hi.r * 0.5 - ln * 0.8, 0.018 * fade);
+    alb *= 0.84 + 0.28 * lo.r; alb *= 0.92 + 0.15 * hi.g; if (abs(N.y) > 0.6) { vec2 j = abs(fract(vP.xz / 1.65 + 0.5) - 0.5) * 1.65; float ln = 1.0 - smoothstep(0.012, 0.03 + dist * 0.0012, min(j.x, j.y)); alb *= 1.0 - 0.34 * ln * fade; vec2 js = (fract(vP.xz / 1.65 + 0.5) - 0.5) * 1.65; float dl = dss(0.012, 0.03 + dist * 0.0012, min(j.x, j.y)); vec3 gl = j.x < j.y ? vec3(sign(js.x) * dl, 0.0, 0.0) : vec3(0.0, 0.0, sign(js.y) * dl); N = bump(N, gg * 0.6 + gr * 0.5 + gl * 0.35, 0.014 * fade);
       float cr = texture2D(uNoise, vP.xz * 0.19 + 0.37).b; alb *= 1.0 - 0.26 * (1.0 - smoothstep(0.0, 0.035, cr)) * smoothstep(0.5, 0.62, lo.r) * fade; } rough = 0.86;
   } else if (mid < 6.5) { // 골함석
-    float w = sin(wallU * 26.0); alb *= 0.88 + 0.12 * w; alb = mix(alb, vec3(0.36, 0.19, 0.10), smoothstep(0.66, 0.84, lo.r) * 0.55); N = bump(N, w * 0.5, 0.03 * fade); rough = 0.48; f0 = 0.09;
+    float w = sin(wallU * 26.0); alb *= 0.88 + 0.12 * w; alb = mix(alb, vec3(0.36, 0.19, 0.10), smoothstep(0.66, 0.84, lo.r) * 0.55); N = bump(N, wa * cos(wallU * 26.0) * 13.0, 0.03 * fade); rough = 0.48; f0 = 0.09;
   } else if (mid < 7.5) { // 풀밭 비탈
     float a = lo.r, b = texture2D(uNoise, vP.xz * 0.031).r; vec3 g1 = vec3(0.19, 0.27, 0.075), g2 = vec3(0.36, 0.40, 0.13), g3 = vec3(0.11, 0.18, 0.065); alb = mix(g1, g2, smoothstep(0.35, 0.68, a)); alb = mix(alb, g3, smoothstep(0.5, 0.68, b) * 0.7);
     vec2 gp = vP.xz; float t0 = texture2D(uNoise, gp * 0.47).g, t1 = texture2D(uNoise, mat2(0.8, -0.6, 0.6, 0.8) * gp * vec2(1.7, 2.6)).g, t2 = texture2D(uNoise, mat2(0.6, 0.8, -0.8, 0.6) * gp * vec2(5.1, 3.4)).g; float bl = t0 * 0.3 + t1 * 0.42 + t2 * 0.38; float sand = smoothstep(2.3, 1.2, vP.y + (a - 0.5) * 1.6);
-    alb *= mix(0.86, 0.34 + 1.22 * bl, fade); alb = mix(alb, alb * vec3(1.28, 1.12, 0.78), smoothstep(0.52, 0.72, t0) * 0.55); float dirt = smoothstep(0.80, 0.62, N.y + (a - 0.5) * 0.3); alb = mix(alb, vec3(0.37, 0.28, 0.19) * (0.62 + 0.4 * hi.r + 0.3 * t1), dirt); N = bump(N, bl * 1.1, mix(0.085, 0.012, sand) * fade); rough = 0.96;
+    alb *= mix(0.86, 0.34 + 1.22 * bl, fade); alb = mix(alb, alb * vec3(1.28, 1.12, 0.78), smoothstep(0.52, 0.72, t0) * 0.55); float dirt = smoothstep(0.80, 0.62, N.y + (a - 0.5) * 0.3); alb = mix(alb, vec3(0.37, 0.28, 0.19) * (0.62 + 0.4 * hi.r + 0.3 * t1), dirt); { mat2 m1 = mat2(0.8, -0.6, 0.6, 0.8), m2 = mat2(0.6, 0.8, -0.8, 0.6); vec2 d0 = gtex(gp * 0.47).zw * 0.47, d1 = (gtex(m1 * gp * vec2(1.7, 2.6)).zw * vec2(1.7, 2.6)) * m1, d2 = (gtex(m2 * gp * vec2(5.1, 3.4)).zw * vec2(5.1, 3.4)) * m2; vec2 gd = d0 * 0.3 + d1 * 0.42 + d2 * 0.22; N = bump(N, vec3(gd.x, 0.0, gd.y), mix(0.045, 0.008, sand) * fade); } rough = 0.96;
     float wet = 1.0 - smoothstep(0.25, 1.15, vP.y); alb = mix(alb, vec3(0.56, 0.48, 0.37) * (0.80 + 0.16 * lo.g + 0.22 * (t2 - 0.5) + 0.12 * a), sand); alb *= 1.0 - 0.48 * wet; rough = mix(rough, 0.45, wet);
   } else if (mid < 8.5) { // 바위
-    vec4 r1 = tex3(vP * vec3(1.0, 1.6, 1.0) + lo.rgr * 0.9, N, 0.16); float along = dot(vP.xz, normalize(vec2(-vN.z, vN.x) + 1e-4)); float str = texture2D(uNoise, vec2(along * 0.035, vP.y * 0.30 + lo.r * 0.22)).g, st2 = texture2D(uNoise, vec2(along * 0.21 + 0.3, vP.y * 0.62 + lo.g * 0.25)).g; float e = mix(1.0, smoothstep(0.0, 0.10, r1.b), smoothstep(0.50, 0.66, r1.r) * 0.8); alb *= 0.56 + 0.40 * lo.r + 0.36 * hi.r; alb *= 0.82 + 0.22 * str + 0.14 * st2; alb = mix(alb, alb * vec3(1.16, 1.02, 0.84), smoothstep(0.45, 0.7, str) * 0.6); alb *= 0.80 + 0.20 * e; N = bump(N, r1.r * 1.5 + str * 0.35 + st2 * 0.4 + e * 0.12 + hi.g * 0.35, 0.17 * fade); rough = 0.9; float wet = 1.0 - smoothstep(0.3, 1.3, vP.y + (lo.r - 0.5)); alb *= 1.0 - 0.55 * wet; rough = mix(rough, 0.32, wet); alb = mix(alb, vec3(0.20, 0.27, 0.10), smoothstep(0.72, 0.9, N.y + (lo.r - 0.5) * 0.5) * 0.55 * (1.0 - wet) * step(1.5, vP.y));
+    vec4 r1 = tex3(vP * vec3(1.0, 1.6, 1.0) + lo.rgr * 0.9, N, 0.16); float along = dot(vP.xz, normalize(vec2(-vN.z, vN.x) + 1e-4)); float str = texture2D(uNoise, vec2(along * 0.035, vP.y * 0.30 + lo.r * 0.22)).g, st2 = texture2D(uNoise, vec2(along * 0.21 + 0.3, vP.y * 0.62 + lo.g * 0.25)).g; float e = mix(1.0, smoothstep(0.0, 0.10, r1.b), smoothstep(0.50, 0.66, r1.r) * 0.8); alb *= 0.56 + 0.40 * lo.r + 0.36 * hi.r; alb *= 0.82 + 0.22 * str + 0.14 * st2; alb = mix(alb, alb * vec3(1.16, 1.02, 0.84), smoothstep(0.45, 0.7, str) * 0.6); alb *= 0.80 + 0.20 * e; { vec3 a3, b3; tex3g(vP * vec3(1.0, 1.6, 1.0) + lo.rgr * 0.9, N, 0.16, a3, b3); vec3 al = normalize(vec3(-vN.z, 0.0, vN.x) + 1e-4); vec2 s1 = gtex(vec2(along * 0.035, vP.y * 0.30 + lo.r * 0.22)).zw * vec2(0.035, 0.30), s2 = gtex(vec2(along * 0.21 + 0.3, vP.y * 0.62 + lo.g * 0.25)).zw * vec2(0.21, 0.62); N = bump(N, a3 * vec3(1.0, 1.6, 1.0) * 1.5 + (al * s1.x + vec3(0.0, s1.y, 0.0)) * 0.35 + (al * s2.x + vec3(0.0, s2.y, 0.0)) * 0.4 + gg * 0.16, 0.13 * fade); } rough = 0.9; float wet = 1.0 - smoothstep(0.3, 1.3, vP.y + (lo.r - 0.5)); alb *= 1.0 - 0.55 * wet; rough = mix(rough, 0.32, wet); alb = mix(alb, vec3(0.20, 0.27, 0.10), smoothstep(0.72, 0.9, N.y + (lo.r - 0.5) * 0.5) * 0.55 * (1.0 - wet) * step(1.5, vP.y));
   } else if (mid < 9.5) { // 기와
     alb *= 0.76 + 0.45 * lo.r + 0.12 * hi.g; rough = 0.66;
   } else if (mid < 10.5) { // 유리창
@@ -104,14 +111,28 @@ attribute vec3 bind;
 #ifdef WOB
 uniform mat3 uDef; uniform vec3 uDefO, uOff; uniform float uRip, uRipT;
 #endif
+#if defined(USE_SKINNING) && defined(DQ)
+// 이중 사원수로 살을 붙인다: 비틀려도 굵기가 줄지 않는다
+vec4 m2q(mat4 m){ float t = m[0][0] + m[1][1] + m[2][2], s; if (t > 0.0) { s = sqrt(t + 1.0) * 2.0; return vec4((m[1][2] - m[2][1]) / s, (m[2][0] - m[0][2]) / s, (m[0][1] - m[1][0]) / s, 0.25 * s); }
+  if (m[0][0] > m[1][1] && m[0][0] > m[2][2]) { s = sqrt(1.0 + m[0][0] - m[1][1] - m[2][2]) * 2.0; return vec4(0.25 * s, (m[1][0] + m[0][1]) / s, (m[2][0] + m[0][2]) / s, (m[1][2] - m[2][1]) / s); }
+  if (m[1][1] > m[2][2]) { s = sqrt(1.0 + m[1][1] - m[0][0] - m[2][2]) * 2.0; return vec4((m[1][0] + m[0][1]) / s, 0.25 * s, (m[2][1] + m[1][2]) / s, (m[2][0] - m[0][2]) / s); }
+  s = sqrt(1.0 + m[2][2] - m[0][0] - m[1][1]) * 2.0; return vec4((m[2][0] + m[0][2]) / s, (m[2][1] + m[1][2]) / s, 0.25 * s, (m[0][1] - m[1][0]) / s); }
+vec4 qm(vec4 a, vec4 b){ return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
+void dqAdd(float i, float w, inout vec4 r, inout vec4 d, vec4 ref){ if (w <= 0.0) return; mat4 m = getBoneMatrix(i); vec4 q = m2q(m); vec4 e = 0.5 * qm(vec4(m[3].xyz, 0.0), q); float s = dot(q, ref) < 0.0 ? -w : w; r += q * s; d += e * s; }
+#endif
 void main(){
   vec3 transformed = position; vec3 objectNormal = normal; vO = position; vC = color; vM = mid;
 #ifdef SHARD
   vO = bind;
 #endif
+#if defined(USE_SKINNING) && defined(DQ)
+  { vec4 ref = m2q(getBoneMatrix(skinIndex.x)), r = vec4(0.0), d = vec4(0.0); dqAdd(skinIndex.x, skinWeight.x, r, d, ref); dqAdd(skinIndex.y, skinWeight.y, r, d, ref); dqAdd(skinIndex.z, skinWeight.z, r, d, ref); dqAdd(skinIndex.w, skinWeight.w, r, d, ref);
+    float l = length(r); r /= l; d /= l; transformed += 2.0 * cross(r.xyz, cross(r.xyz, transformed) + r.w * transformed); transformed += 2.0 * (r.w * d.xyz - d.w * r.xyz + cross(r.xyz, d.xyz)); objectNormal += 2.0 * cross(r.xyz, cross(r.xyz, objectNormal) + r.w * objectNormal); }
+#else
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
   #include <skinning_vertex>
+#endif
   vec4 w = modelMatrix * vec4(transformed, 1.0); vec3 n = normalize(mat3(modelMatrix) * objectNormal);
 #ifdef WOB
   vec3 d = w.xyz - uDefO; w.xyz = uDefO + uDef * d; n = normalize(transpose(inverse(uDef)) * n);
@@ -212,7 +233,7 @@ export function cargoMaterial(o = {}) {
     uSeed: { value: Array.from({ length: NSEED }, () => new T.Vector3(0, -99, 0)) }, uCrack: { value: 0 }, uGone: { value: new Float32Array(NSEED) },
     uWet: { value: 0 }, uGlow: { value: 0 }, uTint: { value: new T.Color(1, 1, 1) }, uIron: { value: 0 }, uFrag: { value: 0 }, uPuff: { value: 0 }, uJel: { value: 0 }, uFlash: { value: 0 }, uFlashP: { value: new T.Vector3() }, uInner: { value: new T.Color(o.inner || '#f4efe6') },
   };
-  const m = mk({ defines: { WOB: 1, NS: NSEED, ...(o.kind ? { ['K_' + o.kind]: 1 } : {}), ...(o.shard ? { SHARD: 1 } : {}), ...(o.eye ? { EYE: 1 } : {}) }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: COMMON + AMB + PAINT + /* glsl */`
+  const m = mk({ defines: { WOB: 1, DQ: 1, NS: NSEED, ...(o.kind ? { ['K_' + o.kind]: 1 } : {}), ...(o.shard ? { SHARD: 1 } : {}), ...(o.eye ? { EYE: 1 } : {}) }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: COMMON + AMB + PAINT + /* glsl */`
     varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uSeed[NS]; uniform float uGone[NS]; uniform float uCrack, uWet, uGlow, uIron, uFrag, uPuff, uJel, uFlash; uniform vec3 uTint, uFlashP, uInner;
     float h2(float a, float b){ return fract(sin(min(a, b) * 12.99 + max(a, b) * 78.23) * 4375.85); }
     void main(){
@@ -246,7 +267,7 @@ export function cargoMaterial(o = {}) {
       gl_FragColor = vec4(fogged(c, vP), 1.0);
     }` });
   m.userData.u = uniforms;
-  m.userData.depth = mk({ defines: { WOB: 1 }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: DEPTH_F, colorWrite: false });
+  m.userData.depth = mk({ defines: { WOB: 1, DQ: 1 }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: DEPTH_F, colorWrite: false });
   return m;
 }
 
@@ -278,7 +299,7 @@ export function glassMaterial(refrTex) {
       c += vec3(1.5, 1.2, 0.9) * uFlash * exp(-dot(vP - uFlashP, vP - uFlashP) * 3.0) * 0.5;
       gl_FragColor = vec4(fogged(c, vP), 1.0);
     }` });
-  m.userData.u = uniforms; m.userData.depth = mk({ defines: { WOB: 1 }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: DEPTH_F, colorWrite: false });
+  m.userData.u = uniforms; m.userData.depth = mk({ defines: { WOB: 1, DQ: 1 }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: DEPTH_F, colorWrite: false });
   return m;
 }
 

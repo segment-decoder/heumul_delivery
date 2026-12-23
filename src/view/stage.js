@@ -14,7 +14,7 @@ export class Stage {
     this.scene = new T.Scene(); this.scene.matrixWorldAutoUpdate = true;
     this.cam = new T.PerspectiveCamera(42, 1, 0.15, 900);
     this.quad = new T.Mesh(tri()); this.quad.frustumCulled = false; this.qs = new T.Scene(); this.qs.add(this.quad); this.qc = new T.Camera();
-    U.uNoise.value = makeNoise();
+    [U.uNoise.value, U.uGrad.value] = makeNoise();
     this.scale = 1; this.grade = { flash: 0, vig: 1, sat: 1, dark: 0, gold: 0 };
     this._shadows(); this._post();
   }

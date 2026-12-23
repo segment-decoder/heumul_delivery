@@ -9,12 +9,12 @@ export const U = {
   uSunCol: { value: new T.Color(3.35, 2.72, 2.02) },
   uAmbUp: { value: new T.Color(0.62, 0.76, 1.02) },
   uAmbDn: { value: new T.Color(0.52, 0.44, 0.38) },
-  uFogCol: { value: new T.Color(0.80, 0.86, 0.95) },
+  uFogCol: { value: new T.Color(0.68, 0.81, 0.97) },
   uSky: { value: null }, uSkyMip: { value: 7 },
-  uNoise: { value: null },
+  uNoise: { value: null }, uGrad: { value: null },
   uShS: { value: null }, uShSM: { value: new T.Matrix4() }, uShSTexel: { value: 1 / 4096 },
   uShD: { value: null }, uShDM: { value: new T.Matrix4() }, uShDTexel: { value: 1 / 1024 },
-  uEye: { value: new T.Vector3() }, uFocus: { value: new T.Vector3() }, uCut: { value: 0 },
+  uEye: { value: new T.Vector3() }, uFocus: { value: new T.Vector3() }, uCut: { value: 0 }, uGateCut: { value: 0 }, uGateBox: { value: new T.Vector4(9, 10.02, -31.65, 3.3) },
   uIndoor: { value: 0 }, // 창고 불: 1 = 켜짐
   uSplash: { value: [new T.Vector4(0, 0, 99, 0), new T.Vector4(0, 0, 99, 0), new T.Vector4(0, 0, 99, 0)] }, uGold: { value: 0 }, uSpot: { value: new T.Vector3(0, 12, 6.2) }, // 희귀 조합: 어두운 창고에 금빛 조명 하나
   uRes: { value: new T.Vector2(1, 1) },
@@ -22,12 +22,12 @@ export const U = {
 
 export const COMMON = /* glsl */`
 #define PI 3.14159265
-uniform float uTime, uSkyMip, uShSTexel, uShDTexel, uCut, uIndoor, uGold;
+uniform float uTime, uSkyMip, uShSTexel, uShDTexel, uCut, uIndoor, uGold, uGateCut; uniform vec4 uGateBox;
 uniform vec3 uSpot;
 vec3 goldAt(vec3 p) { float d = length(p.xz - uSpot.xz), h = clamp((p.y - 12.0) / 7.0, 0.0, 1.0); return vec3(0.17, 0.155, 0.26) + vec3(3.5, 2.35, 0.78) * smoothstep(2.7 - 1.5 * h, 0.9 - 0.6 * h, d) + vec3(0.42, 0.24, 0.05) * smoothstep(9.0, 2.0, d); }
 uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uFogCol, uEye, uFocus;
 uniform vec2 uRes;
-uniform sampler2D uSky, uNoise;
+uniform sampler2D uSky, uNoise, uGrad;
 uniform highp sampler2DShadow uShS, uShD;
 uniform mat4 uShSM, uShDM;
 
@@ -66,6 +66,9 @@ float V_Smith(float a2, float nv, float nl){ float v = nl * sqrt(nv * nv * (1.0 
 vec3 envBRDF(vec3 f0, float rough, float nv){ vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 ab = vec2(-1.04, 1.04) * a004 + r.zw; return f0 * ab.x + ab.y; }
 vec3 sunSpec(vec3 N, vec3 V, float rough, vec3 f0){ vec3 H = normalize(V + uSunDir); float nl = sat(dot(N, uSunDir)), nv = max(dot(N, V), 1e-3), nh = sat(dot(N, H)), vh = sat(dot(V, H)); float a = max(rough * rough, 0.012), a2 = a * a; vec3 F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0); return F * D_GGX(a2, nh) * V_Smith(a2, nv, nl) * nl; }
 
+// 수평선 바로 위 하늘빛과, 거기에 닿는 먼바다 빛 (하늘 돔과 바다가 같은 값을 쓴다)
+vec3 horizonCol(vec3 d){ vec3 h = normalize(vec3(d.x, 0.0, d.z)); return mix(uFogCol, textureLod(uSky, skyUV(vec3(h.x, 0.03, h.z)), 2.0).rgb, 0.35); }
+vec3 seaFar(vec3 d){ return horizonCol(d) * vec3(0.60, 0.77, 0.90); }
 vec3 hemi(vec3 n){ return mix(uAmbDn, uAmbUp, n.y * 0.5 + 0.5); }
 vec3 fogged(vec3 c, vec3 wp){
   vec3 d = wp - uEye; float L = length(d); vec3 dir = d / L;
@@ -77,15 +80,15 @@ vec3 fogged(vec3 c, vec3 wp){
 float insideWh(vec3 p){ return smoothstep(-0.2, 0.4, p.z) * step(p.z, 15.3) * step(abs(p.x), 6.8) * step(11.5, p.y) * step(p.y, 19.6); }
 `;
 
-// 카메라와 주인공 사이를 가리는 벽은 점박이로 비운다
+// 대문 지붕은 지나갈 때 통째로 사라진다. 그 밖에 물건을 정통으로 가리는 것만 화면에서 같은 크기로 작게 비운다.
 export const CUTAWAY = /* glsl */`
 void cutaway(vec3 wp, vec2 px){
+  float bayer = fract(52.9829189 * fract(dot(floor(px), vec2(0.06711056, 0.00583715))));
+  if (uGateCut > 0.0 && wp.y > uGateBox.y && abs(wp.x - uGateBox.x) < 1.7 && abs(wp.z - uGateBox.z) < uGateBox.w && uGateCut > bayer * 0.98 + 0.01) discard;
   if (uCut < 0.01) return;
-  vec3 a = uEye, b = uFocus; vec3 ab = b - a; float L = length(ab); vec3 d = ab / L;
-  float t = dot(wp - a, d); if (t > L - 1.6) return;
-  float r = length(wp - a - d * t);
-  float k = smoothstep(3.0, 1.5, r) * smoothstep(L - 1.6, L - 3.2, t) * smoothstep(1.35, 0.75, (a + d * t).y - wp.y) * uCut; // 발밑 바닥은 남긴다
-  float bayer = fract(dot(floor(px), vec2(0.7548776662, 0.5698402909)));
+  vec3 a = uEye, d = uFocus - a; float L = length(d); d /= L; float t = dot(wp - a, d); if (t > L - 2.0 || t < 0.0) return;
+  float r = length(wp - a - d * t) / max(t / L, 0.05);
+  float k = smoothstep(1.25, 0.95, r) * smoothstep(L - 2.0, L - 2.6, t) * smoothstep(0.9, 0.5, (a + d * t).y - wp.y) * uCut;
   if (k > bayer * 0.98 + 0.01) discard;
 }
 `;
@@ -96,15 +99,17 @@ export function makeNoise(size = 256) {
   const lat = {}; const grid = (n) => (lat[n] ||= Float32Array.from({ length: n * n }, rnd));
   const vn = (u, v, n) => { const g = grid(n), x = u * n, y = v * n, xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); const w = (a, b) => g[((b + n) % n) * n + ((a + n) % n)]; return (w(xi, yi) * (1 - fx) + w(xi + 1, yi) * fx) * (1 - fy) + (w(xi, yi + 1) * (1 - fx) + w(xi + 1, yi + 1) * fx) * fy; };
   const pts = Array.from({ length: 64 }, (_, i) => [((i % 8) + rnd()) / 8, (Math.floor(i / 8) + rnd()) / 8]);
-  const d = new Uint8Array(size * size * 4);
+  const d = new Uint8Array(size * size * 4), L = new Float32Array(size * size), H = new Float32Array(size * size);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const u = i / size, v = j / size;
     const lo = vn(u, v, 4) * 0.5 + vn(u, v, 8) * 0.27 + vn(u, v, 16) * 0.15 + vn(u, v, 32) * 0.08;
     const hi = vn(u, v, 32) * 0.45 + vn(u, v, 64) * 0.35 + vn(u, v, 128) * 0.2;
     let f1 = 9, f2 = 9; const ci = Math.floor(u * 8), cj = Math.floor(v * 8);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const p = pts[((cj + b + 8) % 8) * 8 + ((ci + a + 8) % 8)]; let dx = Math.abs(p[0] - u), dy = Math.abs(p[1] - v); dx = Math.min(dx, 1 - dx); dy = Math.min(dy, 1 - dy); const q = Math.hypot(dx, dy) * 8; if (q < f1) { f2 = f1; f1 = q; } else if (q < f2) f2 = q; }
-    const k = (j * size + i) * 4; d[k] = lo * 255; d[k + 1] = hi * 255; d[k + 2] = Math.min(1, (f2 - f1) * 1.6) * 255; d[k + 3] = rnd() * 255;
+    const k = (j * size + i) * 4; L[k / 4] = lo; H[k / 4] = hi; d[k] = lo * 255; d[k + 1] = hi * 255; d[k + 2] = Math.min(1, (f2 - f1) * 1.6) * 255; d[k + 3] = rnd() * 255;
   }
-  const t = new T.DataTexture(d, size, size, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
-  return t;
+  // 요철용 기울기: RG = 낮은 주파수, BA = 높은 주파수. 멀어지면 밉맵이 알아서 평평하게 만든다
+  const e = new Uint8Array(size * size * 4), at = (a, i, j) => a[((j + size) % size) * size + ((i + size) % size)], q = (x) => Math.max(0, Math.min(255, Math.round(128 + x * 127)));
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) { const k = (j * size + i) * 4; [[L, 20], [H, 4]].forEach(([a, gain], c) => { e[k + c * 2] = q((at(a, i + 1, j) - at(a, i - 1, j)) * 0.5 * gain); e[k + c * 2 + 1] = q((at(a, i, j + 1) - at(a, i, j - 1)) * 0.5 * gain); }); }
+  return [d, e].map((x) => { const t = new T.DataTexture(x, size, size, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; });
 }

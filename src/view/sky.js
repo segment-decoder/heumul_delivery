@@ -19,10 +19,10 @@ float dens(vec3 p, int o){
 }
 vec3 air(vec3 d){
   float h = max(d.y, 0.0), mu = dot(d, uSunDir);
-  vec3 zen = vec3(0.105, 0.27, 0.62), mid = vec3(0.30, 0.52, 0.84), hor = vec3(0.86, 0.87, 0.90);
+  vec3 zen = vec3(0.105, 0.27, 0.62), mid = vec3(0.30, 0.52, 0.84), hor = vec3(0.70, 0.80, 0.93);
   vec3 c = mix(mid, zen, smoothstep(0.08, 0.75, h)); c = mix(hor, c, 1.0 - exp(-h * 5.6));
   float az = max(0.0, dot(normalize(d.xz + 1e-4), normalize(uSunDir.xz)));
-  c = mix(c, vec3(1.16, 0.90, 0.66), exp(-h * 7.0) * pow(az, 2.0) * 0.55);
+  c = mix(c, vec3(1.16, 0.90, 0.66), exp(-h * 7.0) * pow(az, 3.0) * 0.40);
   c += vec3(1.0, 0.78, 0.52) * (pow(max(mu, 0.0), 10.0) * 0.20 + pow(max(mu, 0.0), 120.0) * 0.8);
   return c;
 }
@@ -58,7 +58,11 @@ export function makeSkyDome() {
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: COMMON + `varying vec3 vD; void main(){ vec3 d = normalize(vD); vec3 e = vec3(d.x, max(d.y, 0.0), d.z);
       vec2 uv = skyUV(normalize(e)); vec3 c = textureLod(uSky, uv, 0.0).rgb; float mu = dot(d, uSunDir); c += vec3(9.0, 7.4, 5.2) * smoothstep(0.99955, 0.9998, mu) + vec3(1.0, 0.8, 0.55) * pow(sat(mu), 700.0) * 1.2;
-      c = mix(uFogCol, c, smoothstep(-0.02, 0.05, d.y)); gl_FragColor = vec4(c, 1.0); }`,
+      vec3 hz = horizonCol(d); c = mix(hz, c, smoothstep(0.0, 0.07, d.y));
+      // 수평선에 걸친 섬 두 겹
+      { float az = atan(d.z, d.x), w = fwidth(d.y) * 0.8 + 1e-5; vec2 q = vec2(az * 0.9, 0.31); float m1 = texture2D(uNoise, q * vec2(0.55, 1.0)).r, m2 = texture2D(uNoise, q * vec2(3.7, 1.0) + 0.2).g, m3 = texture2D(uNoise, q * vec2(0.8, 1.0) + 0.47).r;
+        float h2 = smoothstep(0.55, 0.72, m3) * (0.030 + 0.012 * m2), h1 = smoothstep(0.58, 0.70, m1) * (0.024 + 0.020 * (m2 - 0.35)); c = mix(c, hz * vec3(0.74, 0.84, 0.93), smoothstep(h2 + w, h2 - w, d.y) * step(0.0005, h2)); c = mix(c, hz * vec3(0.50, 0.65, 0.76), smoothstep(h1 + w, h1 - w, d.y) * step(0.0005, h1)); }
+      c = mix(c, seaFar(d), smoothstep(0.0, -fwidth(d.y) * 1.5, d.y)); gl_FragColor = vec4(c, 1.0); }`,
   });
   const s = new T.Mesh(new T.SphereGeometry(1, 48, 32), m); s.frustumCulled = false; s.renderOrder = -10; s.name = 'sky'; return s;
 }
