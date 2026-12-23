@@ -27,7 +27,13 @@ export class World {
     await say(0.45); st.bakeSky(); sc.add(makeSkyDome());
     await say(0.6); this.sea = makeSea(bakeShore(st, [this.town1, this.ground])); sc.add(this.sea);
     await say(0.7); st.bakeStaticShadow(this.statics);
-    await say(0.8); this.bridge = new BridgeView(sc); this.gate = new GateView(sc); this.slot = new SlotView(sc); this.board = new BoardView(sc); this.pad = new PadView(sc); this.customer = new CustomerView(sc); this.fx = new Particles(sc); this.debris = new Debris(sc, (x, y, z) => this.castDown(x, y, z));
+    await say(0.8); this.bridge = new BridgeView(sc); this.gate = new GateView(sc); this.slot = new SlotView(sc); this.board = new BoardView(sc); this.pad = new PadView(sc); this.customer = new CustomerView(sc); this.fx = new Particles(sc); this.makeBeam(); this.debris = new Debris(sc, (x, y, z) => this.castDown(x, y, z));
+  }
+  makeBeam() { // 희귀 조합 금빛 조명 줄기
+    const geo = new T.CylinderGeometry(0.28, 2.05, 7.2, 40, 1, true); const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { k: { value: 0 }, uTime: U.uTime },
+      vertexShader: 'varying vec3 n, v; varying vec2 u; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); n = normalize(mat3(modelMatrix) * normal); v = normalize(cameraPosition - w.xyz); u = uv; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: 'varying vec3 n, v; varying vec2 u; uniform float k, uTime; void main(){ vec2 a = normalize(n.xz + 1e-5), b = normalize(v.xz + 1e-5); float f = abs(dot(a, b)); f = f * f * (3.0 - 2.0 * f); float s = 0.86 + 0.14 * sin(u.x * 50.26 + uTime * 0.7) * sin(u.x * 18.85 - uTime * 0.4); gl_FragColor = vec4(vec3(1.0, 0.70, 0.24) * f * s * k * mix(0.05, 0.42, u.y * u.y) * smoothstep(0.0, 0.06, u.y), 1.0); }' });
+    const b = new T.Mesh(geo, m); b.position.set(0, 15.6, 6.2); b.visible = false; b.renderOrder = 6; this.beam = b; this.stage.scene.add(b);
   }
   castDown(x, y, z, max = 9) { const g = this.game; if (!g) return null; const h = g.world.castRay(new g.R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), max, true, undefined, GR.worldRay); return h ? y - h.timeOfImpact : null; }
   attach(game) { this.game = game; for (const c of this.chars) c.dispose(); this.chars = game.players.map((p) => new CharacterView(p.idx, this.stage.scene, (x, z, fy) => { const r = this.castDown(x, fy + 0.55, z, 1.3); return r; })); this.setCargo(null); this.debris.clear(); this.rig.snap = true; this.mode = null; }
@@ -49,6 +55,7 @@ export class World {
       case 'hit': cg?.kick(clamp(e.v * (g.combo.adj.id === 'bouncy' ? 1.0 : 0.35), 0, 5), e.dir); if (e.v > 1.7) this.fx.dust(_v.copy(e.pos), 5, clamp(e.v / 5, 0.5, 1.4)); if (e.v > 3.4) this.rig.shake(clamp(e.v * 0.035, 0, 0.3)); break;
       case 'crack': cg?.setHp(e.hp, e.pos); this.rig.shake(clamp(0.28 + e.dmg * 0.012, 0, 0.7)); for (const c of this.chars) c.gasp(0.8); this.fx.dust(_v.copy(e.pos), 6, 0.8, [0.97, 0.95, 0.92]); this.chips(e.pos, clamp(e.dmg / 5, 2, 10)); break;
       case 'bounce': cg?.kick(clamp(e.v * 1.1, 1, 6), e.dir); break;
+      case 'heave': this.char(e.p)?.squashHit(-2.6); { const p = g.players.find((q) => q.idx === e.p); if (p) this.fx.dust(_v.set(p.pos.x, p.pos.y - 0.86, p.pos.z), 3, 0.6); } break;
       case 'flop': this.fx.dust(_v.copy(cg.cur[0].p), 6, 1); break;
       case 'bonk': case 'doorHit': this.rig.shake(0.3); { const p = g.players.find((q) => q.idx === e.p); if (p) this.fx.spark(p.pos, 8, [1, 0.9, 0.5]); } break;
       case 'gateHit': case 'gateShut': this.gate.shake = e.t === 'gateHit' ? 1 : 0.4; if (e.t === 'gateHit') this.rig.shake(0.35); break;
@@ -69,12 +76,13 @@ export class World {
     const g = this.game; this.time += dt; this.bridge.tick(g.bridge); this.gate.tick(g.gate); this.slot.tick(dt); this.customer.tick(dt); this.fx.step(dt); this.debris.step(dt);
     for (const c of this.chars) { const p = g.players.find((q) => q.idx === c.idx); if (p) c.tick(p, dt, g); }
     if (this.cargo && g.cargo && g.cargo.parts.length) { this.cargo.tick(g.cargo, dt); this.lastCargo = this.cargo.cur[0].p.clone(); this.lastCargo.y += 0.7; const a = g.combo.adj.id, k = this.cargo.k; if (g.frame % 5 === 0) { const b = this.cargo.cur[0].p; if (a === 'slippery' && Math.random() < 0.5 + k) this.fx.drops(_v.set(b.x + (Math.random() - 0.5) * 0.9, b.y + 0.5 + Math.random() * 0.7, b.z + (Math.random() - 0.5) * 0.9), 1, 0.35, [0.8, 0.95, 1], 0.2); if (g.combo.rare && Math.random() < 0.6) this.fx.spark(_v.set(b.x, b.y + 0.9, b.z), 1, [1, 0.8, 0.3], 0.5); if (a === 'floaty') this.fx.add({ p: V(b.x + (Math.random() - 0.5) * 1.4, b.y, b.z + (Math.random() - 0.5) * 1.4), v: V(0, 0.7 + k, 0), drag: 0.2, life: 0.9, s0: 0.05, s1: 0.09, kind: 2, c: [0.5, 0.75, 1], a: 0.5 }); } }
+    if (this.goldT && !(this.darkT > 0) && Math.random() < 0.3) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 1.7; this.fx.add({ p: V(Math.cos(a) * r, 12.3 + Math.random() * 5, 6.2 + Math.sin(a) * r), v: V(0, -0.25, 0), life: 1.6, s0: 0.045, s1: 0.02, kind: 1, c: [1.6, 1.15, 0.4], wob: 0.4, drag: 0.2 }); }
     // 창고 불: 희귀 조합이면 꺼졌다가 황금빛
     if (this.darkT > 0) this.darkT -= dt; const wantG = this.goldT && !(this.darkT > 0) ? 1 : 0, wantL = this.goldT ? 0 : 1; this.gold += (wantG - this.gold) * 0.07; this.light += ((this.darkT > 0 ? 0 : wantL) - this.light) * 0.35; if (g.phase === 'carry' && g.phaseT > 3 && this.goldT) this.goldT = 0;
   }
   names(i) { return this.char(i); }
   render(al, rdt, simDt, water) {
-    const g = this.game, st = this.stage; U.uTime.value = water; U.uIndoor.value = this.light; U.uGold.value = this.gold;
+    const g = this.game, st = this.stage; U.uTime.value = water; U.uIndoor.value = this.light; U.uGold.value = this.gold; this.beam.visible = this.gold > 0.02; this.beam.material.uniforms.k.value = this.gold;
     this.bridge.render(al, water); this.gate.render(al, water); this.slot.render(this.gold > 0.5); this.pad.render(g.phase === 'carry' ? g.padT / 3 : 0, water); this.customer.render(); for (const c of this.chars) c.render(al); this.debris.render(al);
     const cg = this.cargo; if (cg) { if (this.customer.on && this.customer.pull !== undefined) { const off = _v.copy(this.customer.item || this.customer.from).sub(this.customer.from); cg.u.uOff.value.copy(off); const s = 1 - 0.62 * clamp(this.customer.pull * 1.5 - 0.1, 0, 1); cg.group.visible = this.customer.t < 1.74; cg.render(al); cg.u.uDef.value.multiplyScalar(s); } else cg.render(al); cg.u.uGlow.value = this.gold * (g.combo?.rare ? 0.55 : 0); }
     const P = g.players.map((p) => { const c = this.char(p.idx), a = c.prev[1].p, b = c.cur[1].p; return { idx: p.idx, state: p.state, pos: V(a.x + (b.x - a.x) * al, a.y + (b.y - a.y) * al, a.z + (b.z - a.z) * al) }; }); let cp = null; if (cg) { cp = V().copy(cg.prev[0].p).lerp(cg.cur[0].p, al); cp.y += 0.7; this.lastCargo = cp.clone(); }

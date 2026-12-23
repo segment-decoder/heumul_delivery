@@ -61,7 +61,7 @@ void main(){
     alb *= mix(0.86, 0.34 + 1.22 * bl, fade); alb = mix(alb, alb * vec3(1.28, 1.12, 0.78), smoothstep(0.52, 0.72, t0) * 0.55); float dirt = smoothstep(0.80, 0.62, N.y + (a - 0.5) * 0.3); alb = mix(alb, vec3(0.37, 0.28, 0.19) * (0.62 + 0.4 * hi.r + 0.3 * t1), dirt); N = bump(N, bl * 1.1, mix(0.085, 0.012, sand) * fade); rough = 0.96;
     float wet = 1.0 - smoothstep(0.25, 1.15, vP.y); alb = mix(alb, vec3(0.56, 0.48, 0.37) * (0.80 + 0.16 * lo.g + 0.22 * (t2 - 0.5) + 0.12 * a), sand); alb *= 1.0 - 0.48 * wet; rough = mix(rough, 0.45, wet);
   } else if (mid < 8.5) { // 바위
-    vec4 r1 = tex3(vP * vec3(1.0, 1.9, 1.0), N, 0.23); float e = smoothstep(0.0, 0.16, r1.b); alb *= 0.58 + 0.52 * lo.r + 0.28 * hi.r; alb *= 0.74 + 0.26 * e; N = bump(N, r1.r * 1.3 + e * 0.35 + hi.g * 0.3, 0.16 * fade); rough = 0.9; float wet = 1.0 - smoothstep(0.3, 1.3, vP.y + (lo.r - 0.5)); alb *= 1.0 - 0.55 * wet; rough = mix(rough, 0.32, wet); alb = mix(alb, vec3(0.20, 0.27, 0.10), smoothstep(0.72, 0.9, N.y + (lo.r - 0.5) * 0.5) * 0.55 * (1.0 - wet) * step(1.5, vP.y));
+    vec4 r1 = tex3(vP * vec3(1.0, 1.6, 1.0) + lo.rgr * 0.9, N, 0.16); float along = dot(vP.xz, normalize(vec2(-vN.z, vN.x) + 1e-4)); float str = texture2D(uNoise, vec2(along * 0.035, vP.y * 0.30 + lo.r * 0.22)).g, st2 = texture2D(uNoise, vec2(along * 0.21 + 0.3, vP.y * 0.62 + lo.g * 0.25)).g; float e = mix(1.0, smoothstep(0.0, 0.10, r1.b), smoothstep(0.50, 0.66, r1.r) * 0.8); alb *= 0.56 + 0.40 * lo.r + 0.36 * hi.r; alb *= 0.82 + 0.22 * str + 0.14 * st2; alb = mix(alb, alb * vec3(1.16, 1.02, 0.84), smoothstep(0.45, 0.7, str) * 0.6); alb *= 0.80 + 0.20 * e; N = bump(N, r1.r * 1.5 + str * 0.35 + st2 * 0.4 + e * 0.12 + hi.g * 0.35, 0.17 * fade); rough = 0.9; float wet = 1.0 - smoothstep(0.3, 1.3, vP.y + (lo.r - 0.5)); alb *= 1.0 - 0.55 * wet; rough = mix(rough, 0.32, wet); alb = mix(alb, vec3(0.20, 0.27, 0.10), smoothstep(0.72, 0.9, N.y + (lo.r - 0.5) * 0.5) * 0.55 * (1.0 - wet) * step(1.5, vP.y));
   } else if (mid < 9.5) { // 기와
     alb *= 0.76 + 0.45 * lo.r + 0.12 * hi.g; rough = 0.66;
   } else if (mid < 10.5) { // 유리창
@@ -81,7 +81,7 @@ void main(){
 #else
   vec3 amb = hemi(N) * 0.9; float ins = insideWh(vP); amb *= 1.0 - 0.8 * ins; float lamp = ins * (0.35 + 0.65 * sat(N.y * 0.5 + 0.6));
 #endif
-  amb += lamp * mix(vec3(1.05, 0.90, 0.70) * uIndoor * 1.25, vec3(2.6, 1.55, 0.32), uGold);
+  amb += lamp * mix(vec3(1.05, 0.90, 0.70) * uIndoor * 1.25, goldAt(vP), uGold);
   vec3 c = alb * (amb + uSunCol * nl * sh / 1.0 * 0.55);
   if (spec > 0.0) { float nv = max(dot(N, V), 1e-3); c += sunSpec(N, V, rough, vec3(f0)) * uSunCol * sh; float oc = sat(dot(amb, vec3(0.45))); if (rough < 0.6) c += skyRefl(reflect(-V, N), rough) * envBRDF(vec3(f0), rough, nv) * oc; }
   c += emit * (mid > 11.5 ? mix(0.25, 1.0, uIndoor) : 1.0);
@@ -123,7 +123,7 @@ void main(){
 const DEPTH_F = 'void main(){ gl_FragColor = vec4(1.0); }';
 
 const AMB = /* glsl */`
-vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92, 0.26, ins); a += ins * (0.42 + 0.58 * sat(n.y * 0.5 + 0.55)) * mix(vec3(1.05, 0.90, 0.70) * uIndoor * 1.2, vec3(2.4, 1.45, 0.34), uGold); return a; }
+vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92, 0.26, ins); a += ins * (0.42 + 0.58 * sat(n.y * 0.5 + 0.55)) * mix(vec3(1.05, 0.90, 0.70) * uIndoor * 1.2, goldAt(p) * 0.8, uGold); return a; }
 `;
 
 // ── 젤리 몸 ─────────────────────────────────────────────

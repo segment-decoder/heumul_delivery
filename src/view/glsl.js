@@ -16,13 +16,15 @@ export const U = {
   uShD: { value: null }, uShDM: { value: new T.Matrix4() }, uShDTexel: { value: 1 / 1024 },
   uEye: { value: new T.Vector3() }, uFocus: { value: new T.Vector3() }, uCut: { value: 0 },
   uIndoor: { value: 0 }, // 창고 불: 1 = 켜짐
-  uGold: { value: 0 },
+  uGold: { value: 0 }, uSpot: { value: new T.Vector3(0, 12, 6.2) }, // 희귀 조합: 어두운 창고에 금빛 조명 하나
   uRes: { value: new T.Vector2(1, 1) },
 };
 
 export const COMMON = /* glsl */`
 #define PI 3.14159265
 uniform float uTime, uSkyMip, uShSTexel, uShDTexel, uCut, uIndoor, uGold;
+uniform vec3 uSpot;
+vec3 goldAt(vec3 p) { float d = length(p.xz - uSpot.xz), h = clamp((p.y - 12.0) / 7.0, 0.0, 1.0); return vec3(0.17, 0.155, 0.26) + vec3(3.5, 2.35, 0.78) * smoothstep(2.7 - 1.5 * h, 0.9 - 0.6 * h, d) + vec3(0.42, 0.24, 0.05) * smoothstep(9.0, 2.0, d); }
 uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uFogCol, uEye, uFocus;
 uniform vec2 uRes;
 uniform sampler2D uSky, uNoise;

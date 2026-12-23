@@ -65,10 +65,11 @@ export class Sound {
       case 'flop': S.shot('flop', { g: cl(0.4 + (e.v || 3) * 0.05, 0.4, 0.8) * a.k, r: R(0.9, 1.1), p: a.p }); break;
       case 'doorOpen': S.shot('creak', { g: 0.5 * a.k, p: a.p }); break;
       case 'doorSlam': S.shot('doorslam', { g: cl(0.25 + (e.v || 2) * 0.08, 0.25, 0.8) * a.k, r: R(0.95, 1.05), p: a.p }); break;
-      case 'gateWarn': { const b = S.at({ x: 37.6, y: 8.5, z: -30 }); S.shot('gatewarn', { g: 0.35 * b.k, p: b.p }); break; }
+      case 'gateWarn': { const b = S.at({ x: 9, y: 9.2, z: -31.6 }); S.shot('gatewarn', { g: 0.35 * b.k, p: b.p }); break; }
       case 'gateOpen': S.shot('creak', { g: 0.3 * S.near(e, g), r: 0.8 }); break;
       case 'gateShut': S.shot('gateslam', { g: 0.45 * S.near(e, g) }); break;
       case 'gateHit': S.shot('gateslam', { g: 0.8, r: 1.1 }); break;
+      case 'heave': if (S.gate('hv' + e.p, 0.7)) S.shot('strain' + (e.p % 2), { g: 0.34, r: R(1.05, 1.2), v: true }); break;
       case 'bonk': case 'doorHit': S.shot('bonk', { g: 0.75, p: a.p }); S.shot('splat', { g: 0.45, d: 0.12, p: a.p }); vo('oof', e.p, { d: 0.02 }); break;
       case 'leave': S.shot('splat', { g: 0.4, p: a.p }); break;
       case 'playerFall': S.last['vo' + e.p] = -9; vo('scream', e.p, { g: 0.62 }); if (e.water) S.shot('splash', { g: 0.5, r: 1.2, d: 1.05 }); else S.shot('splat', { g: 0.6, d: 0.7 }); break;
@@ -83,7 +84,7 @@ export class Sound {
       default:
     }
   }
-  near(e, g) { const p = g.players[0]?.pos; return p ? cl(1.25 - Math.hypot(p.x - 37.6, p.z + 30) / 16) : 0; }
+  near(e, g) { const p = g.players[0]?.pos; return p ? cl(1.25 - Math.hypot(p.x - 9, p.z + 31.6) / 16) : 0; }
 
   // 장면에 따라 음악을 조절한다. 떨어질 때와 박살 났을 때는 뚝 끊는다
   scene(s) { this.mode = s; if (this.log) this.log.push([this.clock || 0, '#' + s]); const cut = s === 'fall' || s === 'break' || s === 'ascend'; if (cut && this.ctx) { const t = this.ctx.currentTime; this.mus.gain.cancelScheduledValues(t); this.mus.gain.setTargetAtTime(0, t, 0.012); } }
