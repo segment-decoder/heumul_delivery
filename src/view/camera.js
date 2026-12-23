@@ -8,14 +8,14 @@ export class CameraRig {
   shake(k) { this.trauma = Math.min(1, this.trauma + k); }
   _aim(o) { // 상황별 목표
     const { phase, cargo, players, aspect } = o, tall = aspect < 1 ? 1 : 0; let P = V(), A = V(), F = 44;
-    if (phase === 'ready' && o.tut) { P.set(0.3, 17.9, 14.4); A.set(0.3, 12.7, 4.9); F = tall ? 80 : 64; }
-    else if (phase === 'ready' || phase === 'spin') { P.set(0.5, 15.6, 14.0 + tall * 0.6); A.set(0.5, 14.35, 2.0); F = tall ? 74 : 50; if (phase === 'spin') { P.set(0.1, 16.0, 11.6 + tall * 3); A.set(0.05, 15.45, 1.0); F = tall ? 74 : 46; } }
-    else if (phase === 'reveal') { P.set(0.2, 14.9, 14.3); A.set(0, 13.75, 5.6); F = tall ? 66 : 50; }
+    if (phase === 'ready' && o.tut) { P.set(0.3, 17.9, 14.4); A.set(0.3, 12.7, 4.9); F = tall ? 82 : 64; if (tall) { P.set(0.3, 18.1, 14.4); A.set(0.3, 11.2, 4.4); } }
+    else if (phase === 'ready' || phase === 'spin') { P.set(0.5, 15.6, 14.0 + tall * 0.6); A.set(0.5, 14.35 - tall * 2.2, 2.0); F = tall ? 82 : 50; if (phase === 'spin') { P.set(0.1, 16.0, 11.6 + tall * 3); A.set(0.05, 15.45 - tall * 3.0, 1.0); F = tall ? 82 : 46; } }
+    else if (phase === 'reveal') { P.set(0.2, 14.9, 14.3); A.set(0, 13.75 - tall * 1.7, 5.6); F = tall ? 80 : 50; }
     else {
       const c = cargo || o.lastCargo || players[0]?.pos || V(0, 12.9, 6), act = players.filter((p) => p.state !== 'gone'); const fo = c.clone().multiplyScalar(1.4); let w = 1.4; for (const p of act) { fo.addScaledVector(p.pos, 1); w += 1; } fo.divideScalar(w); let r = 0; for (const p of act) r = Math.max(r, Math.hypot(p.pos.x - fo.x, p.pos.z - fo.z)); r = Math.max(r, Math.hypot(c.x - fo.x, c.z - fo.z));
       const s = projectPath(fo.x, fo.z).s, a = pathAt(s - 1.2, {}), b = pathAt(s + 3.6, {}); const d = V(b.x - a.x, 0, b.z - a.z); if (d.lengthSq() > 0.01) d.normalize(); else d.copy(this.dir); if (!this.dirT) this.dirT = d.clone(); this.dirT.copy(d);
       const tallItem = o.tall || 0, D = clamp(7.4 + Math.max(0, r - 2) * 1.15 + tallItem * 0.55 + tall * 3.5, 7.4, 17), H = 3.9 + Math.max(0, r - 2) * 0.55 + tallItem * 0.42; const inside = sst(-3.5, 1.5, fo.z); this.dir.lerp(this.dirT, this.snap ? 1 : 1 - Math.exp(-o.dt * 2.1)).normalize();
-      P.copy(fo).addScaledVector(this.dir, -D); P.y = fo.y + H; A.copy(fo).addScaledVector(this.dir, 1.6); A.y = fo.y + 0.25 + tallItem * 0.42; F = tall ? 58 : 46;
+      P.copy(fo).addScaledVector(this.dir, -D); P.y = fo.y + H; A.copy(fo).addScaledVector(this.dir, 1.6); A.y = fo.y + 0.25 + tallItem * 0.42 - tall * 1.5; F = tall ? 60 : 46;
       if (inside > 0) { P.z = Math.min(P.z, 14.4); P.y = Math.min(P.y, 18.6); P.x = clamp(P.x, -5.6, 5.6); }
       // 창고 문을 지날 때는 카메라도 문틀 아래로 몸을 낮춘다 (간판을 뚫고 지나가지 않게)
       const dk = sst(10.2, 6.2, P.z) * sst(-2.6, -0.9, P.z); if (Math.abs(fo.x) < 6 && dk > 0) { P.y += (Math.min(P.y, 14.2 + clamp(P.z - 4, 0, 6) * 0.14) - P.y) * dk; P.x += (clamp(P.x, -0.7, 0.7) - P.x) * dk; A.y += (Math.max(A.y, 13.1) - A.y) * dk * 0.75; }
