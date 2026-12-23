@@ -1,0 +1,12 @@
+{
+  "name": "heumul-delivery",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "흐물 배달 - 흐물거리는 몸으로 가챠 물건을 나르는 협동 게임",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node tools/test-rules.mjs && node tools/test-delivery.mjs",
+    "build": "node tools/build-single.mjs"
+  }
+}
