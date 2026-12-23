@@ -18,7 +18,7 @@ export class CargoBody {
     const def = this.def = CARGO[combo.noun.id];
     const s = combo.s, adj = combo.adj.id;
     this.adj = adj; this.s = s;
-    this.baseMass = combo.noun.mass * (adj === 'heavy' ? 1 + 0.8 * s : 1);
+    this.baseMass = combo.noun.mass * (adj === 'heavy' ? 1 + 0.62 * s : 1);
     this.massScale = massScale;
     this.mass = this.baseMass * massScale;
     // 부딪힘 성질
@@ -37,7 +37,7 @@ export class CargoBody {
     }
     this.bounceV = adj === 'bouncy' ? 2.2 + 2.6 * s : 0; this.bounceLeft = 1;
     this.parts = []; this.colOwner = new Map();
-    this.held = 0; this.calm = 0;
+    this.held = 0; this.calm = 0; this.tied = this.lift > 0; // 뜨는 물건은 처음 잡을 때까지 추에 묶여 있다
     this.squash = 0;
     this._build(pos, yaw);
   }
@@ -182,11 +182,13 @@ export class CargoBody {
       const v = this.root.body.linvel(), drag = this.lift > 0 ? 1.1 : 0.35;
       for (const p of this.parts) {
         const pv = p.body.linvel();
-        let up = this.lift > 0 ? this.liftForce(nHeld) * p.frac : 0;
+        let up = this.tied ? (Math.abs(pv.y) < 9 ? -p.m * GRAV * 0.8 : 0) : this.lift > 0 ? this.liftForce(nHeld) * p.frac : 0;
         p.body.applyImpulse({ x: -pv.x * p.m * 0.25 * dt, y: up * dt - pv.y * p.m * drag * dt, z: -pv.z * p.m * 0.25 * dt }, true);
       }
       // 뜬 물건은 천천히 똑바로 서려고 한다
-      this.up(_u); _v.set(0, 1, 0).cross(_u).multiplyScalar(-this.root.I.x * 3.0 * dt);
+      // (띄우는 힘이 머리 쪽에 걸린 풍선처럼)
+      this.up(_u); _v.set(0, 1, 0).cross(_u).multiplyScalar(-(this.root.I.x * 3.0 + (this.lift > 0 && !this.tied ? this.liftForce(nHeld) * 0.4 : 0)) * dt);
+      if (this.lift > 0) { const w = this.root.body.angvel(), k = this.root.I.x * 2.5 * dt; _v.x -= w.x * k; _v.z -= w.z * k; }
       this.root.body.applyTorqueImpulse(_v, true);
     }
     // 팔딱

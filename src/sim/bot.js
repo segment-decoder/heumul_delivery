@@ -102,6 +102,8 @@ export class Bot {
     // 빠진 발판: 끝에서 뛴다
     const y = p.pos.y - 0.9;
     if (y < 8 && p.pos.x > GAP0 - 0.42 && p.pos.x < GAP0 + 0.2 && Math.abs(p.pos.z - L.bridge.z) < 1.4 && out.x > 0.05) { out.jump = !p.lastJumpPress; out.x = Math.max(out.x, 1); }
+    if (y < 8.4 && !p.grounded && p.pos.x > GAP0 - 0.5 && p.pos.x < GAP1 + 0.3 && this.dirX) out.x = this.dirX; // 뛰는 동안엔 끝까지 민다
+    if (out.jump) this.dirX = Math.sign(out.x); else if (p.grounded) this.dirX = 0;
     if (y < 8 && p.pos.x < GAP1 + 0.42 && p.pos.x > GAP1 - 0.2 && Math.abs(p.pos.z - L.bridge.z) < 1.4 && out.x < -0.05) { out.jump = !p.lastJumpPress; out.x = -1; }
   }
 }

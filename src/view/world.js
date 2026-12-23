@@ -10,6 +10,8 @@ import { BridgeView, GateView, SlotView, BoardView, PadView, CustomerView } from
 import { CharacterView } from './character.js';
 import { CargoView } from './cargoView.js';
 import { Particles, Debris } from './fx.js';
+import { buildPlants, buildCloths } from './plants.js';
+import { MAT } from './geo.js';
 import { CameraRig } from './camera.js';
 import { GR } from '../sim/groups.js';
 
@@ -20,6 +22,8 @@ export class World {
     const st = this.stage, sc = st.scene, say = async (k) => { onStep?.(k); await new Promise((r) => setTimeout(r)); };
     await say(0.1); const town = this.town = buildTown();
     await say(0.3); this.mTown = staticMaterial({}); this.town1 = new T.Mesh(town.g.build(), this.mTown); this.ground = new T.Mesh(town.tg.build(), this.mTown); sc.add(this.town1, this.ground); this.statics = [this.town1, this.ground];
+    const cl = new T.Mesh(buildCloths(town.cloths, MAT.cloth), staticMaterial({ flap: true, double: true })); cl.frustumCulled = false; sc.add(cl); this.statics.push(cl);
+    await say(0.38); const pl = this.plants = buildPlants(town, st.o.msaa ?? 4); sc.add(pl.group); this.statics.push(...pl.casters);
     await say(0.45); st.bakeSky(); sc.add(makeSkyDome());
     await say(0.6); this.sea = makeSea(bakeShore(st, [this.town1, this.ground])); sc.add(this.sea);
     await say(0.7); st.bakeStaticShadow(this.statics);

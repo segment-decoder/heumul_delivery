@@ -14,9 +14,9 @@ export class Bridge {
         pl.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pl.x, rest - 0.06, b.z));
         pl.col = world.createCollider(R.ColliderDesc.cuboid(this.pitch / 2 - 0.015, 0.06, b.hw).setFriction(0.7).setCollisionGroups(GR.bridge), pl.body);
         plankOf.set(pl.col.handle, i);
-      } else { // 발판이 빠진 자리엔 밧줄 두 줄만 남았다. 넓적한 물건은 걸치고 지나가지만 발은 쑥 빠진다.
+      } else { // 발판이 빠진 자리엔 밧줄 세 줄만 남았다. 넓적한 물건은 걸치고 지나가지만 발은 쑥 빠진다.
         pl.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pl.x, rest - 0.06, b.z));
-        for (const z of [-0.42, 0.42]) world.createCollider(R.ColliderDesc.cuboid(this.pitch / 2 + 0.02, 0.05, 0.05).setTranslation(0, -0.02, z).setFriction(0.3).setCollisionGroups(GR.rope), pl.body);
+        for (const z of [-0.36, 0, 0.36]) world.createCollider(R.ColliderDesc.cuboid(this.pitch / 2 + 0.02, 0.05, 0.05).setTranslation(0, -0.02, z).setFriction(0.3).setCollisionGroups(GR.rope), pl.body);
       }
       this.planks.push(pl);
     }
@@ -24,7 +24,7 @@ export class Bridge {
   load(i, z, k) { const p = this.planks[i]; p.load += k; p.rl += k * (z - L.bridge.z - p.z); }
   loadCargo(cg, held) {
     const c = cg.root.body.worldCom(), b = L.bridge; if (c.x < b.x0 - 0.5 || c.x > b.x1 + 0.5 || Math.abs(c.z - b.z) > 1.6 || c.y > b.y + 4) return;
-    const w = clamp(cg.mass * cg.gScale / 50, 0, 3.4) * (held ? 0.5 : 1);
+    const w = clamp(cg.mass * cg.gScale / 50, 0, 1.7) * (held ? 0.6 : 1);
     for (const p of this.planks) { const d = Math.abs(p.x - c.x); if (d < 1) { p.load += w * (1 - d) * 0.8; p.rl += w * (1 - d) * 0.8 * (c.z - b.z - p.z); } }
   }
   step(dt, t) {

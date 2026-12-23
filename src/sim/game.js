@@ -125,10 +125,10 @@ export class Game {
       const eff = cg.mass * cg.gScale * GRAV, cap = P.cap * Math.max(1, this.holders), over = eff / cap;
       this.dragging = over > 1.02;
       for (const p of this.players) {
-        let k = 1; if (p.grips) { k = 1 - 0.42 * clamp(over, 0, 1) ; if (over > 1) k = clamp(0.5 - (over - 1) * 0.2, 0.3, 0.5); }
+        let k = 1; if (p.grips) { k = 1 - 0.42 * clamp(over, 0, 1) ; if (over > 1) k = clamp(0.52 - (over - 1) * 0.14, 0.37, 0.52); }
         p.speedK += (k - p.speedK) * 0.2;
       }
-      const f = cg.friction * (this.holders && this.dragging ? 0.36 : this.holders ? 0.7 : 1);
+      const f = cg.friction * (this.holders && this.dragging ? 0.22 : this.holders ? 0.7 : 1);
       if (f !== this._cf) { this._cf = f; for (const [h] of cg.colOwner) this.world.getCollider(h)?.setFriction(f); }
     } else for (const p of this.players) p.speedK += (1 - p.speedK) * 0.2;
 
@@ -137,14 +137,14 @@ export class Game {
       for (const p of this.players) p.update(dt, this);
       if (cg) {
         for (const p of this.players) {
-          if (p.input.grab && !p.grips && !frozen && (this.phase === 'carry' || (this.phase === 'reveal' && this.phaseT > 0.9))) { if (p.tryGrab(this)) this.holders++; }
+          if (p.input.grab && !p.grips && !frozen && (this.phase === 'carry' || (this.phase === 'reveal' && this.phaseT > 0.9))) { if (p.tryGrab(this)) { this.holders++; cg.tied = false; } }
           else if (!p.input.grab && p.grips) this.release(p, 'release');
         }
         for (const p of this.players) if (p.grips) p.applyGrips(dt, this);
         cg.substep(dt, this.holders, (e) => this.emit(e));
         this.bridge.loadCargo(cg, this.holders > 0);
       }
-      this._ropeRails(dt);
+      this._ropeRails(dt); if (cg) this._ropeNet(dt, cg);
       this.bridge.step(dt, this.time + s * dt); this.gate.step(dt, this);
       const v0 = cg ? cg.parts.map((q) => q.body.linvel()) : null;
       this.world.step(this.queue);
@@ -161,6 +161,13 @@ export class Game {
       const i = clamp(Math.floor((p.pos.x - b.x0) / this.bridge.pitch), 0, b.n - 1), off = p.pos.z - b.z - this.bridge.planks[i].z, lim = b.hw - 0.16;
       if (Math.abs(off) > lim) { const e = Math.abs(off) - lim; p.body.applyImpulse({ x: 0, y: 0, z: -Math.sign(off) * Math.min(e * 5200, 1500) * dt - p.vel.z * 90 * dt }, true); }
     }
+  }
+
+  // 난간 그물: 천천히 미끄러지는 물건은 받아 주지만 휙 던져지면 못 막는다
+  _ropeNet(dt, cg) {
+    const b = L.bridge, c = cg.root.body.worldCom(); if (c.x < b.x0 - 0.2 || c.x > b.x1 + 0.2) return;
+    const pl = this.bridge.planks[clamp(Math.floor((c.x - b.x0) / this.bridge.pitch), 0, b.n - 1)], off = c.z - b.z - pl.z, e = Math.abs(off) - 0.55; if (e < 0 || e > 1.1 || c.y > pl.y + 1.7 || c.y < pl.y - 0.4) return;
+    const s = Math.sign(off), f = -s * Math.min(e * 34, 11); for (const p of cg.parts) { const v = p.body.linvel(); p.body.applyImpulse({ x: 0, y: 0, z: (f - (v.z * s > 0 ? v.z * 3.2 : 0)) * p.m * dt }, true); }
   }
 
   _contacts(dt, v0, vb) {
@@ -296,7 +303,7 @@ export class Game {
       if (pr.d < 4) { this.stat.section = sectionAt(pr.s); this.stat.maxS = Math.max(this.stat.maxS, pr.s); }
       if (this.holders) { this.floatT = 0; cg.bounceLeft = Math.min(1, cg.bounceLeft + DT * 0.6); }
       // 승천
-      if (cg.lift > 0 && !this.holders) { this.floatT += DT; if (c.y > pr.y + 6.2 || (this.floatT > 5 && c.y > pr.y + 4)) return this._fail('ascend'); }
+      if (cg.lift > 0 && !this.holders && !cg.tied) { this.floatT += DT; if (c.y > pr.y + 6.2 || (this.floatT > 5 && c.y > pr.y + 4)) return this._fail('ascend'); }
       // 추락
       if (c.y < pr.y - 1.7 || this.offroad) { this.offroad = false; return this._fail('fall'); }
       // 배달 발판
