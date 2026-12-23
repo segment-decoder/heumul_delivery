@@ -84,6 +84,7 @@ export class Player {
     if (this.tilt.w < 0.99999) this.tilt.slerp(_q.identity(), 1 - Math.exp(-dt * 11));
 
     // 발밑 살피기
+    let under = null; // 지금 밟고 선 물건
     const g = this.jumpCd > 0 ? null : this._probeGround();
     const rest = P.half + P.r + P.ride;
     const wasAir = !this.grounded, vy0 = v.y;
@@ -94,7 +95,7 @@ export class Player {
       const gb = g.col.parent();
       if (gb && !gb.isFixed()) {
         const gv = gb.linvel(); this.groundVel.set(gv.x, gv.y, gv.z);
-        if (game.cargo?.colOwner.has(g.col.handle)) this.groundCargo = true;
+        if (game.cargo?.colOwner.has(g.col.handle)) { this.groundCargo = true; under = gb; }
         game.hazOf.get(g.col.handle)?.stepOn?.(this, g.col.handle, wasAir ? Math.max(0, -vy0) : 0);
       } else this.groundVel.set(0, 0, 0); this.ice = game.iceCols.has(g.col.handle);
       if (wasAir) {
@@ -118,6 +119,8 @@ export class Player {
     let dx = (tx - v.x) / 0.07, dz = (tz - v.z) / 0.07; const dl = Math.hypot(dx, dz);
     if (dl > acc) { dx *= acc / dl; dz *= acc / dl; }
     b.applyImpulse({ x: dx * P.mass * dt, y: 0, z: dz * P.mass * dt }, true);
+    // 물건을 밟고 선 채로 그 물건을 밀면 제자리여야 한다 (발이 디디는 힘을 물건에 되돌려 준다. 안 그러면 둘이 서로를 밀며 끝없이 빨라진다)
+    if (under?.isDynamic() && !carry) under.applyImpulse({ x: -dx * P.mass * dt, y: 0, z: -dz * P.mass * dt }, true);
     // 얼음 비탈은 가만히 서 있어도 주르륵 미끄러진다
     if (this.grounded && this.ice && this.groundN.y < 0.999) { const k2 = GRAV * 0.62 * P.mass * dt * this.groundN.y; b.applyImpulse({ x: this.groundN.x * k2, y: 0, z: this.groundN.z * k2 }, true); }
     this.wish = il * k; this.wishX = inp.x * k; this.wishZ = inp.z * k;
