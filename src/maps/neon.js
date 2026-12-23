@@ -32,7 +32,7 @@ export default {
   raw: [[0, 12, 11], [0, 12, 0], [0, 12, -17.4], [0, 12, -30.8], [0, 12, Z], [4.6, 12, Z], [20.4, 12, Z], [24.4, 12, Z], [26.35, 12, Z], [35.35, 17.4, Z], [41.4, 17.4, Z], [47.6, 17.4, Z], [51.6, 17.4, Z]],
   cuts: [[0, -3.0], [0, -17.6], [3.4, Z], [20.8, Z], [38.6, Z]],
   respawn: [{ x: 0, y: 12, z: 6, yaw: Math.PI }, { x: 0, y: 12, z: -2.4, yaw: Math.PI }, { x: 0, y: 12, z: -18.0, yaw: Math.PI }, { x: 1.2, y: 12, z: Z, yaw: W }, { x: 21.8, y: 12, z: Z, yaw: W }, { x: 39, y: 17.4, z: Z, yaw: W }],
-  pad: L.pad, house: { x: 54.2, y: 17.4, z: Z }, title: { x0: 7.5, x1: 17.5, y: 12, z: Z, end: 21.6, far: 1.2 }, face: [1, 0], terrain, terrainCut, solids, box: [-40, 80, -75, 30, 40], demo: { x: 2.2, y: 12, z: Z, fall: 1.2 }, water: () => null, killY: 2.4, dry: 'street',
+  pad: L.pad, house: { x: 54.2, y: 17.4, z: Z }, title: { x0: 3.5, x1: 15.5, y: 12, z: Z, end: 19.6, front: 7.6 }, face: [1, 0], terrain, terrainCut, solids, box: [-40, 80, -75, 30, 40], demo: { x: 2.2, y: 12, z: Z, fall: 1.2 }, water: () => null, killY: 2.4, dry: 'street',
   rails: [[-2.66, -21.6, -2.66, -18.8, 12, 12], [2.66, -25.6, 2.66, -22.8, 12, 12], [-2.66, -29.6, -2.66, -26.8, 12, 12], [4.6, Z - 1.66, 20.4, Z - 1.66, 12, 12], [4.6, Z + 1.66, 20.4, Z + 1.66, 12, 12], [41.4, Z - 1.34, 47.6, Z - 1.34, 17.4, 17.4], [41.4, Z + 1.34, 47.6, Z + 1.34, 17.4, 17.4]],
   hazards: (g) => {
     const n = g.diff.id, r = L.road, T = [5.4, 4.5, 3.7, 3.1][n]; g.bikes = new Crosser(g, { kind: 'bike', ax: 'z', ox: 0, oz: r.z1, hw: r.hw, r: 0.6, speed: [8, 9.5, 10.5, 12][n], kp: 3.8, kc: 4.4, dv: 4.4, prof: [[-32, 12], [32, 12]], lanes: r.lanes.map((l, i) => ({ u: r.z1 - l.z, dir: l.dir, period: T, phase: T * [0.05, 0.45][i] })) });

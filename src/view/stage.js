@@ -109,15 +109,27 @@ export class Stage {
     const c = this.cam, n = c.near, f = c.far, e = c.projectionMatrix.elements, w = this.ao[0].width, h = this.ao[0].height; for (const m of [this.mAo, this.mAoB]) { m.uniforms.d.value = src.depthTexture; m.uniforms.pr.value.set(1 / e[0], 1 / e[5], n * f / (f - n), f / (f - n)); }
     this.mAo.uniforms.px.value.set(1 / w, 1 / h); this._fs(this.mAo, this.ao[0]); const b = this.mAoB.uniforms; b.t.value = this.ao[0].texture; b.px.value.set(1 / w, 0); this._fs(this.mAoB, this.ao[1]); b.t.value = this.ao[1].texture; b.px.value.set(0, 1 / h); this._fs(this.mAoB, this.ao[0]); U.uAoOn.value = 1;
   }
+  // 젖은 바닥 거울: 바닥 아래에서 거꾸로 올려다본 장면을 반 크기로 한 번 더 그린다
+  _mirror() {
+    const r = this.r, m = this.mirror, rt = this.rtM ||= new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, format: T.RGBAFormat, colorSpace: T.NoColorSpace, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, depthBuffer: true }), W = Math.max(1, this.rt.width >> 1), H = Math.max(1, this.rt.height >> 1); if (rt.width !== W || rt.height !== H) rt.setSize(W, H);
+    const c = this.cam, k = this.camM ||= new T.PerspectiveCamera(), n = new T.Vector3(0, 1, 0), P = c.position, f = new T.Vector3(0, 0, -1).applyQuaternion(c.quaternion), u = new T.Vector3(0, 1, 0).applyQuaternion(c.quaternion);
+    k.position.set(P.x, 2 * m.y - P.y, P.z); k.up.set(u.x, -u.y, u.z); k.lookAt(P.x + f.x, 2 * m.y - (P.y + f.y), P.z + f.z); k.updateMatrixWorld(); k.matrixWorldInverse.copy(k.matrixWorld).invert(); k.projectionMatrix.copy(c.projectionMatrix);
+    U.uMirM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(k.projectionMatrix).multiply(k.matrixWorldInverse);
+    // 바닥 아래쪽은 잘라 낸다 (비스듬한 앞면 자르기)
+    const pl = new T.Plane(n, -(m.y + 0.03)).applyMatrix4(k.matrixWorldInverse), q = new T.Vector4(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant), e = k.projectionMatrix.elements, w = new T.Vector4((Math.sign(q.x) + e[8]) / e[0], (Math.sign(q.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); q.multiplyScalar(2 / q.dot(w)); e[2] = q.x; e[6] = q.y; e[10] = q.z + 1; e[14] = q.w; k.projectionMatrixInverse.copy(k.projectionMatrix).invert();
+    const res = U.uRes.value.clone(), cut = U.uCut.value, hid = (m.hide || []).map((o) => { const v = o.visible; o.visible = false; return [o, v]; }); U.uRes.value.set(W, H); U.uEye.value.copy(k.position); U.uCut.value = 0; U.uMirOn.value = 0; U.uMirPass.value = 1; U.uMir.value = null; r.setRenderTarget(rt); r.clear(); r.render(this.scene, k); r.setRenderTarget(null);
+    for (const [o, v] of hid) o.visible = v; U.uRes.value.copy(res); U.uEye.value.copy(P); U.uCut.value = cut; U.uMir.value = rt.texture; U.uMirPass.value = 0; U.uMirY.value = m.y; U.uMirOn.value = m.on ?? 1;
+  }
   render(dynCasters, focus, refractors, jelly) {
     const r = this.r; r.info.reset(); U.uEye.value.copy(this.cam.position); this.scene.updateMatrixWorld();
     this.scene.matrixWorldAutoUpdate = false;
     this._aim(this.camD, focus, 45, U.uShDM, 1 / 1536); this._shadowPass(dynCasters, this.camD, this.rtD);
     // 투명한 것 뒤의 풍경을 반 크기로 먼저 그린다. 젤리는 젤리 없는 풍경을, 유리는 젤리까지 있는 풍경을 비춘다.
     const glass = refractors?.length ? refractors : null, jel = this.fancy && jelly?.length ? jelly : null; U.uPz.value = this.cam.projectionMatrix.elements[5]; U.uJrOn.value = 0; U.uAoOn.value = 0;
+    if (this.mirror && this.fancy) this._mirror(); else U.uMirOn.value = 0;
     if (glass || this.fancy) {
       const res = U.uRes.value.clone(), hide = (l) => { const v = l.map((m) => m.visible); l.forEach((m) => { m.visible = false; }); return () => l.forEach((m, i) => { m.visible = v[i]; }); }; U.uRes.value.set(this.refr.width, this.refr.height);
-      const g0 = glass && hide(glass), j0 = jel && hide(jel), one = glass ? this.refr : this.jr; r.setRenderTarget(one); r.clear(); r.render(this.scene, this.cam); j0?.(); if (jel) U.uJrOn.value = 1; if (this.fancy) this._ao(one);
+      const g0 = glass && hide(glass), j0 = jel && hide(jel), one = glass ? this.refr : this.jr, jt = U.uJr.value; if (one === this.jr) U.uJr.value = null; r.setRenderTarget(one); r.clear(); r.render(this.scene, this.cam); U.uJr.value = jt; j0?.(); if (jel) U.uJrOn.value = 1; if (this.fancy) this._ao(one);
       if (glass && jel) { this.mCopy ||= new T.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: FSQ_V, fragmentShader: 'varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = texture2D(t, vUv); }', depthTest: false, depthWrite: false }); this.mCopy.uniforms.t.value = this.refr.texture; this._fs(this.mCopy, this.jr);
         const S = new Set(jel), rest = []; this.scene.traverseVisible((o) => { if ((o.isMesh || o.isPoints) && !S.has(o)) rest.push(o); }); const lay = rest.map((o) => o.layers.mask); rest.forEach((o) => o.layers.set(5)); r.setRenderTarget(this.refr); r.render(this.scene, this.cam); rest.forEach((o, i) => { o.layers.mask = lay[i]; }); }
       g0?.(); U.uRes.value.copy(res);

@@ -14,7 +14,7 @@ export const U = {
   uFogK: { value: 0.0036 }, uFogSun: { value: new T.Color(1.12, 0.95, 0.76) }, uFogH: { value: 0.55 }, uSunDisc: { value: new T.Color(9.0, 7.4, 5.2) },
   uWinA: { value: new T.Color(0.24, 0.36, 0.20) }, uWinB: { value: new T.Color(0.52, 0.68, 0.50) }, uWinC: { value: new T.Color(0.93, 0.97, 0.90) }, // 창고 창문 너머로 보이는 색
   uLv: { value: 0 }, uLvA: { value: vol0() }, uLvB: { value: vol0() }, uLvBox: { value: new T.Vector3() }, uLvInv: { value: new T.Vector3(1, 1, 1) }, // 밤 맵: 간판 불빛을 공간에 구워 둔 상자
-  uMir: { value: null }, uMirY: { value: 0 }, uMirOn: { value: 0 }, uCove: { value: 0 }, // 젖은 바닥 거울, 쌓인 눈
+  uMir: { value: null }, uMirY: { value: 0 }, uMirOn: { value: 0 }, uMirM: { value: new T.Matrix4() }, uMirPass: { value: 0 }, uCove: { value: 0 }, // 젖은 바닥 거울, 쌓인 눈
   uSky: { value: null }, uSkyMip: { value: 7 },
   uNoise: { value: null }, uGrad: { value: null },
   uShS: { value: null }, uShSM: { value: new T.Matrix4() }, uShSTexel: { value: 1 / 4096 },
@@ -36,7 +36,7 @@ vec3 goldAt(vec3 p) { float d = length(p.xz - uSpot.xz), h = clamp((p.y - 12.0) 
 uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uFogCol, uEye, uFocus;
 uniform vec2 uRes; uniform float uAoOn; uniform sampler2D uAo; uniform vec4 uOc[5]; uniform vec4 uJA[2]; uniform vec3 uJB[2], uJC[2];
 uniform sampler2D uSky, uNoise, uGrad;
-uniform float uFogK, uFogH, uLv; uniform vec3 uFogSun, uWinA, uWinB, uWinC, uLvBox, uLvInv; uniform highp sampler3D uLvA, uLvB;
+uniform float uFogK, uFogH, uLv, uMirPass; uniform vec3 uFogSun, uWinA, uWinB, uWinC, uLvBox, uLvInv; uniform highp sampler3D uLvA, uLvB;
 uniform highp sampler2DShadow uShS, uShD;
 uniform mat4 uShSM, uShDM;
 
@@ -91,7 +91,7 @@ vec3 seaFar(vec3 d){ return horizonCol(d) * vec3(0.60, 0.77, 0.90); }
 vec3 hemi(vec3 n){ return mix(uAmbDn, uAmbUp, n.y * 0.5 + 0.5); }
 // 구워 둔 간판 불빛: 그 자리에 모이는 빛의 양과 대표 방향
 vec3 lvDir(vec3 p){ return texture(uLvB, (p - uLvBox) * uLvInv).xyz; }
-vec3 lvol(vec3 p, vec3 n){ if (uLv < 0.5) return vec3(0.0); vec3 q = (p + n * 0.35 - uLvBox) * uLvInv; if (any(lessThan(q, vec3(0.0))) || any(greaterThan(q, vec3(1.0)))) return vec3(0.0); vec3 e = texture(uLvA, q).rgb, d = texture(uLvB, q).xyz; float l = length(d); return e * max(0.0, mix(0.55, 0.30 + 0.95 * dot(n, d / max(l, 1e-3)), sat(l * 1.3))); }
+vec3 lvol(vec3 p, vec3 n){ if (uLv < 0.5) return vec3(0.0); vec3 q = (p + n * 0.35 - uLvBox) * uLvInv; if (any(lessThan(q, vec3(0.0))) || any(greaterThan(q, vec3(1.0)))) return vec3(0.0); vec3 k3 = smoothstep(vec3(0.0), vec3(0.09), min(q, 1.0 - q)); vec3 e = texture(uLvA, q).rgb * k3.x * k3.y * k3.z, d = texture(uLvB, q).xyz; float l = length(d); return e * max(0.0, mix(0.55, 0.30 + 0.95 * dot(n, d / max(l, 1e-3)), sat(l * 1.3))); }
 vec3 lvSpec(vec3 p, vec3 N, vec3 V, float rough){ if (uLv < 0.5) return vec3(0.0); vec3 q = (p - uLvBox) * uLvInv; if (any(lessThan(q, vec3(0.0))) || any(greaterThan(q, vec3(1.0)))) return vec3(0.0); vec3 d = texture(uLvB, q).xyz; float l = length(d); if (l < 0.05) return vec3(0.0); vec3 H = normalize(d / l + V); float a = max(rough * rough, 0.03), nh = sat(dot(N, H)); return texture(uLvA, q).rgb * D_GGX(a * a, nh) * sat(dot(N, d / l) + 0.2) * 0.05 * l; }
 vec3 fogged(vec3 c, vec3 wp){
   vec3 d = wp - uEye; float L = length(d); vec3 dir = d / L;
