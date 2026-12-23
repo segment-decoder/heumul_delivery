@@ -133,7 +133,7 @@ export class Game {
     } else for (const p of this.players) p.speedK += (1 - p.speedK) * 0.2;
 
     for (let s = 0; s < SUB; s++) {
-      const dt = DT / SUB;
+      const dt = DT / SUB, vb = cg ? cg.parts.map((q) => q.body.linvel()) : null;
       for (const p of this.players) p.update(dt, this);
       if (cg) {
         for (const p of this.players) {
@@ -148,7 +148,7 @@ export class Game {
       this.bridge.step(dt, this.time + s * dt); this.gate.step(dt, this);
       const v0 = cg ? cg.parts.map((q) => q.body.linvel()) : null;
       this.world.step(this.queue);
-      this._contacts(dt, v0);
+      this._contacts(dt, v0, vb);
     }
     this._after();
   }
@@ -163,7 +163,7 @@ export class Game {
     }
   }
 
-  _contacts(dt, v0) {
+  _contacts(dt, v0, vb) {
     const cg = this.cargo; if (!cg) { this.queue.drainContactForceEvents(() => {}); return; }
     let best = 0, bc = null, gateHit = false, touch = false;
     this.queue.drainContactForceEvents((e) => {
@@ -192,10 +192,12 @@ export class Game {
     let jx = 0, jy = 0, jz = 0;
     cg.parts.forEach((q, i) => { const v = q.body.linvel(), a = v0[i]; jx += q.m * (v.x - a.x); jy += q.m * (v.y - a.y + GRAV * cg.gScale * dt); jz += q.m * (v.z - a.z); });
     if (!touch) { jx = jy = jz = 0; }
-    const tot = Math.hypot(jx, jy, jz), buf = this.impacts; buf.push([jx, jy, jz]); if (buf.length > 4) buf.shift();
-    const J = [0, 1, 2].map((k) => buf.reduce((a, b) => a + b[k], 0)), sum = Math.hypot(...J), dir = sum > 0 ? { x: J[0] / sum, y: J[1] / sum, z: J[2] / sum } : null;
+    // 손으로 눌러 대는 힘은 부딪힘이 아니다: 손까지 합쳐서 실제로 속도가 바뀐 만큼만 센다
+    const D = [0, 0, 0]; if (vb) cg.parts.forEach((q, i) => { const v = q.body.linvel(), a = vb[i]; D[0] += q.m * (v.x - a.x); D[1] += q.m * (v.y - a.y); D[2] += q.m * (v.z - a.z); });
+    const tot = Math.hypot(jx, jy, jz), buf = this.impacts; buf.push([jx, jy, jz, ...D]); if (buf.length > 4) buf.shift();
+    const J = [0, 1, 2, 3, 4, 5].map((k) => buf.reduce((a, b) => a + b[k], 0)), sum = Math.hypot(J[0], J[1], J[2]), dir = sum > 0 ? { x: J[0] / sum, y: J[1] / sum, z: J[2] / sum } : null;
     this.pressBase = (this.pressBase ?? 0) + (Math.min(tot, cg.mass * GRAV * dt * 3) - (this.pressBase ?? 0)) * 0.05;
-    let dv = (sum - 4 * this.pressBase) / cg.mass;
+    let dv = dir ? Math.min(sum - 4 * this.pressBase, J[3] * dir.x + J[4] * dir.y + J[5] * dir.z) / cg.mass : 0;
     if (gateHit) dv = Math.max(dv, 4.2);
     if (dv > 0.9 && this.time - (this._hitT ?? -9) > 0.12) {
       this._pend = this._pend ? { dv: Math.max(dv, this._pend.dv), bc: this._pend.bc, dir: this._pend.dir, n: this._pend.n + 1 } : { dv, bc, dir, n: 1 };
@@ -217,8 +219,10 @@ export class Game {
     }
     const safe = this.phase !== 'carry' || !cg.active;
     let tough = cg.tough; if (cg.calm > 0) tough += cg.flopV + 1.1; if (cg.adj === 'bouncy') tough += 0.5;
-    const over = dv - tough;
-    let dmg = 0; if (over > 0 && !safe) dmg = Math.min(9.2 * cg.frag * Math.pow(over, 1.12), 72);
+    // 손에 들려 있으면 말랑한 팔이 충격을 받아 준다. 놓쳐서 떨어뜨리면 그대로 다 맞는다.
+    const held = this.holders > 0; if (held) tough += 0.75;
+    const over = dv - tough, top = 52 + (cg.adj === 'fragile' ? 9 * cg.s : 0);
+    let dmg = 0; if (over > 0 && !safe) dmg = Math.min(9.2 * cg.frag * (held ? 0.62 : 1) * Math.pow(over, 1.12), top);
     this.emit({ t: 'hit', v: dv, pos, dir, dmg });
     if (dmg > 0.8) this._damage(dmg, pos, dir);
   }

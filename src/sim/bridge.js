@@ -14,6 +14,9 @@ export class Bridge {
         pl.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pl.x, rest - 0.06, b.z));
         pl.col = world.createCollider(R.ColliderDesc.cuboid(this.pitch / 2 - 0.015, 0.06, b.hw).setFriction(0.7).setCollisionGroups(GR.bridge), pl.body);
         plankOf.set(pl.col.handle, i);
+      } else { // 발판이 빠진 자리엔 밧줄 두 줄만 남았다. 넓적한 물건은 걸치고 지나가지만 발은 쑥 빠진다.
+        pl.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pl.x, rest - 0.06, b.z));
+        for (const z of [-0.42, 0.42]) world.createCollider(R.ColliderDesc.cuboid(this.pitch / 2 + 0.02, 0.05, 0.05).setTranslation(0, -0.02, z).setFriction(0.3).setCollisionGroups(GR.rope), pl.body);
       }
       this.planks.push(pl);
     }
@@ -42,7 +45,7 @@ export class Bridge {
       p.y = Math.max(p.y, p.rest - 1.1); p.load = 0; p.rl = 0;
     }
     for (let i = 0; i < n; i++) {
-      const p = P[i]; if (p.gone) continue;
+      const p = P[i];
       const yl = i ? P[i - 1].y : b.y, yr = i < n - 1 ? P[i + 1].y : b.y, sl = Math.atan2(yr - yl, this.pitch * (i === 0 || i === n - 1 ? 1.5 : 2));
       p.slope = sl;
       const cz = Math.cos(sl / 2), sz = Math.sin(sl / 2), cx = Math.cos(p.roll / 2), sx = Math.sin(p.roll / 2);

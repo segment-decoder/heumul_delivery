@@ -7,6 +7,7 @@ const DROPZ = DROP.z;
 const GATE_S = projectPath(L.gate.x, L.bridge.z).s;
 const GAP0 = L.bridge.x0 + L.bridge.missing * (L.bridge.x1 - L.bridge.x0) / L.bridge.n, GAP1 = GAP0 + (L.bridge.x1 - L.bridge.x0) / L.bridge.n;
 
+const cs0 = (g) => g.cargoS ?? 0;
 export class Bot {
   constructor(game, idx, o = {}) { this.g = game; this.idx = idx; this.o = o; this.reset(); }
   reset() { this.angle = 0; this.stuckT = 0; this.bestS = -1; this.wait = 0; this.regrip = 0; this.jumpT = 0; this.tries = 0; this.t = 0; }
@@ -26,7 +27,10 @@ export class Bot {
     const cg = g.cargo; if (!cg || (g.phase !== 'carry' && g.phase !== 'reveal')) return out;
     const c = cg.root.body.worldCom(), cs = projectPath(c.x, c.z).s, duo = g.players.length > 1;
     const other = duo ? g.players.find((q) => q !== p) : null;
-    const front = duo && this.idx === (this.o.front ?? 0);
+    const onBr = cs0(g) > 61.5 && cs0(g) < 79;
+    // 끌고 가야 하는 물건은 다리에서 앞에 서서 당긴다. 둘 다 뒤에 남았으면 같이 뒤에서 민다.
+    let front = duo ? this.idx === (this.o.front ?? 0) : g.dragging && cs0(g) > 57 && cs0(g) < 79;
+    if (duo && front && onBr && !p.grips && projectPath(p.pos.x, p.pos.z).s < cs0(g) - 0.3 && this.stuckT > 1.5) front = false;
     const at = pathAt(cs, {}), my = projectPath(p.pos.x, p.pos.z);
     const delicate = cg.frag > 1.6 || cg.combo.noun.id === 'glass' || (cg.combo.noun.id === 'cake');
 
@@ -35,7 +39,7 @@ export class Bot {
     }
     // 진행이 멈췄는지
     if (cs > this.bestS + 0.35) { this.bestS = cs; this.stuckT = 0; } else this.stuckT += 1 / 60;
-    if (this.stuckT > (this.gateWait ? 9 : 4.5)) { this.stuckT = 0; this.bestS = cs - 0.2; this.tries++; this.regrip = 0.5; this.angle = [0, 0.7, -0.7, 1.2, -1.2, 0.35, -0.35][this.tries % 7]; }
+    if (this.stuckT > (this.gateWait || onBr ? 9 : 4.5)) { this.stuckT = 0; this.bestS = cs - 0.2; this.tries++; this.regrip = 0.5; this.angle = [0, 0.7, -0.7, 1.2, -1.2, 0.35, -0.35][this.tries % 7]; }
 
     if (!p.grips) {
       this.held = 0;
@@ -76,6 +80,7 @@ export class Bot {
     if (p.stretch > 0.35) { // 팔이 늘어나면 물건 쪽으로
       const gx = p.gripCenter.x - p.pos.x, gz = p.gripCenter.z - p.pos.z, gd = Math.hypot(gx, gz) || 1, k = clamp((p.stretch - 0.35) * 1.8, 0, 1.4); dx = dx * (1 - 0.6 * Math.min(1, k)) + gx / gd * k; dz = dz * (1 - 0.6 * Math.min(1, k)) + gz / gd * k;
     }
+    if (!duo && front && my.s < cs - 0.4) { this.regrip = 0.3; out.grab = false; return out; }
     if (duo && other.grips) { const gap = Math.abs(my.s - projectPath(other.pos.x, other.pos.z).s); if (front && other.stretch > 0.4) sp *= 0.45; if (!front && gap < 1.35 && !g.dragging) sp *= 0.6; }
     const n2 = Math.hypot(dx, dz); if (n2 > 1) { dx /= n2; dz /= n2; }
     out.x = dx * sp; out.z = dz * sp;

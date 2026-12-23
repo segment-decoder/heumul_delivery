@@ -57,7 +57,7 @@ export class Player {
     const mode = this.holding ? 0.17 : 0.2;
     for (let i = 0; i < 5; i++) {
       const ox = i === 0 ? 0 : i === 1 ? mode : i === 2 ? -mode : 0, oz = i === 3 ? mode : i === 4 ? -mode : 0;
-      const h = world.castRayAndGetNormal(new R.Ray({ x: this.pos.x + ox, y, z: this.pos.z + oz }, { x: 0, y: -1, z: 0 }), max, true, undefined, GR.groundRay, undefined, this.body);
+      const h = world.castRayAndGetNormal(new R.Ray({ x: this.pos.x + ox, y, z: this.pos.z + oz }, { x: 0, y: -1, z: 0 }), max, true, undefined, this.holding ? GR.groundRayHold : GR.groundRay, undefined, this.body);
       if (h && h.timeOfImpact < best && h.timeOfImpact > 0.05) { best = h.timeOfImpact; hit = h; }
     }
     return hit ? { d: best, n: hit.normal, col: hit.collider } : null;
@@ -82,7 +82,8 @@ export class Player {
     const g = this.jumpCd > 0 ? null : this._probeGround();
     const rest = P.half + P.r + P.ride;
     const wasAir = !this.grounded, vy0 = v.y;
-    this.groundCargo = false;
+    // 자기가 든 물건을 밟고 서 있으면 들어 올릴 수 없다 (제 발판을 제가 드는 꼴)
+    this.groundCargo = this.holding && !!world_castDown(this, P.half + P.r + 0.1);
     if (g && g.d < rest + (this.grounded ? 0.3 : 0.02) && g.n.y > 0.5) {
       this.grounded = true; this.groundY = this.pos.y - g.d; this.groundN.set(g.n.x, g.n.y, g.n.z);
       const gb = g.col.parent();
@@ -100,7 +101,7 @@ export class Player {
       const err = g.d - rest, w = 21, z = 0.72, ry = v.y - this.groundVel.y;
       let ay = GRAV - w * w * err - 2 * z * w * ry; ay = clamp(ay, -14, 95);
       const jy = ay * P.mass * dt; b.applyImpulse({ x: 0, y: jy, z: 0 }, true);
-      if (this.groundCargo) gb_push(gb, jy, this.pos, dt);
+      if (this.groundCargo && !this.holding) gb_push(gb, jy, this.pos, dt);
     } else { this.grounded = false; this.air += dt; this.groundVel.multiplyScalar(Math.exp(-dt * 0.5)); }
 
     // 걷기
@@ -140,7 +141,9 @@ export class Player {
     this.lastJumpPress = inp.jump; this.jumpBuf = Math.max(0, this.jumpBuf - dt);
     if (this.jumpBuf > 0 && (this.grounded || this.air < 0.09) && this.jumpCd <= 0) {
       const up = carry ? P.jumpCarryV : P.jumpV;
-      b.setLinvel({ x: v.x + (carry ? this.wishX * 0.8 : 0), y: Math.max(0, this.groundVel.y) + up, z: v.z + (carry ? this.wishZ * 0.8 : 0) }, true);
+      // 다리는 믿을 만하다: 뭘 들고 있든 뛰면 가려던 쪽으로 제대로 뛴다
+      let vx = v.x, vz = v.z; if (carry && this.wish > 0.15) { const ux = this.wishX / this.wish, uz = this.wishZ / this.wish, along = vx * ux + vz * uz, need = Math.max(0, 2.9 * Math.min(1, this.wish * 1.3) - along); vx += ux * need; vz += uz * need; }
+      b.setLinvel({ x: vx, y: Math.max(0, this.groundVel.y) + up, z: vz }, true);
       this.jumpBuf = 0; this.jumpCd = 0.18; this.grounded = false; this.air = 0.2; game.emit({ t: 'jump', p: this.idx, carry });
     }
   }
@@ -168,7 +171,9 @@ export class Player {
       return { side, owner: best.o, local: cg.toLocal(best.o, p, V()), world: p.clone(), f: 0 };
     });
     this.gripCenter = best.p.clone(); this.gripQ = best.o.grip;
-    const hg = best.p.y - feet; this.liftH = clamp(Math.max(1.0, hg + 0.4), 1.0, 1.42);
+    // 바닥에서 한 뼘 뜰 만큼 든다. 높은 데를 잡았으면 팔도 높이 올라간다.
+    let low = best.p.y; for (const part of cg.parts) for (const { col } of part.cols) { const q = col.projectPoint({ x: best.p.x, y: feet - 4, z: best.p.z }, true); if (q) low = Math.min(low, q.point.y); }
+    const hg = best.p.y - feet; this.liftH = clamp(best.p.y - Math.max(low, feet - 0.5) + 0.42, 1.0, 1.72); void hg;
     this.liftK = 0; // 들어 올리는 중
     const r = best.o.part.body.rotation(); _q.setFromAxisAngle(UP, this.yaw).invert();
     this.relQ = _q.clone().multiply(new Quaternion(r.x, r.y, r.z, r.w));
@@ -199,7 +204,7 @@ export class Player {
     }
     // 반작용: 옆으로는 끌려가고, 아래로 눌리는 건 다리가 버틴다
     const lift = Math.max(0, fy);
-    this.body.applyImpulse({ x: fx * 0.8, y: lift, z: fz * 0.8 }, true);
+    const rk = this.grounded ? 0.8 : 0.28; this.body.applyImpulse({ x: fx * rk, y: lift, z: fz * rk }, true);
     this.hoverK += (clamp(lift / dt / (P.mass * GRAV), 0, 1.4) - this.hoverK) * Math.min(1, dt * 8);
     this.load = clamp(-fy / dt / P.cap, 0, 1.2);
     // 손목 힘: 혼자면 물건을 거의 수평으로, 둘이면 살짝만
@@ -237,4 +242,5 @@ export class Player {
   }
 }
 
+function world_castDown(p, max) { return p.world.castRay(new p.R.Ray(p.pos, { x: 0, y: -1, z: 0 }), max, true, undefined, GR.cargoRay, undefined, p.body); }
 function gb_push(gb, jy, pos) { if (gb.isDynamic()) gb.applyImpulseAtPoint({ x: 0, y: -Math.min(jy, 7), z: 0 }, pos, true); }

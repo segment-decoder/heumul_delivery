@@ -13,7 +13,7 @@ export const L = {
   alley2: { x0: 1.65, x1: 16, z0: -33.3, z1: -30, y: 7.2 },
   gate: { x: 9, open: 3.5, warn: 1.0, close: 0.42, shut: 1.7, reopen: 0.55, h: 2.5 },
   plaza: { x0: 16, x1: 21, z0: -34.6, z1: -28.7, y: 7.2 },
-  bridge: { x0: 21, x1: 35, z: -31.65, hw: 0.98, n: 14, missing: 7, y: 7.2 },
+  bridge: { x0: 21, x1: 35, z: -31.65, hw: 1.02, open: 1.46, n: 14, missing: 7, y: 7.2 },
   far: { x0: 35, x1: 39, z0: -34.4, z1: -28.9, y: 7.2 },
   slope: { x0: 39, x1: 47, z0: -33.9, z1: -29.4, y0: 7.2, y1: 9.4 },
   porch: { x0: 47, x1: 51.6, z0: -34.4, z1: -28.9, y: 9.4 },
@@ -187,8 +187,8 @@ export function pathSolids() {
   box(p.x0, p.x1 - 0.4, p.y, p.y + 1.6, p.z1, p.z1 + W, 'curb');
   // 다리 입구 턱: 다리 폭만 뚫려 있다
   const br = L.bridge, posts = (x) => {
-    box(x - 0.35, x + 0.0, 7.2, 8.25, br.z + br.hw + 0.05, p.z1, 'curb');
-    box(x - 0.35, x + 0.0, 7.2, 8.25, p.z0, br.z - br.hw - 0.05, 'curb');
+    box(x - 0.35, x + 0.0, 7.2, 8.25, br.z + br.open, p.z1, 'curb');
+    box(x - 0.35, x + 0.0, 7.2, 8.25, p.z0, br.z - br.open, 'curb');
   };
   posts(p.x1); posts(L.far.x0 + 0.35);
   const f = L.far;
