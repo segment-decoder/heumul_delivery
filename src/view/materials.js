@@ -267,11 +267,12 @@ export function glassMaterial(refrTex) {
       }
       vec2 suv = gl_FragCoord.xy / uRes; vec3 vn = normalize((viewMatrix * vec4(N, 0.0)).xyz); float ed = pow(1.0 - nv, 1.6);
       vec2 off = -vn.xy * (0.012 + 0.075 * ed) * vec2(uRes.y / uRes.x, 1.0); vec3 bg = textureLod(uRefr, clamp(suv + off, 0.002, 0.998), uFrag * 1.0 + frost * 3.0 + uJel * 1.6).rgb;
-      vec3 tint = mix(vec3(0.93, 0.975, 0.97), vec3(0.42, 0.62, 0.62), pow(1.0 - nv, 2.6)) * uTint; tint = mix(tint, tint * vec3(0.45, 0.46, 0.5), uIron * 0.8); tint = mix(tint, vec3(0.98, 0.62, 0.70) * (0.6 + 0.4 * nv), uJel * 0.75);
+      vec3 tint = mix(vec3(0.86, 0.955, 0.955), vec3(0.10, 0.36, 0.40), pow(1.0 - nv, 2.0)) * uTint; // 두꺼운 가장자리는 물빛으로 짙어진다 tint = mix(tint, tint * vec3(0.45, 0.46, 0.5), uIron * 0.8); tint = mix(tint, vec3(0.98, 0.62, 0.70) * (0.6 + 0.4 * nv), uJel * 0.75);
       float sh = shadowS(vP, N, 0.7, gl_FragCoord.xy); float fr = 0.045 + 0.955 * pow(1.0 - nv, 4.4); float rough = mix(0.05, 0.02, uWet);
-      vec3 c = bg * tint * (1.0 - fr * 0.85); vec3 r = reflect(-V, N); float ins = insideWh(vP); c += skyRefl(r, 0.04) * fr * mix(0.95, 0.35, ins); c += sunSpec(N, V, 0.13, vec3(0.06)) * uSunCol * sh * 1.2;
+      vec3 c = bg * tint * (1.0 - fr * 0.85); vec3 r = reflect(-V, N); float ins = insideWh(vP); c += skyRefl(r, 0.04) * fr * mix(0.95, 0.35, ins) * mix(1.0, 0.38, smoothstep(0.35, 0.0, nv)); c += sunSpec(N, V, 0.13, vec3(0.06)) * uSunCol * sh * 1.2;
       // 창틀 모양 반사 한 줄기: 유리라는 걸 읽게 해 준다
       float win = smoothstep(0.86, 0.90, dot(r, normalize(vec3(-0.45, 0.62, 0.64)))); c += win * vec3(0.75, 0.82, 0.92) * 0.55 * mix(1.0, 0.5, ins);
+      { float lip = smoothstep(2.115, 2.125, vO.y); vec3 gd = vec3(0.95, 0.60, 0.16); vec3 gc = gd * (ambAt(vP, N) * 0.55 + uSunCol * 0.10 * sh * sat(dot(N, uSunDir))) + gd * skyRefl(r, 0.2) * 0.65 + sunSpec(N, V, 0.2, gd) * uSunCol * sh; c = mix(c, gc, lip * (1.0 - uFrag * 0.4)); } // 금테
       c = mix(c, ambAt(vP, N) * 0.9 + uSunCol * 0.12 * sh, frost * 0.5); c = mix(c, vec3(1.35, 1.42, 1.45) * (0.45 + 0.4 * sh), line * 0.9);
       if (uPuff > 0.0) c += pow(1.0 - nv, 2.5) * vec3(0.55, 0.78, 1.0) * uPuff * 0.45; c += vec3(1.0, 0.72, 0.2) * uGlow * (pow(1.0 - nv, 2.0) * 1.2 + 0.05);
       c += vec3(1.5, 1.2, 0.9) * uFlash * exp(-dot(vP - uFlashP, vP - uFlashP) * 3.0) * 0.5;
