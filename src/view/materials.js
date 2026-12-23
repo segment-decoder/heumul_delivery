@@ -89,7 +89,7 @@ void main(){
     alb *= 0.82 + 0.3 * lo.r; alb *= 0.95 + 0.1 * hi.g; rough = 0.34 + 0.35 * lo.r; vec2 j = abs(fract(vP.xz / 3.25 + 0.5) - 0.5) * 3.25; alb *= 1.0 - 0.3 * (1.0 - smoothstep(0.01, 0.028, min(j.x, j.y)));
   } else if (mid < 15.5) { alb *= 0.75 + 0.5 * hi.g; rough = 0.9; // 잎
   } else if (mid < 16.5) { // 위험 줄무늬
-    float s = fract((wallU + vP.y + (abs(N.y) > 0.6 ? vP.z : 0.0)) * 1.55); float k = smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.5, 0.53, s)); alb = mix(vec3(0.045, 0.045, 0.05), vec3(0.93, 0.60, 0.045), k); alb *= 0.82 + 0.25 * lo.r; alb = mix(alb, vec3(0.45, 0.43, 0.4), smoothstep(0.72, 0.84, hi.r) * 0.4); rough = 0.6; }
+    float s = fract((abs(N.y) > 0.6 ? vP.x + vP.z : wallU + vP.y) * 1.55); float k = smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.5, 0.53, s)); alb = mix(vec3(0.045, 0.045, 0.05), vec3(0.93, 0.60, 0.045), k); alb *= 0.82 + 0.25 * lo.r; alb = mix(alb, vec3(0.45, 0.43, 0.4), smoothstep(0.72, 0.84, hi.r) * 0.4); rough = 0.6; }
 #ifdef EXTRA
   extraMat(mid, vP, Ng, V, dist, fade, lo, hi, wallU, N, alb, rough, f0, emit, spec, wrp);
 #endif

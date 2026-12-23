@@ -117,7 +117,7 @@ export class Bot {
       const c = h.pos, up = h.on(p.pos.x, p.pos.y - 0.9, p.pos.z, 0.2); if (!up) continue; if (h.st === 'B') continue; const u = cs - L.project(c[0], c[2]).s;
       if (h.st === 'A' && (!carry || u < -0.05) && this.g.cargoS < h.s0 + 3 && carry) { continue; } if (h.st !== 'A' || carry) { const w = Math.abs(p.pos.z - c[2]) > 0.8 ? Math.sign(c[2] - p.pos.z) * 0.4 : 0; out.x = 0; out.z = w; this.stuckT = 0; this.gateWait = true; return; }
     }
-    if (fwd < 0.05) return; const v = !carry ? 3 : g.dragging ? 1.35 : 2.45 * (this.spd ?? 0.9);
+    if (fwd < 0.05) return; const v = !carry ? 3 : g.dragging ? 1.35 : Math.min(2.45 * (this.spd ?? 0.9), Math.max(0.8, 2.7 * Math.hypot(out.x, out.z)));
     for (const w of this.gates) {
       if (lo > w.s1) continue; const d = w.s0 - hi; if (d > (carry ? 1.1 : 0.8)) break; const sl = w.slack ?? 0.25; if (d < -sl) { if (hi > w.s0 + sl) continue; }
       const a = Math.max(0, d) / v, b = (w.s1 - lo) / v, ok = w.ok(a, a + (b - a) * clamp(1.2 - this.waitT / 9, 0.35, 1)); /* 오래 기다렸으면 조금 욕심을 낸다 */ if (this.open === w && this.gw > 0) { this.gw -= 1 / 60; continue; } if (ok) { this.open = w; this.gw = 1.2; this.waitT = 0; continue; } this.waitT += 1 / 60;

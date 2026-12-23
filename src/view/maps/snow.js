@@ -21,7 +21,7 @@ const outside = (x, z, r) => { const dx = Math.max(r[0] - x, 0, x - r[1]), dz = 
 const lip = (d) => (d <= 0 ? 0 : d < 0.22 ? 0.22 - Math.sqrt(0.0484 - d * d) : 0.22 + (d - 0.22) * 5.5);
 const iceY = (z) => L.ice.y0 + (L.ice.y1 - L.ice.y0) * (z - L.ice.z0) / (L.ice.z1 - L.ice.z0);
 const FLOORS = [
-  { r: [L.top.x0, L.top.x1, L.top.z0, 0.3], y: () => 12 }, { r: [L.basin.x0, L.basin.x1, L.basin.z0, L.basin.z1], y: () => 7.8 },
+  { r: [L.top.x0, L.top.x1, L.top.z0, -0.1], y: () => 12 }, { r: [L.basin.x0, L.basin.x1, L.basin.z0, L.basin.z1], y: () => 7.8 },
   { r: [L.road.x0 - 0.1, L.road.x1, Z - L.road.hw, Z + L.road.hw], y: (x) => mix(7.8, 8.6, clamp((x - 5.5) / 16, 0, 1)), alongX: 1 }, { r: [L.ridge.x0, L.ridge.x1 + 0.2, Z - L.ridge.hw, Z + L.ridge.hw], y: () => 8.6, alongX: 1 },
 ];
 const ICE_R = [L.ice.x0, L.ice.x1, L.ice.z0, L.ice.z1];
@@ -31,7 +31,7 @@ function makeHeight(banks) {
   const far = (x, z) => outside(x, z, [-6, 72, -31, 1]);
   const base = (x, z, f) => terrainCut(x, z) + (fbm(x * 0.16, z * 0.16, 3) - 0.5) * 1.5 * sm(1.5, 9, f) + mountains(x, z);
   return (x, z, o) => {
-    const f = far(x, z); let h = base(x, z, f); const chute = x > 5 && x < 22 && z > Z + 2 && z < Z + 21 ? Math.min(Math.abs(x - 9), Math.abs(x - 17.6)) : 9;
+    const f = far(x, z); let h = base(x, z, f); const chute = x > 5 && x < 22 && z > Z + 2 && z < Z + 21 ? Math.min(...L.road.lanes.map((l) => Math.abs(x - l))) : 9;
     // 가파른 비탈은 바위 턱으로: 턱 위에는 눈이 앉고 턱 앞은 거의 서 있다
     if (f < 60) { const e = 0.6, gx = base(x + e, z, f) - h, gz = base(x, z + e, f) - h, sl = Math.hypot(gx, gz) / e, k = sm(0.62, 1.15, sl) * sm(1.0, 1.9, chute) * (1 - sm(35, 60, f)); if (k > 0) { const st = 1.25 + 0.7 * vn(x * 0.11 + 4, z * 0.11), n = (fbm(x * 0.21 + 3, z * 0.21 + 8, 3) - 0.5) * 3.4 + (vn(x * 0.9, z * 0.9 + 5) - 0.5) * 0.35, t = (h + n) / st, fl = Math.floor(t), fr = t - fl, ht = (fl + 0.16 * fr + 0.84 * sm(0.50, 0.86, fr)) * st - n; h += (ht - h) * k * 0.92 + (ridged(x * 0.33, z * 0.33, 3) - 0.5) * 0.55 * k; } }
     h += (fbm(x * 0.55 + 9, z * 0.55, 3) - 0.5) * 0.30 * sm(0.2, 1.6, Math.min(f + 1, chute - 0.7)); let pk = 0, dir = 0, rk = 1;

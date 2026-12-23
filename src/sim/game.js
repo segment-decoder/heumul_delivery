@@ -202,7 +202,7 @@ export class Game {
       }
       if (o.door) o.door.blocked = 0.12;
       { const hz = this.hazOf.get(other); if (hz?.hitCargo) hzDv = Math.max(hzDv, hz.hitCargo(this)); }
-      if (this.offCols.has(other)) this.offroad = true; if (this.softCols.has(other)) soft = true;
+      if (this.offCols.has(other) && o.part === cg.root) this.offroad = true; /* 목이나 꼬리가 길 밖에 걸친 건 괜찮다: 몸통이 떨어져야 추락 */ if (this.softCols.has(other)) soft = true;
       touch = true; if (f > best) { best = f; bc = [h1, h2]; }
     });
     // 충격량 = 온몸 운동량이 한 스텝에 바뀐 양 - 중력. 관절끼리 주고받는 힘은 합치면 0이라 바깥 충돌만 남는다.

@@ -159,6 +159,6 @@ button:focus-visible,input:focus-visible{outline:calc(var(--u)*.45) solid var(--
 #tg{right:calc(var(--u)*5);bottom:calc(var(--u)*7);width:calc(var(--u)*18);height:calc(var(--u)*18)}
 #tj{right:calc(var(--u)*24);bottom:calc(var(--u)*4);width:calc(var(--u)*13);height:calc(var(--u)*13)}
 @media (max-aspect-ratio:3/4){:root{--u:min(1vh,1.75vw)}#title,#menu{align-items:center}#btns{gap:calc(var(--u)*1.2)}#btns .btn{font-size:min(calc(var(--u)*3.3),3.9vw);padding:.7em .7em .62em}#title{padding-left:0}#tag{margin-left:auto;margin-right:auto}#menu .row{flex-direction:column}.pick{max-width:86vw;width:calc(var(--u)*46)}#logo{font-size:calc(var(--u)*12.6)}#tag{word-break:keep-all;max-width:80vw}#name{font-size:min(calc(var(--u)*4.9),6.3vw)}
-#stamp{padding-bottom:30vh}#stamp span{font-size:calc(var(--u)*8.4)}#hint{bottom:28vh}
+#maps{gap:1.5vw;--u:min(1vh,1.32vw)}.stamp{width:21.8vw}.stamp .nm{font-size:3.35vw}.stamp .dots{gap:.5vw}.stamp .dots i{width:1.15vw;height:1.15vw}#diffs{width:92vw}.heat{font-size:min(calc(var(--u)*2.7),4.2vw);flex-direction:column;gap:.34em;padding:.6em 0 .5em}#stamp{padding-bottom:30vh}#stamp span{font-size:calc(var(--u)*8.4)}#hint{bottom:28vh}
 #tj{right:calc(var(--u)*7.5);bottom:calc(var(--u)*27)}#stick i{width:calc(var(--u)*20);height:calc(var(--u)*20)}}
 @media (prefers-reduced-motion:reduce){#logo span,#load .blob{animation:none}}
