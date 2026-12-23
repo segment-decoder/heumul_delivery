@@ -73,7 +73,7 @@ void main(){
 #endif
   float ao = vT.a; float nl = dot(N, uSunDir), sh = shadowS(vP + uSunDir * (thin > 0.0 ? 0.10 : 0.03), N, 0.6, gl_FragCoord.xy) * shadowD(vP, N, 0.6, gl_FragCoord.xy, 0.03);
   float wrap = thin > 0.0 ? sat((nl + 0.45) / 1.45) : sat(nl); wrap = thin > 0.0 ? wrap * wrap * 1.15 : wrap;
-  vec3 c = alb * (hemi(N) * ao * 0.92 + uSunCol * wrap * sh * mix(0.75, 1.0, ao));
+  vec3 c = alb * (hemi(N) * ao * mix(1.0, ssao(), 0.7) * 0.92 + uSunCol * wrap * sh * mix(0.75, 1.0, ao));
   if (thin > 0.0) { float bk = pow(sat(dot(-V, uSunDir) * 0.5 + 0.5), 3.0); c += alb * mix(vec3(1.0), alb / max(max(alb.r, alb.g), max(alb.b, 0.05)), 0.5) * uSunCol * (0.05 + 0.60 * bk) * sh * (0.35 + 0.65 * ao); }
   gl_FragColor = vec4(fogged(c, vP), a);
 }`;

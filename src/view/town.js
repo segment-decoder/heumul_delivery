@@ -35,7 +35,7 @@ export function buildTown() {
     // 벽: 아래는 민트 징두리, 위는 크림
     for (const s of [-1, 1]) { const x0 = s < 0 ? -7 : 6.5, x1 = s < 0 ? -6.5 : 7; wall(x0, x1, 12, 19.6, -0.25, 15.5, wallC, MAT.plaster); wall(s < 0 ? -6.52 : 6.44, s < 0 ? -6.44 : 6.52, 12, 13.25, 0.26, 15, '#8fbfae', MAT.paint, { r: 0.01 }); wall(s < 0 ? -6.54 : 6.42, s < 0 ? -6.42 : 6.54, 13.25, 13.36, 0.26, 15, '#f4efe2', MAT.paint, { r: 0.01 }); }
     wall(-7, 7, 12, 19.6, 15, 15.5, wallC, MAT.plaster);
-    wall(-6.5, D.x0, 12, 19.6, -0.25, 0.25, wallC, MAT.plaster); wall(D.x1, 6.5, 12, 19.6, -0.25, 0.25, wallC, MAT.plaster); wall(D.x0, D.x1, 12 + D.h, 19.6, -0.25, 0.25, wallC, MAT.plaster);
+    wall(-6.5, D.x0 - 0.1, 12, 19.6, -0.25, 0.25, wallC, MAT.plaster); wall(D.x1 + 0.1, 6.5, 12, 19.6, -0.25, 0.25, wallC, MAT.plaster); wall(D.x0 - 0.1, D.x1 + 0.1, 12.1 + D.h, 19.6, -0.25, 0.25, wallC, MAT.plaster);
     wall(-6.5, D.x0 - 0.2, 12, 13.25, 0.24, 0.3, '#8fbfae', MAT.paint, { r: 0.01 }); wall(D.x1 + 0.2, 6.5, 12, 13.25, 0.24, 0.3, '#8fbfae', MAT.paint, { r: 0.01 });
     // 문틀 (노란 검정 줄)
     wall(D.x0 - 0.2, D.x0, 12, 12 + D.h + 0.2, -0.33, 0.33, '#fff', HAZ, { r: 0.02 }); wall(D.x1, D.x1 + 0.2, 12, 12 + D.h + 0.2, -0.33, 0.33, '#fff', HAZ, { r: 0.02 }); wall(D.x0, D.x1, 12 + D.h, 12 + D.h + 0.2, -0.33, 0.33, '#fff', HAZ, { r: 0.02 });

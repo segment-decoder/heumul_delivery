@@ -69,7 +69,18 @@ export class Stage {
     this.rt = new T.WebGLRenderTarget(4, 4, { ...O, samples: this.o.msaa ?? 4, depthBuffer: true });
     this.bl = Array.from({ length: 5 }, () => new T.WebGLRenderTarget(4, 4, { ...O, depthBuffer: false }));
     this.refr = new T.WebGLRenderTarget(4, 4, { ...O, depthBuffer: true, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
+    this.jr = this.refr.clone(); for (const t of [this.refr, this.jr]) { t.depthBuffer = true; t.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType); } U.uJr.value = this.jr.texture; this.fancy = this.o.fancy ?? true;
     const sm = (f, u) => new T.ShaderMaterial({ uniforms: u, vertexShader: FSQ_V, fragmentShader: f, depthTest: false, depthWrite: false });
+    // 구석 그늘(SSAO): 반 크기 깊이로 셈하고 깊이를 보며 흐린다
+    const A = { type: T.UnsignedByteType, format: T.RGBAFormat, colorSpace: T.NoColorSpace, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false }; this.ao = [new T.WebGLRenderTarget(4, 4, A), new T.WebGLRenderTarget(4, 4, A)]; U.uAo.value = this.ao[0].texture;
+    const LIN = 'uniform highp sampler2D d; uniform vec4 pr; float lin(vec2 u){ return pr.z / (pr.w - texture2D(d, u).r); }'; // 카메라에서 잰 깊이(m)
+    this.mAo = sm(`varying vec2 vUv; ${LIN} uniform vec2 px; vec3 P(vec2 u){ float z = lin(u); return vec3((u * 2.0 - 1.0) * z * pr.xy, -z); }
+      void main(){ vec3 p = P(vUv); float z = -p.z; if (z > 90.0) { gl_FragColor = vec4(1.0); return; }
+        vec3 a = P(vUv + vec2(px.x, 0.0)) - p, b = p - P(vUv - vec2(px.x, 0.0)), c = P(vUv + vec2(0.0, px.y)) - p, e = p - P(vUv - vec2(0.0, px.y)); vec3 dx = abs(a.z) < abs(b.z) ? a : b, dy = abs(c.z) < abs(e.z) ? c : e, n = normalize(cross(dx, dy));
+        float R = 0.55, rs = clamp(R / (z * pr.y * 2.0), 2.0 * px.y, 0.16), j = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) * 6.2831, o = 0.0; const int N = 14;
+        for (int i = 0; i < N; i++) { float f = (float(i) + 0.5) / float(N), g = j + float(i) * 2.39996; vec2 u = vUv + vec2(cos(g), sin(g)) * rs * f * vec2(pr.y / pr.x, 1.0); vec3 v = P(u) - p; float l = length(v); o += max(0.0, dot(v, n) - 0.012 - 0.0022 * z) / (l + 1e-3) * smoothstep(R * 1.5, R * 0.5, l); }
+        float k = 1.0 - 1.9 * o / float(N); gl_FragColor = vec4(vec3(mix(clamp(k, 0.0, 1.0), 1.0, smoothstep(45.0, 90.0, z))), 1.0); }`, { d: { value: null }, pr: { value: new T.Vector4() }, px: { value: new T.Vector2() } });
+    this.mAoB = sm(`varying vec2 vUv; ${LIN} uniform sampler2D t; uniform vec2 px; void main(){ float z = lin(vUv), s = 0.0, w = 0.0; for (int i = -3; i <= 3; i++) { vec2 u = vUv + px * float(i) * 1.25; float k = exp(-float(i * i) * 0.13) * exp(-abs(lin(u) - z) * 9.0 / (0.3 + 0.12 * z)); s += texture2D(t, u).r * k; w += k; } gl_FragColor = vec4(vec3(s / w), 1.0); }`, { d: { value: null }, t: { value: null }, pr: { value: new T.Vector4() }, px: { value: new T.Vector2() } });
     this.mDown = sm(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float thr; void main(){ vec3 c = vec3(0.0); 
       c += texture2D(t, vUv).rgb * 4.0; c += texture2D(t, vUv + px * vec2(1.0, 1.0)).rgb; c += texture2D(t, vUv + px * vec2(-1.0, 1.0)).rgb; c += texture2D(t, vUv + px * vec2(1.0, -1.0)).rgb; c += texture2D(t, vUv + px * vec2(-1.0, -1.0)).rgb; c /= 8.0;
       if (thr > 0.0) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(thr, thr * 2.4, l); c = min(c, vec3(12.0)); } gl_FragColor = vec4(c, 1.0); }`, { t: { value: null }, px: { value: new T.Vector2() }, thr: { value: 0 } });
@@ -90,15 +101,27 @@ export class Stage {
   resize(w, h, dpr) {
     this.w = w; this.h = h; this.dpr = dpr; const s = dpr * this.scale, W = Math.max(2, Math.round(w * s)), H = Math.max(2, Math.round(h * s));
     this.r.setPixelRatio(1); this.r.setSize(Math.round(w * dpr), Math.round(h * dpr), false); this.rt.setSize(W, H); let a = W, b = H; for (const t of this.bl) { a = Math.max(1, a >> 1); b = Math.max(1, b >> 1); t.setSize(a, b); }
-    this.refr.setSize(Math.max(1, W >> 1), Math.max(1, H >> 1)); U.uRes.value.set(W, H); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.mOut.uniforms.res.value.set(W, H);
+    this.refr.setSize(Math.max(1, W >> 1), Math.max(1, H >> 1)); this.jr.setSize(Math.max(1, W >> 1), Math.max(1, H >> 1)); this.ao.forEach((t) => t.setSize(Math.max(1, W >> 1), Math.max(1, H >> 1))); U.uRes.value.set(W, H); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.mOut.uniforms.res.value.set(W, H);
   }
   _fs(mat, rt) { this.quad.material = mat; this.r.setRenderTarget(rt); this.r.render(this.qs, this.qc); }
 
-  render(dynCasters, focus, refractors) {
+  _ao(src) {
+    const c = this.cam, n = c.near, f = c.far, e = c.projectionMatrix.elements, w = this.ao[0].width, h = this.ao[0].height; for (const m of [this.mAo, this.mAoB]) { m.uniforms.d.value = src.depthTexture; m.uniforms.pr.value.set(1 / e[0], 1 / e[5], n * f / (f - n), f / (f - n)); }
+    this.mAo.uniforms.px.value.set(1 / w, 1 / h); this._fs(this.mAo, this.ao[0]); const b = this.mAoB.uniforms; b.t.value = this.ao[0].texture; b.px.value.set(1 / w, 0); this._fs(this.mAoB, this.ao[1]); b.t.value = this.ao[1].texture; b.px.value.set(0, 1 / h); this._fs(this.mAoB, this.ao[0]); U.uAoOn.value = 1;
+  }
+  render(dynCasters, focus, refractors, jelly) {
     const r = this.r; r.info.reset(); U.uEye.value.copy(this.cam.position); this.scene.updateMatrixWorld();
     this.scene.matrixWorldAutoUpdate = false;
     this._aim(this.camD, focus, 45, U.uShDM, 1 / 1536); this._shadowPass(dynCasters, this.camD, this.rtD);
-    if (refractors?.length) { const v = refractors.map((m) => m.visible); refractors.forEach((m) => { m.visible = false; }); r.setRenderTarget(this.refr); r.clear(); const res = U.uRes.value.clone(); U.uRes.value.set(this.refr.width, this.refr.height); r.render(this.scene, this.cam); U.uRes.value.copy(res); refractors.forEach((m, i) => { m.visible = v[i]; }); }
+    // 투명한 것 뒤의 풍경을 반 크기로 먼저 그린다. 젤리는 젤리 없는 풍경을, 유리는 젤리까지 있는 풍경을 비춘다.
+    const glass = refractors?.length ? refractors : null, jel = this.fancy && jelly?.length ? jelly : null; U.uPz.value = this.cam.projectionMatrix.elements[5]; U.uJrOn.value = 0; U.uAoOn.value = 0;
+    if (glass || this.fancy) {
+      const res = U.uRes.value.clone(), hide = (l) => { const v = l.map((m) => m.visible); l.forEach((m) => { m.visible = false; }); return () => l.forEach((m, i) => { m.visible = v[i]; }); }; U.uRes.value.set(this.refr.width, this.refr.height);
+      const g0 = glass && hide(glass), j0 = jel && hide(jel), one = glass ? this.refr : this.jr; r.setRenderTarget(one); r.clear(); r.render(this.scene, this.cam); j0?.(); if (jel) U.uJrOn.value = 1; if (this.fancy) this._ao(one);
+      if (glass && jel) { this.mCopy ||= new T.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: FSQ_V, fragmentShader: 'varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = texture2D(t, vUv); }', depthTest: false, depthWrite: false }); this.mCopy.uniforms.t.value = this.refr.texture; this._fs(this.mCopy, this.jr);
+        const S = new Set(jel), rest = []; this.scene.traverseVisible((o) => { if ((o.isMesh || o.isPoints) && !S.has(o)) rest.push(o); }); const lay = rest.map((o) => o.layers.mask); rest.forEach((o) => o.layers.set(5)); r.setRenderTarget(this.refr); r.render(this.scene, this.cam); rest.forEach((o, i) => { o.layers.mask = lay[i]; }); }
+      g0?.(); U.uRes.value.copy(res);
+    }
     r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.cam); this.scene.matrixWorldAutoUpdate = true;
     // 번짐
     let src = this.rt.texture, sw = this.rt.width, sh = this.rt.height;

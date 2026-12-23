@@ -85,14 +85,15 @@ void main(){
   } else { // 위험 줄무늬
     float s = fract((wallU + vP.y + (abs(N.y) > 0.6 ? vP.z : 0.0)) * 1.55); float k = smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.5, 0.53, s)); alb = mix(vec3(0.045, 0.045, 0.05), vec3(0.93, 0.60, 0.045), k); alb *= 0.82 + 0.25 * lo.r; alb = mix(alb, vec3(0.45, 0.43, 0.4), smoothstep(0.72, 0.84, hi.r) * 0.4); rough = 0.6; }
 
-  float ndl = dot(N, uSunDir), nl = sat(ndl); float sh = nl > 0.0 ? min(shadowS(vP, Ng, sat(dot(Ng, uSunDir)), gl_FragCoord.xy), shadowD(vP, Ng, nl, gl_FragCoord.xy, 0.0)) : 0.0;
+  float ndl = dot(N, uSunDir), nl = sat(ndl); float shS = nl > 0.0 ? shadowS(vP, Ng, sat(dot(Ng, uSunDir)), gl_FragCoord.xy) : 0.0, shD = nl > 0.0 ? shadowD(vP, Ng, nl, gl_FragCoord.xy, 0.0) : 1.0, sh = min(shS, shD);
 #ifdef BAKED
   vec3 amb = vB.rgb * (1.0 + 0.0 * N.y); amb *= mix(0.86, 1.14, sat(dot(N, Ng) * 0.5 + 0.5 * N.y + 0.2)); float lamp = vB.a;
 #else
   vec3 amb = hemi(N) * 0.9; float ins = insideWh(vP); amb *= 1.0 - 0.8 * ins; float lamp = ins * (0.35 + 0.65 * sat(N.y * 0.5 + 0.6));
 #endif
+  vec2 bo = blobs(vP, Ng); amb *= ssao() * bo.x; lamp *= mix(1.0, ssao(), 0.85) * bo.y * mix(1.0, bo.x, 0.6);
   amb += lamp * mix(vec3(1.05, 0.90, 0.70) * uIndoor * 1.25, goldAt(vP), uGold);
-  vec3 c = alb * (amb + uSunCol * nl * sh / 1.0 * 0.55);
+  vec3 c = alb * (amb + uSunCol * nl * sh * 0.55); if (shD < 0.99) c += alb * uSunCol * nl * max(shS - sh, 0.0) * jellyLight(vP) * 0.42;
   if (spec > 0.0) { float nv = max(dot(N, V), 1e-3); c += sunSpec(N, V, rough, vec3(f0)) * uSunCol * sh; float oc = sat(dot(amb, vec3(0.45))); if (rough < 0.6) c += skyRefl(reflect(-V, N), rough) * envBRDF(vec3(f0), rough, nv) * oc; }
   c += emit * (mid > 11.5 ? mix(0.25, 1.0, uIndoor) : 1.0);
   gl_FragColor = vec4(fogged(c, vP), 1.0);
@@ -152,9 +153,9 @@ vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92
 
 // ── 젤리 몸 ─────────────────────────────────────────────
 export function jellyMaterial(color, o = {}) {
-  const uniforms = { uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) }, uYaw: { value: 0 } };
+  const uniforms = { uR: { value: o.arm ? 0.085 : 0.31 }, uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) }, uYaw: { value: 0 } };
   const m = mk({ uniforms, defines: o.face ? { FACE: 1 } : {}, vertexShader: DYN_V, fragmentShader: COMMON + AMB + /* glsl */`
-    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit, uYaw; uniform vec4 uFace;
+    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit, uYaw, uR, uPz, uJrOn; uniform vec4 uFace; uniform sampler2D uJr;
     float seg2(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * sat(dot(pa, ba) / dot(ba, ba))); }
     // 얼굴: 점 눈 두 개. 힘들면 > < , 놀라면 커지고 입이 벌어진다. 반환: x=검은 정도, y=눈빛
     vec3 face(vec3 q){ if (q.z < 0.05) return vec3(0.0); vec2 p = vec2(abs(q.x), q.y); float aa = fwidth(q.x) + fwidth(q.y) + 1e-5; float big = 1.0 + 0.32 * uFace.z; vec2 c = vec2(0.122, 1.245);
@@ -170,8 +171,11 @@ export function jellyMaterial(color, o = {}) {
       vec3 T1 = exp(-ab * (0.22 + 1.15 * len)), T2 = exp(-ab * 0.42);
       float wrap = sat((nl + 0.6) / 1.6); wrap *= wrap; vec3 amb = ambAt(vP, N);
       vec3 body = mix(T1, col, 0.42);
-      vec3 c = body * (amb * 0.62 + uSunCol * wrap * mix(0.12, 0.36, sh));
-      vec3 ex = normalize(rf + N * 0.35); c += T1 * (ambAt(vP + rf * 0.5, ex) * 0.34 + skyRefl(ex, 0.45) * 0.10); // 뒤쪽에서 스며드는 빛
+      // 렌즈처럼 뒤집혀 비치는 뒤 풍경: 얇은 가장자리일수록 맑고, 속은 뿌옇게 흐려진다
+      vec3 bg = vec3(0.0); float clr = 0.0; if (uJrOn > 0.5) { vec3 vn = normalize((viewMatrix * vec4(N, 0.0)).xyz); float hr = uR * uPz * gl_FragCoord.w * 0.5; vec2 as = vec2(uRes.y / uRes.x, 1.0), uv = gl_FragCoord.xy / uRes - vn.xy * hr * 1.5 * as; float bl = hr * (0.10 + 0.16 * len), ld = clamp(log2(max(bl * uRes.y * 0.5, 1.0)), 0.0, 5.0);
+        for (int i = 0; i < 6; i++) bg += min(textureLod(uJr, clamp(uv + PD[i] * bl * as, 0.003, 0.997), ld).rgb, vec3(3.0)); bg /= 6.0; clr = mix(0.78, 0.50, smoothstep(0.1, 0.9, len)); }
+      vec3 c = body * (amb * 0.62 + uSunCol * wrap * mix(0.12, 0.36, sh)) * (1.0 - clr * 0.62) + bg * exp(-ab * (0.10 + 0.62 * len)) * clr;
+      vec3 ex = normalize(rf + N * 0.35); c += T1 * (ambAt(vP + rf * 0.5, ex) * 0.34 + skyRefl(ex, 0.45) * 0.10) * (1.0 - clr * 0.8); // 뒤쪽에서 스며드는 빛
       float inner = pow(sat(dot(rf, Lc) * 0.5 + 0.5), 7.0), back = pow(sat(dot(-V, normalize(Lc + N * 0.32))), 3.0);
       float glow = pow(sat(-dot(N, normalize(Lc - V * 0.55))), 1.6); // 아랫배 빛
       c += T2 * uSunCol * (inner * 0.20 + back * 0.55 * (1.0 - nv * 0.6) + glow * 0.42 * nv) * mix(0.22, 1.0, sh);
@@ -181,7 +185,7 @@ export function jellyMaterial(color, o = {}) {
         bb *= smoothstep(0.25, 0.6, nv); c += T2 * (amb * 0.35 + uSunCol * 0.16 * mix(0.3, 1.0, sh)) * bb + hl * nv * 0.35 * (amb + uSunCol * 0.3 * sh); }
 #endif
       vec3 r = reflect(-V, N); float ao = 0.35 + 0.65 * sat(N.y * 0.5 + 0.6);
-      c += skyRefl(r, 0.16) * envBRDF(vec3(0.042), 0.18, nv) * ao * mix(1.0, 0.4, insideWh(vP)); c += sunSpec(N, V, 0.21, vec3(0.045)) * uSunCol * sh * 1.1;
+      c += lampSpec(vP, N, V, 0.16, 0.045); c += skyRefl(r, 0.16) * envBRDF(vec3(0.042), 0.18, nv) * ao * mix(1.0, 0.4, insideWh(vP)); c += sunSpec(N, V, 0.21, vec3(0.045)) * uSunCol * sh * 1.1;
 #ifdef FACE
       vec3 fc = face(vO); c = mix(c, vec3(0.018, 0.014, 0.016) + sunSpec(N, V, 0.12, vec3(0.05)) * uSunCol * sh + skyRefl(r, 0.1) * 0.03, fc.x); c = mix(c, vec3(1.35), fc.y);
 #endif
@@ -263,6 +267,7 @@ export function cargoMaterial(o = {}) {
       if (uJel > 0.0) { float back = pow(sat(dot(-V, normalize(uSunDir + N * 0.35))), 3.0); vec3 rf = refract(-V, N, 0.74); c += alb * uSunCol * uJel * (back * 0.5 + 0.22 * pow(sat(dot(rf, uSunDir) * 0.5 + 0.5), 5.0)) * mix(0.3, 1.0, sh); rough = mix(rough, 0.16, uJel); }
       float ao = 0.35 + 0.65 * sat(N.y * 0.5 + 0.62);
       c += skyRefl(reflect(-V, N), rough) * envBRDF(vec3(f0), rough, nv) * ao * mix(1.0, 0.45, insideWh(vP)) * (backf ? 0.2 : 1.0); c += sunSpec(N, V, max(rough, 0.09), vec3(f0)) * uSunCol * sh;
+      if (!backf) c += lampSpec(vP, N, V, max(rough, 0.12), f0);
       if (uPuff > 0.0) c += pow(1.0 - nv, 2.5) * vec3(0.55, 0.78, 1.0) * uPuff * 0.55;
       c = mix(c, c * 0.55, dark); c = mix(c, vec3(0.035, 0.026, 0.022), line * (backf ? 0.5 : 0.94));
       c += vec3(1.5, 1.2, 0.9) * uFlash * exp(-dot(vP - uFlashP, vP - uFlashP) * 3.0);
@@ -291,7 +296,8 @@ export function glassMaterial(refrTex) {
       }
       vec2 suv = gl_FragCoord.xy / uRes; vec3 vn = normalize((viewMatrix * vec4(N, 0.0)).xyz); float ed = pow(1.0 - nv, 1.6);
       vec2 off = -vn.xy * (0.012 + 0.075 * ed) * vec2(uRes.y / uRes.x, 1.0); vec3 bg = textureLod(uRefr, clamp(suv + off, 0.002, 0.998), uFrag * 1.0 + frost * 3.0 + uJel * 1.6).rgb;
-      vec3 tint = mix(vec3(0.86, 0.955, 0.955), vec3(0.10, 0.36, 0.40), pow(1.0 - nv, 2.0)) * uTint; // 두꺼운 가장자리는 물빛으로 짙어진다 tint = mix(tint, tint * vec3(0.45, 0.46, 0.5), uIron * 0.8); tint = mix(tint, vec3(0.98, 0.62, 0.70) * (0.6 + 0.4 * nv), uJel * 0.75);
+      vec3 tint = mix(vec3(0.86, 0.955, 0.955), vec3(0.10, 0.36, 0.40), pow(1.0 - nv, 2.0)) * uTint; // 두꺼운 가장자리는 물빛으로 짙어진다
+      tint = mix(tint, tint * vec3(0.45, 0.46, 0.5), uIron * 0.8); tint = mix(tint, vec3(0.98, 0.62, 0.70) * (0.6 + 0.4 * nv), uJel * 0.75);
       float sh = shadowS(vP, N, 0.7, gl_FragCoord.xy); float fr = 0.045 + 0.955 * pow(1.0 - nv, 4.4); float rough = mix(0.05, 0.02, uWet);
       vec3 c = bg * tint * (1.0 - fr * 0.85); vec3 r = reflect(-V, N); float ins = insideWh(vP); c += skyRefl(r, 0.04) * fr * mix(0.95, 0.35, ins) * mix(1.0, 0.38, smoothstep(0.35, 0.0, nv)); c += sunSpec(N, V, 0.13, vec3(0.06)) * uSunCol * sh * 1.2;
       // 창틀 모양 반사 한 줄기: 유리라는 걸 읽게 해 준다
@@ -327,7 +333,7 @@ export function propMaterial(o = {}) {
         alb *= mix(0.86, (0.42 + 0.66 * sqrt(max(0.0, 1.0 - q * q))) * (0.78 + 0.44 * fb), k); alb *= 0.86 + 0.28 * texture2D(uNoise, vP.xz * 0.35).r; N = normalize(N + t * q * 0.75 * k); }
 #endif
       float nl = sat(dot(N, uSunDir)), nv = max(dot(N, V), 1e-3); float sh = nl > 0.0 ? min(shadowS(vP, N, nl, gl_FragCoord.xy), shadowD(vP, N, nl, gl_FragCoord.xy, 0.02)) : 0.0;
-      vec3 c = alb * (ambAt(vP, N) + uSunCol * nl * sh * 0.55) + sunSpec(N, V, max(rough, 0.09), vec3(f0)) * uSunCol * sh; if (rough < 0.6) c += skyRefl(reflect(-V, N), rough) * envBRDF(vec3(f0), rough, nv) * (0.35 + 0.65 * sat(N.y * 0.5 + 0.6));
+      vec3 c = alb * (ambAt(vP, N) * ssao() * blobs(vP, N).x + uSunCol * nl * (sh * 0.55 + (1.0 - sh) * step(uJA[0].y - 1.6, vP.y) * jellyLight(vP) * 0.30)) + sunSpec(N, V, max(rough, 0.09), vec3(f0)) * uSunCol * sh; if (rough < 0.6) c += skyRefl(reflect(-V, N), rough) * envBRDF(vec3(f0), rough, nv) * (0.35 + 0.65 * sat(N.y * 0.5 + 0.6));
       gl_FragColor = vec4(fogged(c + uAdd + alb * uLit, vP), alpha); }` });
   m.userData.u = uniforms; return m;
 }

@@ -128,6 +128,7 @@ export class CustomerView {
     const hg = meshSDF(hf, [-0.5, -0.3, -0.25, 0.55, 0.75, 0.35], 0.03), hn = hg.attributes.position.count; hg.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(hn * 3).fill(1), 3)); hg.setAttribute('mid', new T.Float32BufferAttribute(new Float32Array(hn).fill(-1), 1)); this.hand = mesh(hg, this.mat); this.hand.visible = false; this.hand.matrixAutoUpdate = false; this.hand.frustumCulled = false; scene.add(this.hand); this.casters.push(this.hand); this.qy = new T.Quaternion().setFromAxisAngle(UP, Math.PI / 2); this.t = 0; }
   // 성공 연출: k초. 물건을 잡아끌고 들어간다. 물건 위치를 돌려준다
   start(pos) { this.t = 0; this.on = true; this.from = pos.clone(); this.want = 1; }
+  jelly() { return this.body.visible ? [this.body, this.arm.mesh, this.hand].filter((m) => m.visible) : []; }
   reset() { this.on = false; this.want = 0; this.arm.mesh.visible = this.hand.visible = false; this.a = 0; this.v = 0; this.pull = 0; }
   tick(dt) { this.v += ((this.want * 1.9 - this.a) * 130 - this.v * 13) * dt; this.a += this.v * dt; if (this.a < 0) { this.a = 0; this.v *= -0.3; } if (this.on) { this.t += dt; if (this.t > 1.72) this.want = 0; } }
   render() {

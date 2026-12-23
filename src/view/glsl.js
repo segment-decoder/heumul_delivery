@@ -17,7 +17,10 @@ export const U = {
   uEye: { value: new T.Vector3() }, uFocus: { value: new T.Vector3() }, uCut: { value: 0 }, uGateCut: { value: 0 }, uGateBox: { value: new T.Vector4(9, 10.02, -31.65, 3.3) },
   uIndoor: { value: 0 }, // 창고 불: 1 = 켜짐
   uSplash: { value: [new T.Vector4(0, 0, 99, 0), new T.Vector4(0, 0, 99, 0), new T.Vector4(0, 0, 99, 0)] }, uGold: { value: 0 }, uSpot: { value: new T.Vector3(0, 12, 6.2) }, // 희귀 조합: 어두운 창고에 금빛 조명 하나
-  uRes: { value: new T.Vector2(1, 1) },
+  uRes: { value: new T.Vector2(1, 1) }, uPz: { value: 2 },
+  uAo: { value: null }, uAoOn: { value: 0 }, uOc: { value: Array.from({ length: 5 }, () => new T.Vector4()) }, // 구석 그늘, 움직이는 것들의 발밑 그늘(공 다섯 개)
+  uJr: { value: null }, uJrOn: { value: 0 }, // 젤리 너머로 보이는 풍경
+  uJA: { value: [new T.Vector4(), new T.Vector4()] }, uJB: { value: [new T.Vector3(), new T.Vector3()] }, uJC: { value: [new T.Color(1.0, 0.20, 0.13), new T.Color(0.10, 0.48, 1.0)] }, // 젤리 두 덩이: 색 그림자
 };
 
 export const COMMON = /* glsl */`
@@ -26,7 +29,7 @@ uniform float uTime, uSkyMip, uShSTexel, uShDTexel, uCut, uIndoor, uGold, uGateC
 uniform vec3 uSpot;
 vec3 goldAt(vec3 p) { float d = length(p.xz - uSpot.xz), h = clamp((p.y - 12.0) / 7.0, 0.0, 1.0); return vec3(0.17, 0.155, 0.26) + vec3(3.5, 2.35, 0.78) * smoothstep(2.7 - 1.5 * h, 0.9 - 0.6 * h, d) + vec3(0.42, 0.24, 0.05) * smoothstep(9.0, 2.0, d); }
 uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uFogCol, uEye, uFocus;
-uniform vec2 uRes;
+uniform vec2 uRes; uniform float uAoOn; uniform sampler2D uAo; uniform vec4 uOc[5]; uniform vec4 uJA[2]; uniform vec3 uJB[2], uJC[2];
 uniform sampler2D uSky, uNoise, uGrad;
 uniform highp sampler2DShadow uShS, uShD;
 uniform mat4 uShSM, uShDM;
@@ -61,6 +64,14 @@ float shadowD(vec3 wp, vec3 n, float ndl, vec2 px, float bias){
   float v = 0.0; for (int i = 0; i < 8; i++) v += texture(uShD, vec3(q.xy + R * PD[i] * uShDTexel * 1.8, q.z - 0.0009));
   return v * 0.125;
 }
+float insideWh(vec3 p){ return smoothstep(-0.2, 0.4, p.z) * step(p.z, 15.3) * step(abs(p.x), 6.8) * step(11.5, p.y) * step(p.y, 19.6); }
+// 구석 그늘 × 움직이는 것들이 드리우는 발밑 그늘. x: 하늘빛, y: 천장 등(위에서 곧장 내려오는 빛)
+float ssao(){ return uAoOn > 0.5 ? textureLod(uAo, gl_FragCoord.xy / uRes, 0.0).r : 1.0; }
+vec2 blobs(vec3 p, vec3 n){ vec2 o = vec2(1.0); for (int i = 0; i < 5; i++) if (uOc[i].w > 0.0) { vec3 d = uOc[i].xyz - p; float r = uOc[i].w, l2 = max(dot(d, d), r * r * 0.5), l = sqrt(l2); if (l > r * 5.0) continue; o.x *= 1.0 - 0.80 * sat(dot(n, d) / l * 0.75 + 0.25) * min(r * r / l2, 1.0); o.y *= 1.0 - 0.72 * smoothstep(r * 1.35, r * 0.25, length(d.xz)) * step(0.0, d.y) / (1.0 + 0.5 * d.y * d.y); } return o; }
+// 창고 천장 등이 번들거리는 표면에 맺힌 점
+vec3 lampSpec(vec3 p, vec3 N, vec3 V, float rough, float f0){ if (p.z < 0.2 || uIndoor < 0.02) return vec3(0.0); float s = 0.0; for (int i = 0; i < 4; i++) { vec3 l = vec3(i < 2 ? -3.6 : 3.6, 17.0, (i == 0 || i == 2) ? 3.4 : 9.4) - p; float d2 = dot(l, l); l /= sqrt(d2); vec3 H = normalize(l + V); float nh = sat(dot(N, H)), a = rough * rough + 0.03; float D = a * a / max(pow(nh * nh * (a * a - 1.0) + 1.0, 2.0), 1e-5); s += min(D, 60.0) * sat(dot(N, l) * 1.5) / d2; } return vec3(1.0, 0.86, 0.64) * s * uIndoor * f0 * 9.0 * insideWh(p); }
+// 젤리를 지나온 햇빛: 그림자 한가운데가 몸 색으로 은은하게 밝다
+vec3 jellyLight(vec3 p){ vec3 s = vec3(0.0); for (int i = 0; i < 2; i++) if (uJA[i].w > 0.0) { vec3 A = uJA[i].xyz, u = uJB[i] - A, w0 = p - A; float uu = dot(u, u), ul = dot(u, uSunDir), wu = dot(w0, u), wl = dot(w0, uSunDir); float k = sat((wu - ul * wl) / max(uu - ul * ul, 1e-4)); vec3 q = A + u * k - p; float t = dot(q, uSunDir); if (t > 0.0) { float d = length(q - uSunDir * t), g = smoothstep(0.36, 0.04, d); s += uJC[i] * g * g * uJA[i].w / (1.0 + 0.22 * t * t); } } return s; }
 float D_GGX(float a2, float nh){ float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float V_Smith(float a2, float nv, float nl){ float v = nl * sqrt(nv * nv * (1.0 - a2) + a2), l = nv * sqrt(nl * nl * (1.0 - a2) + a2); return 0.5 / max(v + l, 1e-4); }
 vec3 envBRDF(vec3 f0, float rough, float nv){ vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 ab = vec2(-1.04, 1.04) * a004 + r.zw; return f0 * ab.x + ab.y; }
@@ -77,7 +88,6 @@ vec3 fogged(vec3 c, vec3 wp){
   return mix(c, fc, f);
 }
 // 창고 안: 하늘빛 대신 천장 등. 바깥 재질과 같은 식을 쓰되 z>0 안쪽만.
-float insideWh(vec3 p){ return smoothstep(-0.2, 0.4, p.z) * step(p.z, 15.3) * step(abs(p.x), 6.8) * step(11.5, p.y) * step(p.y, 19.6); }
 `;
 
 // 대문 지붕은 지나갈 때 통째로 사라진다. 그 밖에 물건을 정통으로 가리는 것만 화면에서 같은 크기로 작게 비운다.

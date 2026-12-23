@@ -41,12 +41,12 @@ const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), clamp = (x, a, b) => 
 export class CharacterView {
   constructor(idx, scene, ground) {
     bodyGeo ||= makeBody(); void armGeo;
-    this.idx = idx; this.scene = scene; this.groundAt = ground; this.mat = jellyMaterial(COLORS[idx], { face: true }); this.armMat = jellyMaterial(COLORS[idx], {});
+    this.idx = idx; this.scene = scene; this.groundAt = ground; this.mat = jellyMaterial(COLORS[idx], { face: true }); this.armMat = jellyMaterial(COLORS[idx], { arm: true });
     this.bones = REST.map(() => new T.Bone()); this.bones.forEach((b) => { b.matrixAutoUpdate = false; });
     const inv = REST.map((r) => new T.Matrix4().makeTranslation(-r[0], -r[1], -r[2]));
     this.mesh = new T.SkinnedMesh(bodyGeo, this.mat); this.mesh.frustumCulled = false; this.mesh.bind(new T.Skeleton(this.bones, inv), new T.Matrix4()); this.mesh.matrixAutoUpdate = false; this.mesh.bindMode = 'detached';
     this.group = new T.Group(); this.group.add(this.mesh); this.bones.forEach((b) => this.group.add(b));
-    this.arms = [1, -1].map((side) => { const geo = makeArmGeo(), m = new T.Mesh(geo, this.armMat); m.frustumCulled = false; this.group.add(m); return { side, geo, mesh: m, n: Array.from({ length: NODES }, () => V()), o: Array.from({ length: NODES }, () => V()), pn: Array.from({ length: NODES }, () => V()), slap: 0, thick: 1, pThick: 1, sh: V(), psh: V() }; });
+    this.arms = [1, -1].map((side) => { const geo = makeArmGeo(), m = new T.Mesh(geo, this.armMat); m.frustumCulled = false; this.group.add(m); return { side, geo, mesh: m, n: Array.from({ length: NODES }, () => V()), o: Array.from({ length: NODES }, () => V()), pn: Array.from({ length: NODES }, () => V()), slap: 0, press: 0, pp: 0, thick: 1, pThick: 1, sh: V(), psh: V() }; });
     scene.add(this.group);
     this.st = { chest: V(), chestV: V(), head: V(), headV: V(), sq: 0, sqV: 0, yaw: 0, hyaw: 0, hyawV: 0, feet: [V(), V()], from: [V(), V()], swing: [1, 1], lift: 0 };
     this.prev = REST.map(() => ({ p: V(), q: new T.Quaternion(), s: V(1, 1, 1) })); this.cur = REST.map(() => ({ p: V(), q: new T.Quaternion(), s: V(1, 1, 1) }));
@@ -61,7 +61,7 @@ export class CharacterView {
   tick(p, dt, game) {
     const s = this.st; this.t += dt;
     for (let i = 0; i < REST.length; i++) { this.prev[i].p.copy(this.cur[i].p); this.prev[i].q.copy(this.cur[i].q); this.prev[i].s.copy(this.cur[i].s); }
-    for (const a of this.arms) { a.pThick = a.thick; a.psh.copy(a.sh); for (let i = 0; i < NODES; i++) a.pn[i].copy(a.n[i]); }
+    for (const a of this.arms) { a.pp = a.press; a.press += ((p.grips ? 1 : 0) - a.press) * 0.3; a.pThick = a.thick; a.psh.copy(a.sh); for (let i = 0; i < NODES; i++) a.pn[i].copy(a.n[i]); }
     const fresh = this.fresh || p.teleported; p.teleported = false; this.fresh = false;
     const feetY = p.pos.y - 0.9, down = p.state === 'down', gone = p.state === 'gone', vx = p.vel.x, vz = p.vel.z, hv = Math.hypot(vx - p.groundVel.x, vz - p.groundVel.z);
     // 몸 기울기 틀
@@ -103,7 +103,7 @@ export class CharacterView {
     // 팔
     const holding = !!p.grips, reach = !holding && (p.input.grab || p.leverHold) && !down && !gone;
     for (const a of this.arms) {
-      const sh = V(a.side * (SHOULDER[0] - 0.05), SHOULDER[1] - 0.72, SHOULDER[2]).applyQuaternion(c[1].q).add(chB); a.sh.copy(sh); if (fresh) a.n.forEach((n, i) => { n.copy(sh).add(V(a.side * 0.05, -i * ARM / (NODES - 1), 0)); a.o[i].copy(n); a.pn[i].copy(n); });
+      const sh = V(a.side * (SHOULDER[0] - 0.12), SHOULDER[1] - 0.72, SHOULDER[2]).applyQuaternion(c[1].q).add(chB); a.sh.copy(sh); if (fresh) a.n.forEach((n, i) => { n.copy(sh).add(V(a.side * 0.05, -i * ARM / (NODES - 1), 0)); a.o[i].copy(n); a.pn[i].copy(n); });
       a.slap = Math.max(0, a.slap - dt); let hand = null, stiff = 0;
       if (holding) { const g = p.grips.find((g2) => g2.side === a.side) || p.grips[0]; hand = g.world; stiff = 1; }
       else if (a.slap > 0.16) { hand = V(a.side * 0.1, 0.2, 0.33).applyQuaternion(c[2].q).add(hdB); stiff = 0.42; }
@@ -134,14 +134,16 @@ export class CharacterView {
     const pos = a.geo.attributes.position.array, nor = a.geo.attributes.normal.array, th = a.pThick + (a.thick - a.pThick) * al; const at = (u, out) => { const f = u * (NODES - 1), i = Math.min(NODES - 2, Math.floor(f)), t = f - i, p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(NODES - 1, i + 2)], t2 = t * t, t3 = t2 * t; for (const k of ['x', 'y', 'z']) out[k] = 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t3); return out; };
     const C = this._c ||= Array.from({ length: SEGS + 1 }, () => V()), R = this._r ||= new Float32Array(SEGS + 1);
     // 끝쪽 30%는 손: 주먹 같은 벙어리장갑
-    let len = 0; for (let i = 0; i < NODES - 1; i++) len += P[i].distanceTo(P[i + 1]); const hand = 0.105, hu = Math.min(0.4, hand * 2.0 / len);
-    for (let j = 0; j <= SEGS; j++) { const wrist = SEGS - 11; let u, r; if (j <= wrist) { u = j / wrist * (1 - hu); const q = j / wrist; r = (0.078 + 0.055 * Math.pow(1 - q, 3)) * th; r += (0.068 - r) * Math.max(0, q - 0.86) * 3 * (1 - th) * 0; } else { const q = (j - wrist) / 11, an = q * Math.PI; u = 1 - hu + hu * (1 - Math.cos(an)) / 2; const rr = Math.sin(an) * hand * 1.02; r = Math.max(rr, q < 0.5 ? 0.078 * th : 0.0004); } at(u, C[j]); R[j] = r; }
+    let len = 0; for (let i = 0; i < NODES - 1; i++) len += P[i].distanceTo(P[i + 1]); const press = a.pp + (a.press - a.pp) * al, hand = 0.105 * (1 + 0.24 * press), hu = Math.min(0.4, 0.105 * 2.0 * (1 - 0.42 * press) / len); // 잡은 손은 물건에 눌려 납작하게 퍼진다
+    for (let j = 0; j <= SEGS; j++) { const wrist = SEGS - 11; let u, r; if (j <= wrist) { u = j / wrist * (1 - hu); const q = j / wrist; r = (0.078 + 0.04 * Math.pow(1 - q, 5) + 0.014 * (1 - q)) * th; r += (0.068 - r) * Math.max(0, q - 0.86) * 3 * (1 - th) * 0; } else { const q = (j - wrist) / 11, an = q * Math.PI; u = 1 - hu + hu * (1 - Math.cos(an)) / 2; const rr = Math.sin(an) * hand * 1.02; r = Math.max(rr, q < 0.5 ? 0.078 * th : 0.0004); } at(u, C[j]); R[j] = r; }
     let n0 = _v.set(0, 0, 1); const nrm = V(), bin = V(), tan = V(); let k = 0;
     for (let j = 0; j <= SEGS; j++) {
       tan.subVectors(C[Math.min(SEGS, j + 1)], C[Math.max(0, j - 1)]); if (tan.lengthSq() < 1e-10) tan.set(0, -1, 0); tan.normalize(); nrm.copy(n0).addScaledVector(tan, -n0.dot(tan)); if (nrm.lengthSq() < 1e-4) nrm.set(1, 0, 0).addScaledVector(tan, -tan.x); nrm.normalize(); bin.crossVectors(tan, nrm); n0 = _v.copy(nrm);
       const dr = (R[Math.min(SEGS, j + 1)] - R[Math.max(0, j - 1)]) / Math.max(1e-4, C[Math.min(SEGS, j + 1)].distanceTo(C[Math.max(0, j - 1)])), sl = clamp(-dr, -4, 4), il = 1 / Math.hypot(1, sl);
       for (let i = 0; i <= RING; i++) { const t = i / RING * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), nx = nrm.x * c + bin.x * s, ny = nrm.y * c + bin.y * s, nz = nrm.z * c + bin.z * s; pos[k] = C[j].x + nx * R[j]; pos[k + 1] = C[j].y + ny * R[j]; pos[k + 2] = C[j].z + nz * R[j]; nor[k] = (nx + tan.x * sl) * il; nor[k + 1] = (ny + tan.y * sl) * il; nor[k + 2] = (nz + tan.z * sl) * il; k += 3; }
     }
+    // 어깨: 팔 뿌리의 법선을 몸통 쪽으로 눕혀 이음매가 보이지 않게 녹인다
+    { const ax = _v2.set(a.side, 0, 0).applyQuaternion(_q.copy(this.prev[1].q).slerp(this.cur[1].q, al)), cx = C[0].x - ax.x * 0.19, cy = C[0].y - ax.y * 0.19, cz = C[0].z - ax.z * 0.19; let d = 0; for (let j = 0; j <= SEGS; j++) { if (j) d += C[j].distanceTo(C[j - 1]); const t = clamp((d - 0.10) / 0.17, 0, 1), w = 1 - t * t * (3 - 2 * t); if (w <= 0) break; for (let i = 0; i <= RING; i++) { const q = (j * (RING + 1) + i) * 3; let bx = pos[q] - cx, by = pos[q + 1] - cy, bz = pos[q + 2] - cz; const l = Math.hypot(bx, by, bz) || 1; let nx = nor[q] * (1 - w) + bx / l * w, ny = nor[q + 1] * (1 - w) + by / l * w, nz = nor[q + 2] * (1 - w) + bz / l * w; const m = Math.hypot(nx, ny, nz) || 1; nor[q] = nx / m; nor[q + 1] = ny / m; nor[q + 2] = nz / m; } } }
     a.geo.attributes.position.needsUpdate = true; a.geo.attributes.normal.needsUpdate = true;
   }
   headPos(al, out) { out.copy(this.prev[2].p).lerp(this.cur[2].p, al); out.y += 0.62; return out; }
