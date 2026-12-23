@@ -200,8 +200,8 @@ export class CargoBody {
       if (t >= T) {
         this.flopClock -= T; this._winding = false; this.flopN++;
         const n = this.flopN, v = this.flopV * (nHeld ? 0.92 : 1);
-        const a = n * 2.399963; // 같은 순서로 도는 방향
-        for (const p of this.parts) p.body.applyImpulse({ x: Math.cos(a) * 0.35 * v * p.m, y: v * p.m, z: Math.sin(a) * 0.35 * v * p.m }, true);
+        const a = n * 2.399963, h = (nHeld ? 0.35 : 0.2) * v; // 같은 순서로 도는 방향. 놓쳤을 때는 거의 제자리에서 튀어 다시 잡을 틈을 준다
+        for (const p of this.parts) p.body.applyImpulse({ x: Math.cos(a) * h * p.m, y: v * p.m, z: Math.sin(a) * h * p.m }, true);
         const I = this.root.I;
         this.root.body.applyTorqueImpulse({ x: Math.sin(a) * I.x * v * 0.32, y: (n % 2 ? 1 : -1) * I.y * v * 0.42, z: -Math.cos(a) * I.z * v * 0.32 }, true);
         this.calm = Math.min(0.7, T); this.flopKick = 1;
