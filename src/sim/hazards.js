@@ -9,7 +9,7 @@ export const frame = (ax, ox, oz) => { const { f, r } = FR[ax]; return { ax, f, 
 const mod = (a, n) => ((a % n) + n) % n;
 // 켜졌다 꺼지는 박자. t=0부터 off초 쉬고 on초 분다. warn초 전부터 낌새가 보인다.
 // 한 사람이 감당하는 무게. 무거운 물건일수록 바람과 모래에 덜 밀린다
-const heft = (g) => clamp(1.2 - g.cargo.mass / g.players.length / 75, 0.3, 1.1);
+const heft = (g) => clamp(1.2 - g.cargo.mass / g.players.length / 75, g.dragging ? 0.16 : 0.3, 1.1);
 const pulse = (t, c) => { const p = mod(t - (c.phase || 0), c.on + c.off); return p < c.off ? { k: 0, warn: clamp((p - (c.off - c.warn)) / c.warn, 0, 1), p } : { k: smooth(0, 0.28, p - c.off) * (1 - smooth(c.on - 0.25, c.on, p - c.off)), warn: 1, p }; };
 const calm = (c, t0, t1) => { for (let t = t0; t <= t1; t += 0.1) if (pulse(t, c).k > 0.1) return false; return true; };
 
@@ -126,10 +126,11 @@ export class Belt extends Haz {
   step(dt, g) {
     const c = this.c, R = this.F.r; for (const it of this.items) {
       if (c.on) { const b = pulse(g.now, { ...c, phase: it.l.phase }); if (b.k > 0 && it.k === 0) g.emit({ t: 'pour', pos: it.home, dur: c.on }); if (b.warn > 0 && !it.w) g.emit({ t: 'pourWarn', pos: it.home }); it.w = b.warn > 0; it.k = b.k; it.warn = b.warn; }
+      else { const q = g.dragging && g.phase === 'carry' ? g.cargo?.root.body.worldCom() : null, on = q && Math.abs(q.x - it.home.x) < it.hx + 0.6 && Math.abs(q.z - it.home.z) < it.hz + 0.6; it.k += ((on ? 0.5 : 1) - it.k) * 0.08; } // 끌어야 할 만큼 무거운 것이 올라오면 벨트도 버거워서 느려진다
       it.body.setTranslation(it.home, false); const v = c.speed * it.l.dir * it.k; it.body.setLinvel({ x: R[0] * v, y: 0, z: R[1] * v }, true);
       if (c.push && it.k > 0) { // 쏟아지는 모래가 몸을 때린다
         for (const p of g.players) if (p.state === 'walk' && Math.abs(p.pos.x - it.home.x) < it.hx + 0.2 && Math.abs(p.pos.z - it.home.z) < it.hz && Math.abs(p.pos.y - it.home.y) < 3) p.body.applyImpulse({ x: R[0] * it.l.dir * c.push * 50 * it.k * dt * (p.grips ? heft(g) : 1), y: 0, z: R[1] * it.l.dir * c.push * 50 * it.k * dt * (p.grips ? heft(g) : 1) }, true);
-        const cg = g.cargo; if (cg && g.phase === 'carry') { const q = cg.root.body.worldCom(), h = heft(g); if (Math.abs(q.x - it.home.x) < it.hx + 0.3 && Math.abs(q.z - it.home.z) < it.hz + 0.2 && Math.abs(q.y - it.home.y) < 3) for (const b of cg.parts) b.body.applyImpulse({ x: R[0] * it.l.dir * c.push * 0.8 * h * b.m * it.k * dt, y: 0, z: R[1] * it.l.dir * c.push * 0.8 * h * b.m * it.k * dt }, true); }
+        const cg = g.cargo; if (cg && g.phase === 'carry') { const q = cg.root.body.worldCom(), h = heft(g); if (Math.abs(q.x - it.home.x) < it.hx + 0.3 && Math.abs(q.z - it.home.z) < it.hz + 0.2 && Math.abs(q.y - it.home.y) < 3) for (const b of cg.parts) b.body.applyImpulse({ x: R[0] * it.l.dir * c.push * 0.8 * h * b.m * it.k * dt, y: cg.lift > 0 ? -9 * b.m * it.k * dt : 0, z: R[1] * it.l.dir * c.push * 0.8 * h * b.m * it.k * dt }, true); }
       }
     }
   }
@@ -142,8 +143,8 @@ export class Belt extends Haz {
 export class Crumble extends Haz {
   constructor(g, c) {
     super(g, 'crumble', c); const R = g.R; this.byCol = new Map(); this.items = []; for (let i = 0; i < c.n; i++) {
-      const u = (i + 0.5) * c.w, p = this.F.at(u), h = c.ax === 'z' ? [c.hw, 0.3, c.w / 2 - 0.03] : [c.w / 2 - 0.03, 0.3, c.hw], solid = c.solid.includes(i);
-      const body = g.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p[0], c.y - 0.3, p[1])), col = g.world.createCollider(R.ColliderDesc.cuboid(...h).setFriction(0.7).setCollisionGroups(GR.static), body); g.own(col, this); const it = { i, u, x: p[0], z: p[1], body, col, solid, st: 'ok', t: 0, y: c.y, vy: 0 }; this.byCol.set(col.handle, it); this.items.push(it);
+      const u = (i + 0.5) * c.w, p = this.F.at(u), h = c.ax === 'z' ? [c.hw, 0.3, c.w / 2 - 0.004] : [c.w / 2 - 0.004, 0.3, c.hw], solid = c.solid.includes(i);
+      const body = g.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p[0], c.y - 0.3, p[1])), col = g.world.createCollider(R.ColliderDesc.roundCuboid(h[0] - 0.02, h[1] - 0.02, h[2] - 0.02, 0.02).setFriction(0.7).setCollisionGroups(GR.static), body); /* 모서리를 둥글려 낮게 든 물건이 틈에 걸리지 않게 */ g.own(col, this); const it = { i, u, x: p[0], z: p[1], body, col, solid, st: 'ok', t: 0, y: c.y, vy: 0 }; this.byCol.set(col.handle, it); this.items.push(it);
     }
   }
   reset() { for (const it of this.items) { it.st = 'ok'; it.t = 0; it.y = this.c.y; it.vy = 0; it.col.setEnabled(true); it.body.setTranslation({ x: it.x, y: it.y - 0.3, z: it.z }, true); } }
@@ -152,7 +153,7 @@ export class Crumble extends Haz {
   step(dt, g) {
     const c = this.c, cg = g.cargo; if (cg && g.phase === 'carry' && (g.dragging || !g.holders)) { const q = cg.root.body.worldCom(), [u, v] = this.F.uv(q.x, q.z), i = Math.floor(u / c.w); if (i >= 0 && i < c.n && Math.abs(v) < c.hw + 0.4 && q.y - c.y < 2.4 && q.y > c.y - 0.5 && (cg.gScale > 0.05)) this._press(this.items[i], g); }
     for (const it of this.items) {
-      it.t += dt; if (it.st === 'crack' && it.t > c.hold * (g.dragging ? 2.6 : 1)) { it.st = 'fall'; it.t = 0; it.vy = 0; it.col.setEnabled(false); g.emit({ t: 'crumble', pos: { x: it.x, y: it.y, z: it.z } }); }
+      it.t += dt; if (it.st === 'crack' && it.t > c.hold * (g.dragging ? 3.6 : 1)) { it.st = 'fall'; it.t = 0; it.vy = 0; it.col.setEnabled(false); g.emit({ t: 'crumble', pos: { x: it.x, y: it.y, z: it.z } }); }
       else if (it.st === 'fall') { it.vy -= 20 * dt; it.y = Math.max(-6, it.y + it.vy * dt); if (it.t > c.back) { it.st = 'back'; it.t = 0; it.y = c.y - 5; g.emit({ t: 'stoneBack', pos: { x: it.x, y: c.y, z: it.z } }); } }
       else if (it.st === 'back') { const k = smooth(0, 1.1, it.t); it.y = c.y - 5 * (1 - k) * (1 - k); if (it.t > 1.1) { const on = (x, y, z) => Math.abs(x - it.x) < 1.6 && Math.abs(z - it.z) < c.hw + 0.4 && y < c.y + 0.75 && y > c.y - 3; const q = cg?.root.body.worldCom(); if (!g.players.some((p) => on(p.pos.x, p.pos.y - 0.6, p.pos.z)) && !(q && on(q.x, q.y - 0.5, q.z))) { it.st = 'ok'; it.y = c.y; it.col.setEnabled(true); } else it.t = 1.1; } }
       it.body.setNextKinematicTranslation({ x: it.x, y: it.y - 0.3, z: it.z });

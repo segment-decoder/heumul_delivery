@@ -43,7 +43,8 @@ export class Game {
   _static() {
     const { R, world } = this, fixed = world.createRigidBody(R.RigidBodyDesc.fixed()), lv = this.lv;
     for (const s of lv.solids(this.diff.id)) {
-      const d = R.ColliderDesc.cuboid(...s.h).setTranslation(...s.c).setFriction(0.7).setCollisionGroups(GR.static);
+      const e = /floor|deck|sand|ice/.test(s.tag || '') && lv.id !== 'hill' ? 0.025 : 0; /* 이어 붙인 바닥의 모서리를 살짝 둥글려, 낮게 든 물건이 보이지 않는 턱에 걸리지 않게 */
+      const d = (e ? R.ColliderDesc.roundCuboid(s.h[0] - e, s.h[1] - e, s.h[2] - e, e) : R.ColliderDesc.cuboid(...s.h)).setTranslation(...s.c).setFriction(0.7).setCollisionGroups(GR.static);
       if (s.q) { const [ax, a] = s.q, k = Math.sin(a / 2); d.setRotation({ x: ax[0] * k, y: ax[1] * k, z: ax[2] * k, w: Math.cos(a / 2) }); }
       if (s.f !== undefined) d.setFriction(s.f).setFrictionCombineRule(R.CoefficientCombineRule.Min);
       const col = world.createCollider(d, fixed); if (s.f !== undefined && s.f < 0.2) this.iceCols.add(col.handle); if (s.soft) this.softCols.add(col.handle);
@@ -178,7 +179,7 @@ export class Game {
     for (const [h, o] of cg.colOwner) { const col = this.world.getCollider(h), pr = col?.projectPoint(at, true); if (!pr) continue; if (slab && Math.abs(slab.F.uv(pr.point.x, pr.point.z)[0] - slab.u) > slab.hu + 0.12) continue; const d = pr.isInside ? 0 : Math.hypot(pr.point.x - at.x, pr.point.y - at.y, pr.point.z - at.z); if (d < nd) { nd = d; near = { o, x: pr.point.x, y: pr.point.y, z: pr.point.z }; } }
     if (!near) return false; const k = clamp(62 / cg.mass, 0.55, 1.15) * (this.holders ? 0.75 : 1);
     if (kc) for (const p of cg.parts) { const v = p.body.linvel(), al = v.x * dir.x + v.z * dir.z, j = Math.max(0, kc * k - al) * p.m; p.body.applyImpulse({ x: dir.x * j, y: up * k * p.m, z: dir.z * j }, true); }
-    this._hitT = this.time; this._pend = null; this.impacts.length = 0; this._impact({ dv, bc: null, dir, at: near }); return true;
+    this._hitT = this.time; this._pend = null; this.impacts.length = 0; this._impact({ dv: dv * clamp(62 / cg.mass, 0.7, 1), bc: null, dir, at: near }); return true; // 아주 무거운 것은 부딪혀도 덜 튄다
   }
   _contacts(dt, v0, vb) {
     const cg = this.cargo; if (!cg) { this.queue.drainContactForceEvents(() => {}); return; }

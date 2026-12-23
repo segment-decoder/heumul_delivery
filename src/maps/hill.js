@@ -141,6 +141,6 @@ export default {
   pad: L.pad, house: { x: 51.6, y: 9.4, z: -31.65 }, title: { x0: 25.6, x1: 32.5, y: 7.2, z: -31.65, end: 36.4 }, face: [1, 0], terrain, terrainCut, solids: pathSolids, box: [-40, 80, -70, 30, 110], demo: { x: 24.3, y: 7.2, z: -31.65, fall: 1.2 },
   water: (x) => (x > 21 && x < 36 ? 0 : null), killY: 0.2,
   rails: [[-4.32, -5.2, -4.32, -0.2, 12, 12], [-4.05, -14.5, -4.05, -5.5, 8.4, 12], [-4.05, -18.8, -4.05, -14.5, 8.4, 8.4]],
-  hazards: (g) => { const n = g.diff.id, G = { ...L.gate, open: [4.6, 3.5, 2.9, 2.5][n], shut: [1.4, 1.7, 1.7, 1.7][n], hit: [3.4, 4.2, 5.6, 7][n], y: L.alley2.y, z0: L.alley2.z0, z1: L.alley2.z1 }; g.gate = new Gate(g, G); g.bridge = new Bridge(g, { ...L.bridge, missing: L.bridge.missing[n], wind: [0.12, 0.34, 0.7, 1.35][n] }); return [g.gate, g.bridge]; },
+  hazards: (g) => { const n = g.diff.id, G = { ...L.gate, open: [4.6, 3.5, 2.9, 2.5][n], shut: [1.4, 1.7, 1.7, 1.7][n], hit: [3.4, 4.4, 6.4, 8.5][n], y: L.alley2.y, z0: L.alley2.z0, z1: L.alley2.z1 }; g.gate = new Gate(g, G); g.bridge = new Bridge(g, { ...L.bridge, missing: L.bridge.missing[n], wind: [0.12, 0.34, 0.7, 1.35][n] }); return [g.gate, g.bridge]; },
   bot: { lane: (g, p) => (g.dragging && p.pos.z < -0.8 && p.pos.z > -15 ? 3.05 : null), center: (g, p) => !g.dragging || p.pos.z < -15, pull: [57, 79], slow: [61.5, 79] },
 };
