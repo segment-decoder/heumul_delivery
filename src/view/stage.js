@@ -1,0 +1,112 @@
+// 렌더러: 그림자 두 장(마을 한 번, 움직이는 것 매 프레임), 하늘 굽기, HDR → 번짐 → 색 보정
+import * as T from '../../vendor/three.module.js';
+import { U, COMMON, SUN_DIR, makeNoise } from './glsl.js';
+import { SKY_BAKE } from './sky.js';
+
+const tri = () => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); return g; };
+const FSQ_V = 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+export class Stage {
+  constructor(canvas, o = {}) {
+    this.canvas = canvas; this.o = o;
+    const r = this.r = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!o.preserve });
+    r.outputColorSpace = T.LinearSRGBColorSpace; r.toneMapping = T.NoToneMapping; r.autoClear = false; r.info.autoReset = false;
+    this.scene = new T.Scene(); this.scene.matrixWorldAutoUpdate = true;
+    this.cam = new T.PerspectiveCamera(42, 1, 0.15, 900);
+    this.quad = new T.Mesh(tri()); this.quad.frustumCulled = false; this.qs = new T.Scene(); this.qs.add(this.quad); this.qc = new T.Camera();
+    U.uNoise.value = makeNoise();
+    this.scale = 1; this.grade = { flash: 0, vig: 1, sat: 1, dark: 0, gold: 0 };
+    this._shadows(); this._post();
+  }
+
+  // ── 그림자 ──
+  _depthRT(n) {
+    const rt = new T.WebGLRenderTarget(n, n, { depthBuffer: true, colorSpace: T.NoColorSpace, format: T.RedFormat, type: T.UnsignedByteType, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+    const d = new T.DepthTexture(n, n, T.UnsignedIntType); d.compareFunction = T.LessEqualCompare; d.minFilter = d.magFilter = T.LinearFilter; rt.depthTexture = d; return rt;
+  }
+  _shadows() {
+    const nS = this.o.staticShadow || 4096, nD = 1536;
+    this.rtS = this._depthRT(nS); this.rtD = this._depthRT(nD);
+    U.uShS.value = this.rtS.depthTexture; U.uShD.value = this.rtD.depthTexture; U.uShSTexel.value = 1 / nS; U.uShDTexel.value = 1 / nD;
+    this.camS = new T.OrthographicCamera(-72, 72, 58, -58, 1, 260); this.camD = new T.OrthographicCamera(-11, 11, 11, -11, 1, 90);
+    this.depthMat = new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide });
+  }
+  _aim(cam, target, dist, U_, snap) {
+    cam.position.copy(target).addScaledVector(SUN_DIR, dist); cam.up.set(0, 1, 0); cam.lookAt(target); cam.updateMatrixWorld();
+    if (snap) { // 그림자가 기어가지 않게 텍셀 격자에 맞춘다
+      const px = (cam.right - cam.left) * snap, q = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), w = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+      const a = cam.position.dot(q), b = cam.position.dot(w); cam.position.addScaledVector(q, Math.round(a / px) * px - a).addScaledVector(w, Math.round(b / px) * px - b); cam.updateMatrixWorld();
+    }
+    cam.updateProjectionMatrix(); U_.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert());
+  }
+  _shadowPass(list, cam, rt) {
+    const r = this.r, saved = [], sc = this._ss ||= new T.Scene(); void sc;
+    const vis = []; this.scene.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine) vis.push([o, o.visible, o.material]); });
+    const S = new Set(list);
+    for (const [o] of vis) { if (S.has(o)) { o.material = o.userData.depthMat || this.depthMat; } else o.visible = o.children.length ? o.visible : false; }
+    // 자식 있는 메쉬는 안 보이는 재질로
+    for (const [o] of vis) if (!S.has(o) && o.visible) { o.material = this._nullMat ||= new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }); }
+    r.setRenderTarget(rt); r.clear(true, true, false); r.render(this.scene, cam); r.setRenderTarget(null);
+    for (const [o, v, m] of vis) { o.visible = v; o.material = m; } void saved;
+  }
+  bakeStaticShadow(list) { this._aim(this.camS, new T.Vector3(20, 6, -20), 130, U.uShSM, 0); this.scene.updateMatrixWorld(true); this._shadowPass(list, this.camS, this.rtS); }
+
+  // ── 하늘 ──
+  bakeSky() {
+    const r = this.r, rt = this.skyRT = new T.WebGLRenderTarget(2048, 768, { type: T.HalfFloatType, format: T.RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, wrapS: T.RepeatWrapping, wrapT: T.ClampToEdgeWrapping });
+    const m = new T.ShaderMaterial({ uniforms: { uSunDir: U.uSunDir, uNoise: U.uNoise }, vertexShader: FSQ_V, fragmentShader: SKY_BAKE, depthTest: false, depthWrite: false });
+    this.quad.material = m; r.setRenderTarget(rt);
+    // 약한 그래픽카드가 멈추지 않게 조각내서 굽는다
+    const n = 8; r.setScissorTest(true); rt.scissorTest = true;
+    for (let i = 0; i < n; i++) { rt.scissor.set(2048 / n * i, 0, 2048 / n, 768); r.setRenderTarget(rt); r.render(this.qs, this.qc); r.getContext().flush(); }
+    r.setScissorTest(false); rt.scissorTest = false; r.setRenderTarget(null);
+    U.uSky.value = rt.texture; U.uSkyMip.value = 7; m.dispose();
+  }
+
+  // ── 후처리 ──
+  _post() {
+    const O = { type: T.HalfFloatType, format: T.RGBAFormat, colorSpace: T.NoColorSpace, minFilter: T.LinearFilter, magFilter: T.LinearFilter };
+    this.rt = new T.WebGLRenderTarget(4, 4, { ...O, samples: this.o.msaa ?? 4, depthBuffer: true });
+    this.bl = Array.from({ length: 5 }, () => new T.WebGLRenderTarget(4, 4, { ...O, depthBuffer: false }));
+    this.refr = new T.WebGLRenderTarget(4, 4, { ...O, depthBuffer: true, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
+    const sm = (f, u) => new T.ShaderMaterial({ uniforms: u, vertexShader: FSQ_V, fragmentShader: f, depthTest: false, depthWrite: false });
+    this.mDown = sm(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float thr; void main(){ vec3 c = vec3(0.0); 
+      c += texture2D(t, vUv).rgb * 4.0; c += texture2D(t, vUv + px * vec2(1.0, 1.0)).rgb; c += texture2D(t, vUv + px * vec2(-1.0, 1.0)).rgb; c += texture2D(t, vUv + px * vec2(1.0, -1.0)).rgb; c += texture2D(t, vUv + px * vec2(-1.0, -1.0)).rgb; c /= 8.0;
+      if (thr > 0.0) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(thr, thr * 2.4, l); c = min(c, vec3(12.0)); } gl_FragColor = vec4(c, 1.0); }`, { t: { value: null }, px: { value: new T.Vector2() }, thr: { value: 0 } });
+    this.mUp = sm(`varying vec2 vUv; uniform sampler2D t, b; uniform vec2 px; void main(){ vec3 c = texture2D(t, vUv).rgb * 4.0;
+      c += texture2D(t, vUv + px * vec2(1.0, 0.0)).rgb * 2.0; c += texture2D(t, vUv - px * vec2(1.0, 0.0)).rgb * 2.0; c += texture2D(t, vUv + px * vec2(0.0, 1.0)).rgb * 2.0; c += texture2D(t, vUv - px * vec2(0.0, 1.0)).rgb * 2.0;
+      c += texture2D(t, vUv + px).rgb + texture2D(t, vUv - px).rgb + texture2D(t, vUv + px * vec2(1.0, -1.0)).rgb + texture2D(t, vUv + px * vec2(-1.0, 1.0)).rgb; gl_FragColor = vec4(c / 16.0 + texture2D(b, vUv).rgb, 1.0); }`, { t: { value: null }, b: { value: null }, px: { value: new T.Vector2() } });
+    this.mOut = sm(`varying vec2 vUv; uniform sampler2D t, b; uniform float flash, vig, satu, dark, uTime, gold; uniform vec2 res;
+      vec3 neutral(vec3 c){ float s0 = 0.8 - 0.04, d = 0.15; float x = min(c.r, min(c.g, c.b)); float o = x < 0.08 ? x - 6.25 * x * x : 0.04; c -= o; float p = max(c.r, max(c.g, c.b)); if (p < s0) return c; float dd = 1.0 - s0; float np = 1.0 - dd * dd / (p + dd - s0); c *= np / p; float g = 1.0 - 1.0 / (d * (p - np) + 1.0); return mix(c, vec3(np), g); }
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){ vec3 c = texture2D(t, vUv).rgb; vec3 bl = texture2D(b, vUv).rgb; c += bl * 0.13;
+        c *= 0.86; c = neutral(c);
+        vec3 s = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+        float l = dot(s, vec3(0.3, 0.59, 0.11)); s = mix(vec3(l), s, satu); s = mix(s, s * s * (3.0 - 2.0 * s), 0.22);
+        vec2 q = vUv - 0.5; q.x *= mix(1.0, res.x / res.y, 0.4); float v = smoothstep(0.35, 1.05, length(q)); s *= 1.0 - 0.26 * v * vig; s *= 1.0 - dark; s = mix(s, vec3(1.0, 0.97, 0.9), flash);
+        s += (h(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 255.0; gl_FragColor = vec4(s, 1.0); }`,
+    { t: { value: null }, b: { value: null }, flash: { value: 0 }, vig: { value: 1 }, satu: { value: 1.06 }, dark: { value: 0 }, gold: { value: 0 }, uTime: U.uTime, res: { value: new T.Vector2(1, 1) } });
+  }
+  resize(w, h, dpr) {
+    this.w = w; this.h = h; this.dpr = dpr; const s = dpr * this.scale, W = Math.max(2, Math.round(w * s)), H = Math.max(2, Math.round(h * s));
+    this.r.setPixelRatio(1); this.r.setSize(Math.round(w * dpr), Math.round(h * dpr), false); this.rt.setSize(W, H); let a = W, b = H; for (const t of this.bl) { a = Math.max(1, a >> 1); b = Math.max(1, b >> 1); t.setSize(a, b); }
+    this.refr.setSize(Math.max(1, W >> 1), Math.max(1, H >> 1)); U.uRes.value.set(W, H); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.mOut.uniforms.res.value.set(W, H);
+  }
+  _fs(mat, rt) { this.quad.material = mat; this.r.setRenderTarget(rt); this.r.render(this.qs, this.qc); }
+
+  render(dynCasters, focus, refractors) {
+    const r = this.r; r.info.reset(); U.uEye.value.copy(this.cam.position); this.scene.updateMatrixWorld();
+    this.scene.matrixWorldAutoUpdate = false;
+    this._aim(this.camD, focus, 45, U.uShDM, 1 / 1536); this._shadowPass(dynCasters, this.camD, this.rtD);
+    if (refractors?.length) { const v = refractors.map((m) => m.visible); refractors.forEach((m) => { m.visible = false; }); r.setRenderTarget(this.refr); r.clear(); const res = U.uRes.value.clone(); U.uRes.value.set(this.refr.width, this.refr.height); r.render(this.scene, this.cam); U.uRes.value.copy(res); refractors.forEach((m, i) => { m.visible = v[i]; }); }
+    r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.cam); this.scene.matrixWorldAutoUpdate = true;
+    // 번짐
+    let src = this.rt.texture, sw = this.rt.width, sh = this.rt.height;
+    this.bl.forEach((t, i) => { const u = this.mDown.uniforms; u.t.value = src; u.px.value.set(1 / sw, 1 / sh); u.thr.value = i ? 0 : 1.05; this._fs(this.mDown, t); src = t.texture; sw = t.width; sh = t.height; });
+    this.up ||= this.bl.map((t) => t.clone());
+    let acc = this.bl[4]; for (let i = 3; i >= 0; i--) { const d = this.up[i]; if (d.width !== this.bl[i].width || d.height !== this.bl[i].height) d.setSize(this.bl[i].width, this.bl[i].height); const u = this.mUp.uniforms; u.t.value = acc.texture; u.b.value = this.bl[i].texture; u.px.value.set(1 / acc.width, 1 / acc.height); this._fs(this.mUp, d); acc = d; }
+    const o = this.mOut.uniforms, g = this.grade; o.t.value = this.rt.texture; o.b.value = acc.texture; o.flash.value = g.flash; o.vig.value = g.vig; o.satu.value = 1.06 * g.sat; o.dark.value = g.dark; o.gold.value = g.gold;
+    this._fs(this.mOut, null);
+  }
+}
+export { COMMON };

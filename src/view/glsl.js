@@ -1,0 +1,108 @@
+// 모든 재질이 함께 쓰는 빛, 하늘, 그림자, 안개.
+import * as T from '../../vendor/three.module.js';
+
+export const SUN_DIR = new T.Vector3(-0.62, 0.66, -0.52).normalize();
+
+export const U = {
+  uTime: { value: 0 },
+  uSunDir: { value: SUN_DIR.clone() },
+  uSunCol: { value: new T.Color(3.35, 2.72, 2.02) },
+  uAmbUp: { value: new T.Color(0.62, 0.76, 1.02) },
+  uAmbDn: { value: new T.Color(0.52, 0.44, 0.38) },
+  uFogCol: { value: new T.Color(0.80, 0.86, 0.95) },
+  uSky: { value: null }, uSkyMip: { value: 7 },
+  uNoise: { value: null },
+  uShS: { value: null }, uShSM: { value: new T.Matrix4() }, uShSTexel: { value: 1 / 4096 },
+  uShD: { value: null }, uShDM: { value: new T.Matrix4() }, uShDTexel: { value: 1 / 1024 },
+  uEye: { value: new T.Vector3() }, uFocus: { value: new T.Vector3() }, uCut: { value: 0 },
+  uIndoor: { value: 0 }, // 창고 불: 1 = 켜짐
+  uGold: { value: 0 },
+  uRes: { value: new T.Vector2(1, 1) },
+};
+
+export const COMMON = /* glsl */`
+#define PI 3.14159265
+uniform float uTime, uSkyMip, uShSTexel, uShDTexel, uCut, uIndoor, uGold;
+uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uFogCol, uEye, uFocus;
+uniform vec2 uRes;
+uniform sampler2D uSky, uNoise;
+uniform highp sampler2DShadow uShS, uShD;
+uniform mat4 uShSM, uShDM;
+
+float sat(float x){ return clamp(x, 0.0, 1.0); }
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec3 hash33(vec3 p3){ p3 = fract(p3 * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yxz + 33.33); return fract((p3.xxy + p3.yxx) * p3.zyx); }
+
+vec2 skyUV(vec3 d){ return vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, sat(asin(clamp(d.y, -1.0, 1.0)) / (0.5 * PI) * 0.94 + 0.06)); }
+// 거칠기에 따라 흐려지는 하늘 반사. 지평선 아래는 땅빛.
+vec3 skyRefl(vec3 d, float rough){
+  vec3 a = abs(d.y) > 0.999 ? normalize(d + vec3(0.02, 0.0, 0.0)) : d;
+  vec3 up = textureLod(uSky, skyUV(vec3(a.x, abs(a.y), a.z)), rough * uSkyMip).rgb;
+  vec3 dn = uAmbDn * 0.62;
+  return mix(dn, up, smoothstep(-0.12 - rough * 0.5, 0.06 + rough * 0.4, d.y));
+}
+
+const vec2 PD[8] = vec2[8](vec2(-0.7071,0.7071), vec2(0.0,-0.875), vec2(0.5303,0.5303), vec2(-0.625,0.0), vec2(0.3536,-0.3536), vec2(0.0,0.375), vec2(-0.1768,-0.1768), vec2(0.125,0.0));
+float shadowS(vec3 wp, vec3 n, float ndl, vec2 px){
+  vec3 p = wp + n * (0.045 + 0.05 * (1.0 - ndl));
+  vec4 c = uShSM * vec4(p, 1.0); vec3 q = c.xyz * 0.5 + 0.5;
+  if (any(lessThan(q.xy, vec2(0.002))) || any(greaterThan(q.xy, vec2(0.998))) || q.z > 0.999) return 1.0;
+  float a = hash12(floor(px)) * 6.2831, s = sin(a), co = cos(a); mat2 R = mat2(co, s, -s, co);
+  float v = 0.0; for (int i = 0; i < 8; i++) v += texture(uShS, vec3(q.xy + R * PD[i] * uShSTexel * 1.7, q.z - 0.00022));
+  return v * 0.125;
+}
+float shadowD(vec3 wp, vec3 n, float ndl, vec2 px, float bias){
+  vec3 p = wp + n * (0.02 + bias);
+  vec4 c = uShDM * vec4(p, 1.0); vec3 q = c.xyz * 0.5 + 0.5;
+  if (any(lessThan(q.xy, vec2(0.004))) || any(greaterThan(q.xy, vec2(0.996))) || q.z > 0.999) return 1.0;
+  float a = hash12(floor(px) + 7.0) * 6.2831, s = sin(a), co = cos(a); mat2 R = mat2(co, s, -s, co);
+  float v = 0.0; for (int i = 0; i < 8; i++) v += texture(uShD, vec3(q.xy + R * PD[i] * uShDTexel * 1.8, q.z - 0.0009));
+  return v * 0.125;
+}
+float D_GGX(float a2, float nh){ float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
+float V_Smith(float a2, float nv, float nl){ float v = nl * sqrt(nv * nv * (1.0 - a2) + a2), l = nv * sqrt(nl * nl * (1.0 - a2) + a2); return 0.5 / max(v + l, 1e-4); }
+vec3 envBRDF(vec3 f0, float rough, float nv){ vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 ab = vec2(-1.04, 1.04) * a004 + r.zw; return f0 * ab.x + ab.y; }
+vec3 sunSpec(vec3 N, vec3 V, float rough, vec3 f0){ vec3 H = normalize(V + uSunDir); float nl = sat(dot(N, uSunDir)), nv = max(dot(N, V), 1e-3), nh = sat(dot(N, H)), vh = sat(dot(V, H)); float a = max(rough * rough, 0.012), a2 = a * a; vec3 F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0); return F * D_GGX(a2, nh) * V_Smith(a2, nv, nl) * nl; }
+
+vec3 hemi(vec3 n){ return mix(uAmbDn, uAmbUp, n.y * 0.5 + 0.5); }
+vec3 fogged(vec3 c, vec3 wp){
+  vec3 d = wp - uEye; float L = length(d); vec3 dir = d / L;
+  float f = 1.0 - exp(-pow(L * 0.0036, 1.35)); f *= mix(1.0, 0.55, sat(wp.y / 60.0));
+  vec3 fc = mix(uFogCol, vec3(1.12, 0.95, 0.76), pow(sat(dot(dir, uSunDir)), 5.0) * 0.6);
+  return mix(c, fc, f);
+}
+// 창고 안: 하늘빛 대신 천장 등. 바깥 재질과 같은 식을 쓰되 z>0 안쪽만.
+float insideWh(vec3 p){ return smoothstep(-0.2, 0.4, p.z) * step(p.z, 15.3) * step(abs(p.x), 6.8) * step(11.5, p.y) * step(p.y, 19.6); }
+`;
+
+// 카메라와 주인공 사이를 가리는 벽은 점박이로 비운다
+export const CUTAWAY = /* glsl */`
+void cutaway(vec3 wp, vec2 px){
+  if (uCut < 0.01) return;
+  vec3 a = uEye, b = uFocus; vec3 ab = b - a; float L = length(ab); vec3 d = ab / L;
+  float t = dot(wp - a, d); if (t > L - 1.6) return;
+  float r = length(wp - a - d * t);
+  float k = smoothstep(3.0, 1.5, r) * smoothstep(L - 1.6, L - 3.2, t) * uCut;
+  float bayer = fract(dot(floor(px), vec2(0.7548776662, 0.5698402909)));
+  if (k > bayer * 0.98 + 0.01) discard;
+}
+`;
+
+// 타일되는 잡음 텍스처: R=낮은 주파수 fbm, G=높은 주파수 fbm, B=세포 무늬, A=흰 잡음
+export function makeNoise(size = 256) {
+  let s = 1234567; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const lat = {}; const grid = (n) => (lat[n] ||= Float32Array.from({ length: n * n }, rnd));
+  const vn = (u, v, n) => { const g = grid(n), x = u * n, y = v * n, xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); const w = (a, b) => g[((b + n) % n) * n + ((a + n) % n)]; return (w(xi, yi) * (1 - fx) + w(xi + 1, yi) * fx) * (1 - fy) + (w(xi, yi + 1) * (1 - fx) + w(xi + 1, yi + 1) * fx) * fy; };
+  const pts = Array.from({ length: 64 }, (_, i) => [((i % 8) + rnd()) / 8, (Math.floor(i / 8) + rnd()) / 8]);
+  const d = new Uint8Array(size * size * 4);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const u = i / size, v = j / size;
+    const lo = vn(u, v, 4) * 0.5 + vn(u, v, 8) * 0.27 + vn(u, v, 16) * 0.15 + vn(u, v, 32) * 0.08;
+    const hi = vn(u, v, 32) * 0.45 + vn(u, v, 64) * 0.35 + vn(u, v, 128) * 0.2;
+    let f1 = 9, f2 = 9; const ci = Math.floor(u * 8), cj = Math.floor(v * 8);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const p = pts[((cj + b + 8) % 8) * 8 + ((ci + a + 8) % 8)]; let dx = Math.abs(p[0] - u), dy = Math.abs(p[1] - v); dx = Math.min(dx, 1 - dx); dy = Math.min(dy, 1 - dy); const q = Math.hypot(dx, dy) * 8; if (q < f1) { f2 = f1; f1 = q; } else if (q < f2) f2 = q; }
+    const k = (j * size + i) * 4; d[k] = lo * 255; d[k + 1] = hi * 255; d[k + 2] = Math.min(1, (f2 - f1) * 1.6) * 255; d[k + 3] = rnd() * 255;
+  }
+  const t = new T.DataTexture(d, size, size, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
