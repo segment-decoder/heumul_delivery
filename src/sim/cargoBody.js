@@ -211,6 +211,8 @@ export class CargoBody {
     this.calm = Math.max(0, this.calm - dt);
     // 냉장고 문
     for (const d of this.doors) this._door(d, dt, emit);
+    // 놓아둔 물건이 혼자 까딱거리지 않게 잔움직임만 재운다
+    if (!nHeld && this.adj !== 'flopping' && !this.lift) { const b = this.root.body, v = b.linvel(), w = b.angvel(); if (Math.hypot(v.x, v.y, v.z) < 0.5 && Math.hypot(w.x, w.y, w.z) < 1.1) { const k = Math.exp(-dt * 6); b.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true); } }
     // 너무 빨라지지 않게
     for (const p of this.parts) {
       const v = p.body.linvel(), sp = Math.hypot(v.x, v.y, v.z);

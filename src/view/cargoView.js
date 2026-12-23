@@ -20,6 +20,7 @@ export class CargoView {
     const mat = this.mat = sh.glass ? glassMaterial(stage.refr.texture) : cargoMaterial({ inner: sh.inner, kind: sh.kind }); this.u = mat.userData.u; seeds(sh).forEach((s, i) => this.u.uSeed.value[i].copy(s));
     this.bones = sh.bones.map(() => { const b = new T.Bone(); b.matrixAutoUpdate = false; this.group.add(b); return b; });
     if (sh.bones.length > 1) { this.mesh = new T.SkinnedMesh(sh.geo, mat); this.mesh.bindMode = 'detached'; this.mesh.bind(new T.Skeleton(this.bones, sh.bones.map((m) => m.clone().invert())), new T.Matrix4()); this.mesh.matrixAutoUpdate = false; } else { this.mesh = new T.Mesh(sh.geo, mat); this.mesh.matrixAutoUpdate = false; }
+    if (sh.fur) { const N = stage.furN ?? 16; sh.fur.instanceCount = N; this.furMat = cargoMaterial({ inner: sh.inner, kind: sh.kind, fur: N, furF: sh.furF, u: this.u, msaa: stage.o?.msaa > 0 }); this.fur = new T.SkinnedMesh(sh.fur, this.furMat); this.fur.bindMode = 'detached'; this.fur.bind(this.mesh.skeleton, new T.Matrix4()); this.fur.matrixAutoUpdate = false; this.fur.frustumCulled = false; this.group.add(this.fur); }
     this.mesh.frustumCulled = false; this.mesh.userData.depthMat = mat.userData.depth; this.group.add(this.mesh); this.casters = [this.mesh]; if (sh.glass) this.mesh.renderOrder = 20;
     this.doors = (sh.doors || []).map((g) => { const m = new T.Mesh(g, mat); m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.depthMat = mat.userData.depth; this.group.add(m); this.casters.push(m); return m; });
     this.eyeMat = cargoMaterial({ eye: true }); this.eyeMat.userData.u.uDef = this.u.uDef; this.eyeMat.uniforms.uDef = this.u.uDef; this.eyeMat.uniforms.uDefO = this.u.uDefO; this.eyeMat.uniforms.uOff = this.u.uOff;
@@ -48,7 +49,7 @@ export class CargoView {
     u.uDefO.value.setFromMatrixPosition(M[0]); u.uCrack.value = this.crack; u.uFlash.value = this.flash; u.uRip.value = this.rip * (this.combo.adj.id === 'bouncy' ? 1 : 0.15); u.uRipT.value = this.t || 0;
   }
   topY() { return this.cur.length ? this.cur.reduce((m, c) => Math.max(m, c.p.y), -1e9) : 0; }
-  dispose() { this.scene.remove(this.group); this.mat.dispose(); this.eyeMat.dispose(); }
+  dispose() { this.scene.remove(this.group); this.mat.dispose(); this.furMat?.dispose(); this.eyeMat.dispose(); }
 
   // 지금 자세 그대로 조각낸다. 조각은 안쪽이 하얀 도자기 껍데기.
   fracture() {

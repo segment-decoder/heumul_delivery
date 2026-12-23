@@ -113,6 +113,9 @@ attribute vec3 color; attribute float mid; varying vec3 vP, vN, vC, vO; varying 
 #ifdef SHARD
 attribute vec3 bind;
 #endif
+#ifdef FUR
+attribute vec4 fur; varying vec3 vOn; varying vec2 vF; // fur = 빗질 방향(xyz), 털 길이(w)
+#endif
 #ifdef WOB
 uniform mat3 uDef; uniform vec3 uDefO, uOff; uniform float uRip, uRipT;
 #endif
@@ -127,12 +130,19 @@ void dqAdd(float i, float w, inout vec4 r, inout vec4 d, vec4 ref){ if (w <= 0.0
 #endif
 void main(){
   vec3 transformed = position; vec3 objectNormal = normal; vO = position; vC = color; vM = mid;
+#ifdef FUR
+  vec3 cmb = fur.xyz; vOn = normal; vF = vec2((float(gl_InstanceID) + 0.6) / float(FUR), fur.w);
+#endif
 #ifdef SHARD
   vO = bind;
 #endif
 #if defined(USE_SKINNING) && defined(DQ)
   { vec4 ref = m2q(getBoneMatrix(skinIndex.x)), r = vec4(0.0), d = vec4(0.0); dqAdd(skinIndex.x, skinWeight.x, r, d, ref); dqAdd(skinIndex.y, skinWeight.y, r, d, ref); dqAdd(skinIndex.z, skinWeight.z, r, d, ref); dqAdd(skinIndex.w, skinWeight.w, r, d, ref);
-    float l = length(r); r /= l; d /= l; transformed += 2.0 * cross(r.xyz, cross(r.xyz, transformed) + r.w * transformed); transformed += 2.0 * (r.w * d.xyz - d.w * r.xyz + cross(r.xyz, d.xyz)); objectNormal += 2.0 * cross(r.xyz, cross(r.xyz, objectNormal) + r.w * objectNormal); }
+    float l = length(r); r /= l; d /= l; transformed += 2.0 * cross(r.xyz, cross(r.xyz, transformed) + r.w * transformed); transformed += 2.0 * (r.w * d.xyz - d.w * r.xyz + cross(r.xyz, d.xyz)); objectNormal += 2.0 * cross(r.xyz, cross(r.xyz, objectNormal) + r.w * objectNormal);
+#ifdef FUR
+    cmb += 2.0 * cross(r.xyz, cross(r.xyz, cmb) + r.w * cmb);
+#endif
+  }
 #else
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
@@ -143,6 +153,9 @@ void main(){
   vec3 d = w.xyz - uDefO; w.xyz = uDefO + uDef * d; n = normalize(transpose(inverse(uDef)) * n);
   if (uRip > 0.001) { float a = sin(position.y * 5.0 - uRipT * 11.0) + 0.7 * sin(position.x * 6.0 + position.z * 5.0 + uRipT * 13.0); w.xyz += n * a * uRip; }
   w.xyz += uOff;
+#endif
+#ifdef FUR
+  { vec3 cw = normalize(cmb + vec3(0.0, -0.45, 0.0)); cw = normalize(cw - n * dot(cw, n) * 0.7); w.xyz += (n * vF.x * (1.0 - 0.35 * vF.x) + cw * vF.x * vF.x * 0.95) * fur.w; }
 #endif
   vP = w.xyz; vN = n; gl_Position = projectionMatrix * viewMatrix * w;
 }`;
@@ -217,12 +230,13 @@ void paintKind(vec3 q, float m, vec3 N, inout vec3 alb, inout float rough){
 #endif
 #ifdef K_GIRAFFE
   { // 그물무늬: 갈색 다각형 사이로 크림색 금
-    vec3 p = q * vec3(3.3, 2.75, 3.3); if (q.y > 1.75) p = q * vec3(4.6, 3.3, 4.6); p += (texture2D(uNoise, q.yz * 0.35 + q.x * 0.21).rgb - 0.5) * 0.5; vec3 c = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0, id = 0.0; vec3 b1 = vec3(0.0);
+    float gs = mix(3.3, 4.7, smoothstep(1.35, 2.5, q.y)); vec3 p = vec3(q.x * gs, q.y * 2.75 + max(q.y - 1.75, 0.0) * 0.55, (q.z - 0.4) * gs); p += (texture2D(uNoise, q.yz * 0.35 + q.x * 0.21).rgb - 0.5) * 0.5; vec3 c = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0, id = 0.0; vec3 b1 = vec3(0.0);
     for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) { vec3 g = vec3(float(i), float(j), float(k)); vec3 h = hash33(c + g); vec3 r = g + 0.15 + 0.7 * h - f; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; id = h.x; } else if (d < d2) d2 = d; }
     float e = sqrt(d2) - sqrt(d1), w = fwidth(e) + 0.004; float k = smoothstep(0.13 - w, 0.13 + w, e) * smoothstep(0.35, 0.6, mask); vec3 br = mix(vec3(0.46, 0.195, 0.055), vec3(0.60, 0.29, 0.09), id); br *= 0.82 + 0.35 * smoothstep(0.12, 0.6, e); alb = mix(alb, br, k); alb *= 0.93 + 0.14 * texture2D(uNoise, q.xy * 5.0 + q.z).g; }
 #endif
 #ifdef K_SLOTH
-  { float fz = texture2D(uNoise, vec2(q.x * 3.2 + q.z * 3.2, q.y * 0.55)).g, f2 = texture2D(uNoise, vec2(q.x * 9.0 - q.z * 8.0, q.y * 1.4)).g; float fur = fz * 0.6 + f2 * 0.4; vec3 a0 = alb * (0.62 + 0.8 * fur);
+  { float fz = texture2D(uNoise, vec2(q.x * 3.2 + q.z * 3.2, q.y * 0.55)).g, f2 = texture2D(uNoise, vec2(q.x * 9.0 - q.z * 8.0, q.y * 1.4)).g; float fur = fz * 0.6 + f2 * 0.4; vec3 a0 = alb * (0.62 + 0.8 * fur); a0 = mix(a0, a0 * vec3(0.86, 1.02, 0.72), smoothstep(0.45, 0.7, f2) * 0.5 * step(q.z, 0.1)); // 털 사이의 이끼
+    { vec2 b = vec2(q.x, q.y - 1.06); float r = length(b / vec2(0.21, 0.27)) + (f2 - 0.5) * 0.5; float k = (1.0 - smoothstep(0.78, 1.05, r)) * step(q.z, -0.05); a0 = mix(a0, vec3(0.90, 0.53, 0.17) * (0.7 + 0.6 * fur), k); float sp = 1.0 - smoothstep(0.026, 0.05, abs(q.x + (f2 - 0.5) * 0.03)); a0 = mix(a0, vec3(0.10, 0.055, 0.03), sp * step(q.z, -0.05) * (1.0 - smoothstep(1.0, 1.25, r))); } // 등에 있는 주황 무늬와 검은 줄
     if (mask > 0.02) { // 창백한 얼굴 + 눈가 줄무늬 + 느긋한 미소
       vec2 p = vec2(abs(q.x), q.y); float dF = length((p - vec2(0.0, 1.71)) / vec2(0.335, 0.265)); float wob = (fur - 0.5) * 0.12; float fk = (1.0 - smoothstep(0.92 + wob, 1.0 + wob, dF)) * smoothstep(0.16, 0.26, q.z); vec3 cr = vec3(0.86, 0.72, 0.51) * (0.86 + 0.26 * fur); vec3 dk = vec3(0.17, 0.095, 0.055);
       vec2 e = p - vec2(0.175, 1.725); float ca = 0.88, sa = -0.47; e = vec2(ca * e.x - sa * e.y, sa * e.x + ca * e.y); float ey = length(e / vec2(0.155, 0.072)); float st = 1.0 - smoothstep(0.86, 1.0, ey + wob); cr = mix(cr, dk, st);
@@ -230,7 +244,7 @@ void paintKind(vec3 q, float m, vec3 N, inout vec3 alb, inout float rough){
       vec2 s = q.xy - vec2(0.0, 1.70); float ar = abs(length(s) - 0.125); float sm = (1.0 - smoothstep(0.008, 0.013, ar)) * step(s.y, -0.06); cr = mix(cr, dk * 0.6, sm); alb = mix(a0, cr, fk); rough = mix(rough, 0.75, fk); } else alb = a0; }
 #endif
 #ifdef K_FISH
-  { vec2 u = vec2(q.z * 7.6, atan(abs(q.x) * 1.05, q.y - 0.5) * 3.55); vec2 g = u; g.x += 0.5 * mod(floor(g.y), 2.0); float a = 0.0; vec2 f = fract(g) - vec2(0.5, 0.5); float r = length(vec2(f.x + 0.12, f.y) * vec2(1.0, 1.0)); float sc = smoothstep(0.32, 0.54, r) ; alb = mix(alb, alb * mix(vec3(1.18, 1.12, 1.05), vec3(0.60, 0.42, 0.40), sc), mask * 0.75); float fr = 0.5 + 0.5 * sin(atan(q.y - 0.52, -q.z - 0.55) * 46.0); if (q.z < -1.12) alb *= 0.74 + 0.4 * fr; if (q.y > 1.04 || abs(q.x) > 0.52) alb *= 0.78 + 0.36 * (0.5 + 0.5 * sin(q.z * 52.0)); float gill = abs(length((q.zy - vec2(0.42, 0.52)) * vec2(1.0, 0.72)) - 0.27); if (q.z > 0.5) alb *= 1.0 - 0.45 * (1.0 - smoothstep(0.006, 0.022, gill)); rough = mix(rough, 0.24, mask); }
+  { vec2 u = vec2(q.z * 7.6, atan(abs(q.x) * 1.05, q.y - 0.5) * 3.55); vec2 g = u; g.x += 0.5 * mod(floor(g.y), 2.0); float a = 0.0; vec2 f = fract(g) - vec2(0.5, 0.5); float r = length(vec2(f.x + 0.12, f.y) * vec2(1.0, 1.0)); float sc = smoothstep(0.32, 0.54, r) ; alb = mix(alb, alb * mix(vec3(1.18, 1.12, 1.05), vec3(0.60, 0.42, 0.40), sc), mask * 0.75); float fr = 0.5 + 0.5 * sin(atan(q.y - 0.52, -q.z - 0.55) * 46.0); float fin = max(max(smoothstep(0.455, 0.52, abs(q.x)) * step(q.z, 0.62), smoothstep(0.99, 1.07, q.y)), smoothstep(-0.92, -1.12, q.z)); if (fin > 0.0) { float ry = q.z < -0.9 ? sin(atan(q.y - 0.52, -q.z - 0.62) * 34.0) : q.y > 0.95 ? sin((q.z + (q.y - 1.0) * 0.55) * 58.0) : sin(atan(q.z - 0.44, abs(q.x) - 0.30) * 30.0); float tip = q.z < -0.9 ? smoothstep(-1.15, -1.6, q.z) : q.y > 0.95 ? smoothstep(1.0, 1.3, q.y) : smoothstep(0.44, 0.78, length(vec2(abs(q.x) - 0.30, q.z - 0.44)) + 0.1); vec3 fc = mix(vec3(0.95, 0.20, 0.05), vec3(1.0, 0.66, 0.30), tip); fc *= 0.72 + 0.40 * smoothstep(-0.6, 0.5, ry); alb = mix(alb, fc, fin); } float gill = abs(length((q.zy - vec2(0.42, 0.52)) * vec2(1.0, 0.72)) - 0.27); if (q.z > 0.5) alb *= 1.0 - 0.45 * (1.0 - smoothstep(0.006, 0.022, gill)); rough = mix(rough, 0.24, mask); }
 #endif
 #ifdef K_CAKE
   { float g = texture2D(uNoise, q.xz * 2.2 + q.y).g; alb *= 0.95 + 0.1 * g; }
@@ -238,18 +252,28 @@ void paintKind(vec3 q, float m, vec3 N, inout vec3 alb, inout float rough){
 }
 `;
 export function cargoMaterial(o = {}) {
-  const uniforms = {
+  const uniforms = o.u || {
     uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 },
     uSeed: { value: Array.from({ length: NSEED }, () => new T.Vector3(0, -99, 0)) }, uCrack: { value: 0 }, uGone: { value: new Float32Array(NSEED) },
     uWet: { value: 0 }, uGlow: { value: 0 }, uTint: { value: new T.Color(1, 1, 1) }, uIron: { value: 0 }, uFrag: { value: 0 }, uPuff: { value: 0 }, uJel: { value: 0 }, uFlash: { value: 0 }, uFlashP: { value: new T.Vector3() }, uInner: { value: new T.Color(o.inner || '#f4efe6') },
   };
-  const m = mk({ defines: { WOB: 1, DQ: 1, NS: NSEED, ...(o.kind ? { ['K_' + o.kind]: 1 } : {}), ...(o.shard ? { SHARD: 1 } : {}), ...(o.eye ? { EYE: 1 } : {}) }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: COMMON + AMB + PAINT + /* glsl */`
+  const m = mk({ defines: { WOB: 1, DQ: 1, NS: NSEED, ...(o.kind ? { ['K_' + o.kind]: 1 } : {}), ...(o.shard ? { SHARD: 1 } : {}), ...(o.fur ? { FUR: o.fur, FURF: (o.furF || 46).toFixed(1) } : {}), ...(o.eye ? { EYE: 1 } : {}) }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: COMMON + AMB + PAINT + /* glsl */`
     varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uSeed[NS]; uniform float uGone[NS]; uniform float uCrack, uWet, uGlow, uIron, uFrag, uPuff, uJel, uFlash; uniform vec3 uTint, uFlashP, uInner;
     float h2(float a, float b){ return fract(sin(min(a, b) * 12.99 + max(a, b) * 78.23) * 4375.85); }
+#ifdef FUR
+    varying vec3 vOn; varying vec2 vF;
+#endif
     void main(){
+#ifdef FUR
+      float fa = 1.0, fh = vF.x; vec3 fr3; { if (vF.y < 0.006) discard; vec3 cl = texture2D(uNoise, vO.xy * 1.1 + vO.z * 0.7).rgb - 0.5; vec3 p = vO * FURF + cl * fh * 5.0, ce = floor(p), f = fract(p) - 0.5; fr3 = hash33(ce); f -= (fr3 - 0.5) * 0.5; vec3 on = normalize(vOn); f -= on * dot(f, on); float sh = 0.35 + 0.65 * fract(fr3.x * 7.31 + fr3.y), r = 0.62 * (1.0 - smoothstep(0.25, 1.0, fh / sh)) + 0.10, d = length(f); fa = clamp((r - d) / max(fwidth(d), 0.02) + 0.5, 0.0, 1.0) * step(fh, sh); if (fa < 0.4) discard; }
+#endif
       vec3 N = normalize(vN), V = normalize(uEye - vP); bool backf = !gl_FrontFacing; if (backf) N = -N;
       bool inner = vM < -0.01; vec3 alb = vC * uTint; float f0 = 0.04; float rough = inner ? 0.7 : vM;
-      if (!inner) paintKind(vO, vM, N, alb, rough); float line = 0.0, dark = 0.0;
+      if (!inner) paintKind(vO, vM, N, alb, rough);
+#ifdef FUR
+      if (backf) { backf = false; } alb *= mix(0.42, 1.28, fh) * (0.82 + 0.36 * fr3.z); N = normalize(N + (fr3 - 0.5) * 0.75); rough = 0.78;
+#endif
+      float line = 0.0, dark = 0.0;
       if (uCrack > 0.001 && !inner) {
         vec3 p = vO + (texture2D(uNoise, vO.xy * 0.55 + vO.z * 0.4).rgb - 0.5) * 0.16; float d1 = 1e9, d2 = 1e9; int a = 0, b = 0;
         for (int i = 0; i < NS; i++) { vec3 q = p - uSeed[i]; float d = dot(q, q); if (d < d1) { d2 = d1; b = a; d1 = d; a = i; } else if (d < d2) { d2 = d; b = i; } }
@@ -276,7 +300,10 @@ export function cargoMaterial(o = {}) {
       c += vec3(1.5, 1.2, 0.9) * uFlash * exp(-dot(vP - uFlashP, vP - uFlashP) * 3.0);
       c += vec3(1.0, 0.72, 0.2) * uGlow * (pow(1.0 - nv, 2.0) * 1.4 + 0.08);
       gl_FragColor = vec4(fogged(c, vP), 1.0);
-    }` });
+#ifdef FUR
+      gl_FragColor.a = fa;
+#endif
+    }` }); if (o.fur) { m.side = T.FrontSide; m.alphaToCoverage = !!o.msaa; }
   m.userData.u = uniforms;
   m.userData.depth = mk({ defines: { WOB: 1, DQ: 1 }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: DEPTH_F, colorWrite: false });
   return m;
