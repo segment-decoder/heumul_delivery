@@ -18,7 +18,7 @@ export class Gate {
     return false;
   }
   hitPlayer(game, p) { if (this.vel < -0.5 && this.bump(game)) p.knock(-1.6, 2.2, 0, game); }
-  hitCargo(game) { return this.vel < -0.5 && this.bump(game) ? 4.2 : 0; }
+  hitCargo(game) { return this.vel < -0.5 && this.bump(game) ? this.c.hit ?? 4.2 : 0; }
   step(dt, game) {
     const g = this.c, was = this.open; this.t += dt;
     if (this.phase === 'open') {

@@ -14,6 +14,7 @@ export class Bot {
     if (!p || p.state !== 'walk') return out;
     this.t += 1 / 60;
     const go = (tx, tz, sp = 1, stop = 0.12) => { const dx = tx - p.pos.x, dz = tz - p.pos.z, d = Math.hypot(dx, dz); if (d > stop) { const k = Math.min(1, d * 2.2) * sp / d; out.x = dx * k; out.z = dz * k; } return d; };
+    if (g.phase === 'ready' && this.t < (this.o.lag ?? 0)) return out; // 뜸을 들이면 장애물 박자가 달라진다
     if (g.phase === 'ready') {
       this.reset();
       if (g.players[g.puller] === p) { const d = go(LEVER.x, LEVER.z + 1.1); if (d < 0.5 && g.phaseT > (this.o.leverDelay ?? 0.4)) out.grab = true; }
@@ -73,6 +74,7 @@ export class Bot {
     { const wd = g.wind; if (wd && wd.k > 0.05 && Math.abs(my.d) < 3 && p.pos.y > wd.c.y - 0.5 && my.s > wd.sOf(0) && my.s < wd.sOf(wd.c.len) && !wd.cover(p.pos.x, p.pos.z)) dz -= wd.c.dir * wd.k * 0.75; } // 바람에 맞서 버틴다
     let sp = (delicate ? 0.72 : 0.95) * (this.o.speed ?? 1);
     if (cg.adj === 'slippery') sp *= cg.s > 1.6 ? 0.55 : 0.75;
+    if (cg.adj !== 'fragile' && this.gates.some((w) => (w.rush || (g.diff.id > 1 && cg.adj === 'slippery')) && Math.max(my.s, cs) + 1.3 > w.s0 - 1.2 && Math.min(my.s, cs) - 1 < w.s1)) sp = Math.max(sp, 0.92); // 모래 폭포 밑은 단숨에
     this.spd = sp * (cg.adj === 'flopping' ? 0.8 : 1);
     if (cg.adj === 'flopping') { sp *= 0.9; if (p.loose > 0.55) this.settle = 0.5; if ((this.settle -= 1 / 60) > 0 || (cg.s > 1.2 && cg._winding && cg.flopT - cg.flopClock < 0.12)) return out; }
     if (p.stretch > 0.35) { // 팔이 늘어나면 물건 쪽으로
