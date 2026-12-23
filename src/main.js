@@ -81,8 +81,8 @@ class App {
     if (cg) { this.lift = (this.lift || 0) + (lift - (this.lift || 0)) * 0.22; ui.hp.style.transform = `translate(${H[0].toFixed(1)}px,${Math.max(H[1] - this.lift, w.stage.h * 0.112).toFixed(1)}px) translate(-50%,-100%)`; } }
   titleTick(dt) {
     const g = this.game, w = this.world, V = T.Vector3, t = g.lv.title; this.titleT += dt; const c = g.cargo && g.phase === 'carry' ? w.lastCargo : null, tall = innerWidth < innerHeight; if (c) (this.tcam ??= new V()).copy(c);
-    if (g.phase !== 'carry' || this.titleT > 60 || (c && c.x > t.end)) this.titleEnd += dt; if (this.titleEnd > (g.phase === 'carry' ? 0 : 1.6)) return this.titleNext();
-    const x = Math.min(t.x1, Math.max(t.x0, this.tcam ? this.tcam.x : t.x0)), k = tall ? 0 : 1, y = t.y + (t.rise || 0) * Math.max(0, x - t.x0), f = t.far || 0; if (t.front) w.cine = { P: new V(x + t.front + (tall ? 3 : 0), y + 2.3 + (tall ? 1.2 : 0), t.z + 2.1 * k), A: new V(x, y + 1.15 - (tall ? 1.1 : 0), t.z + 1.75 * k), F: tall ? 60 : 46 }; else w.cine = { P: new V(x - 1.2 * k + 0.6, y + 1.8 + (tall ? 1.6 : 0), t.z + (tall ? 12.5 : 8.3) + f), A: new V(x - 1.95 * k, y + 1.55 - (tall ? 1.5 : 0), t.z), F: tall ? 58 : 42 };
+    if (g.phase !== 'carry' || this.titleT > 60 || (c && (t.done ? t.done(c) : c.x > t.end))) this.titleEnd += dt; if (this.titleEnd > (g.phase === 'carry' ? 0 : 1.6)) return this.titleNext();
+    const x = Math.min(t.x1, Math.max(t.x0, this.tcam ? this.tcam.x : t.x0)), k = tall ? 0 : 1, y = t.y + (t.rise || 0) * Math.max(0, x - t.x0), f = t.far || 0; if (t.view) { const v = t.view(this.tcam, k, tall); w.cine = { P: new V(...v.P), A: new V(...v.A), F: v.F }; } else w.cine = { P: new V(x - 1.2 * k + 0.6, y + 1.8 + (tall ? 1.6 : 0), t.z + (tall ? 12.5 : 8.3) + f), A: new V(x - 1.95 * k, y + 1.55 - (tall ? 1.5 : 0), t.z), F: tall ? 58 : 42 };
   }
   loop(t) { requestAnimationFrame((x) => this.loop(x)); const d = Math.min(0.1, (t - (this.lt ?? t)) / 1000); this.lt = t; this.frame(d); this.perf(d); }
   // 느린 기기면 먼저 젤리 굴절·구석 그늘을 끄고 털을 솎은 다음, 그래도 느리면 해상도를 조금씩 낮춘다
