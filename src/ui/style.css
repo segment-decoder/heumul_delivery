@@ -16,8 +16,8 @@ button:focus-visible,input:focus-visible{outline:calc(var(--u)*.45) solid var(--
 /* 늘 떠 있는 것 세 가지: 이름, 체력, 동료 이름 */
 #name{position:absolute;top:calc(var(--u)*2.6);left:50%;transform:translateX(-50%);font-size:calc(var(--u)*4.9);white-space:nowrap;line-height:1;letter-spacing:.01em;opacity:0;transition:opacity .25s;text-align:center}
 #name.on{opacity:1}
-#name.rare{color:#ffd94a;--sw:1}
-#name.rare::before{content:"";position:absolute;inset:-.34em -.75em -.3em;border-radius:.4em;background:linear-gradient(180deg,#7a4b06,#4a2b02);border:.09em solid #ffd34d;box-shadow:0 .1em .5em rgba(80,40,0,.5),inset 0 0 .5em rgba(255,200,60,.45);z-index:-1}
+#name{color:var(--ink);background:var(--cream);border:.085em solid var(--ink);border-radius:.32em;padding:.2em .62em .16em;box-shadow:0 .1em 0 var(--ink)}
+#name.rare{color:#4a2600;background:linear-gradient(180deg,#fff0a8,#ffc931 46%,#f0a516);box-shadow:0 .1em 0 var(--ink),0 0 1.1em rgba(255,200,60,.85)}
 #hp{position:absolute;left:0;top:0;width:calc(var(--u)*15);height:calc(var(--u)*2.3);border-radius:99px;background:var(--ink);padding:calc(var(--u)*.38);opacity:0;transition:opacity .2s;will-change:transform}
 #hp.on{opacity:1}
 #hp b{display:block;height:100%;border-radius:99px;background:#5fd068;transform-origin:left;position:relative;overflow:hidden}
@@ -63,7 +63,7 @@ button:focus-visible,input:focus-visible{outline:calc(var(--u)*.45) solid var(--
 #paper .stars{text-align:center;font-size:calc(var(--u)*6.6);line-height:1;letter-spacing:.08em;color:#d9d2c6;font-family:"Galmuri11"}
 #paper .stars b{color:#f2a900}
 #bar{height:calc(var(--u)*4);margin-top:.5em;background-repeat:no-repeat;background-size:100% 100%;image-rendering:pixelated}
-#seal{position:absolute;right:calc(var(--u)*3);top:calc(var(--u)*10.5);font:400 calc(var(--u)*7.2)/1 "Black Han Sans",sans-serif;color:var(--red);border:calc(var(--u)*.75) solid var(--red);border-radius:calc(var(--u)*1.1);padding:.12em .24em .08em;transform:rotate(-13deg) scale(3);opacity:0;mix-blend-mode:multiply}
+#seal{position:absolute;right:calc(var(--u)*2.4);bottom:calc(var(--u)*3.4);font:400 calc(var(--u)*7.2)/1 "Black Han Sans",sans-serif;color:var(--red);border:calc(var(--u)*.75) solid var(--red);border-radius:calc(var(--u)*1.1);padding:.12em .24em .08em;transform:rotate(-13deg) scale(3);opacity:0;mix-blend-mode:multiply}
 #seal.ok{color:#2c8f57;border-color:#2c8f57}
 #seal.on{transform:rotate(-13deg);opacity:.86;transition:transform .16s cubic-bezier(.3,1.5,.5,1),opacity .06s}
 #btns{display:flex;gap:calc(var(--u)*1.6);margin:calc(var(--u)*2) 0 calc(var(--u)*2.6);opacity:0;transition:opacity .2s}

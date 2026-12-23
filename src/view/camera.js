@@ -8,7 +8,8 @@ export class CameraRig {
   shake(k) { this.trauma = Math.min(1, this.trauma + k); }
   _aim(o) { // 상황별 목표
     const { phase, cargo, players, aspect } = o, tall = aspect < 1 ? 1 : 0; let P = V(), A = V(), F = 44;
-    if (phase === 'ready' || phase === 'spin') { P.set(0.5, 15.6, 14.0 + tall * 0.6); A.set(0.5, 14.35, 2.0); F = tall ? 74 : 50; if (phase === 'spin') { P.set(0.1, 16.0, 11.6 + tall * 3); A.set(0.05, 15.45, 1.0); F = tall ? 74 : 46; } }
+    if (phase === 'ready' && o.tut) { P.set(0.4, 17.3, 14.3); A.set(0.4, 13.0, 3.9); F = tall ? 78 : 60; }
+    else if (phase === 'ready' || phase === 'spin') { P.set(0.5, 15.6, 14.0 + tall * 0.6); A.set(0.5, 14.35, 2.0); F = tall ? 74 : 50; if (phase === 'spin') { P.set(0.1, 16.0, 11.6 + tall * 3); A.set(0.05, 15.45, 1.0); F = tall ? 74 : 46; } }
     else if (phase === 'reveal') { P.set(0.2, 14.9, 14.3); A.set(0, 13.75, 5.6); F = tall ? 66 : 50; }
     else {
       const c = cargo || o.lastCargo || players[0]?.pos || V(0, 12.9, 6), act = players.filter((p) => p.state !== 'gone'); const fo = c.clone().multiplyScalar(1.4); let w = 1.4; for (const p of act) { fo.addScaledVector(p.pos, 1); w += 1; } fo.divideScalar(w); let r = 0; for (const p of act) r = Math.max(r, Math.hypot(p.pos.x - fo.x, p.pos.z - fo.z)); r = Math.max(r, Math.hypot(c.x - fo.x, c.z - fo.z));
@@ -16,6 +17,8 @@ export class CameraRig {
       const tallItem = o.tall || 0, D = clamp(7.4 + Math.max(0, r - 2) * 1.15 + tallItem * 0.55 + tall * 3.5, 7.4, 17), H = 3.9 + Math.max(0, r - 2) * 0.55 + tallItem * 0.42; const inside = sst(-3.5, 1.5, fo.z); this.dir.lerp(this.dirT, this.snap ? 1 : 1 - Math.exp(-o.dt * 2.1)).normalize();
       P.copy(fo).addScaledVector(this.dir, -D); P.y = fo.y + H; A.copy(fo).addScaledVector(this.dir, 1.6); A.y = fo.y + 0.25 + tallItem * 0.42; F = tall ? 58 : 46;
       if (inside > 0) { P.z = Math.min(P.z, 14.4); P.y = Math.min(P.y, 18.6); P.x = clamp(P.x, -5.6, 5.6); }
+      // 창고 문을 지날 때는 카메라도 문틀 아래로 몸을 낮춘다 (간판을 뚫고 지나가지 않게)
+      const dk = sst(10.2, 6.2, P.z) * sst(-2.6, -0.9, P.z); if (Math.abs(fo.x) < 6 && dk > 0) { P.y += (Math.min(P.y, 14.2 + clamp(P.z - 4, 0, 6) * 0.14) - P.y) * dk; P.x += (clamp(P.x, -0.7, 0.7) - P.x) * dk; A.y += (Math.max(A.y, 13.1) - A.y) * dk * 0.75; }
       if (o.mode === 'fall') { const c2 = o.lastCargo; A.lerp(c2, 0.8); P.y += 1.2; F = 44; }
       if (o.mode === 'ascend') { const c2 = o.lastCargo; A.lerp(c2, 0.85); F = 50; }
       if (o.mode === 'break') { A.lerp(o.lastCargo, 0.7); F = 42; }
@@ -26,7 +29,8 @@ export class CameraRig {
   update(dt, o) {
     this.t += dt; const { P, A, F } = o.cine ? o.cine : this._aim({ ...o, dt }); if (this.snap) { this.pos.copy(P); this.look.copy(A); this.fov = F; this.pv.set(0, 0, 0); this.lv.set(0, 0, 0); this.snap = false; }
     const sp = (x, v, t, w) => { const e = x.clone().sub(t), n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n; for (let i = 0; i < n; i++) { v.addScaledVector(e, -w * w * h).multiplyScalar(1 / (1 + 2 * w * h)); e.addScaledVector(v, h); } x.copy(t).add(e); }; const k = o.phase === 'carry' ? 1 : 1.15;
-    sp(this.pos, this.pv, P, 3.6 * k); sp(this.look, this.lv, A, 5.2 * k); this.fov += (F - this.fov) * (1 - Math.exp(-dt * 3)); this.trauma = Math.max(0, this.trauma - dt * 1.5);
+    sp(this.pos, this.pv, P, (this.pos.z < -0.8 && this.pos.z > -9 && P.y > this.pos.y ? 5.4 : 3.6) * k); sp(this.look, this.lv, A, 5.2 * k); this.fov += (F - this.fov) * (1 - Math.exp(-dt * 3)); this.trauma = Math.max(0, this.trauma - dt * 1.5);
+    { const k = this.pos.z > 0 ? sst(3.2, 1.2, this.pos.z) : sst(-1.4, -0.6, this.pos.z); if (k > 0 && Math.abs(this.pos.x) < 4) { this.pos.y += (Math.min(this.pos.y, 14.3) - this.pos.y) * k; this.pos.x += (clamp(this.pos.x, -1.0, 1.0) - this.pos.x) * k; } }
     const c = this.cam, q = this.trauma * this.trauma, n = (a, b) => Math.sin(this.t * a) * 0.6 + Math.sin(this.t * a * 1.73 + b) * 0.4; c.position.copy(this.pos); c.position.x += n(31, 1) * q * 0.22; c.position.y += n(37, 2) * q * 0.22; c.fov = this.fov; c.updateProjectionMatrix(); c.up.set(0, 1, 0); c.lookAt(this.look.x, this.look.y, this.look.z); c.rotateZ(n(27, 3) * q * 0.03); c.updateMatrixWorld();
   }
 }

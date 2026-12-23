@@ -2,7 +2,7 @@
 import { oneLiner, culpritText, mmss } from './lines.js';
 const $ = (s, r = document) => r.querySelector(s), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const HTML = `
-<div id="name" class="disp out" aria-live="polite"></div><div id="hp"><i></i><b></b></div><div id="tags"></div>
+<div id="name" class="disp" aria-live="polite"></div><div id="hp"><i></i><b></b></div><div id="tags"></div>
 <div id="stamp" class="disp"><span class="out"></span><span class="out"></span><span class="out"></span></div>
 <div id="hint"></div><div id="give" class="out"><span>포기하는 중</span><div><b></b></div></div>
 <div id="touch"><div id="stick"><i><b></b></i></div><button class="tb" id="tj">점프</button><button class="tb" id="tg">잡기</button></div>
@@ -21,10 +21,10 @@ export class UI {
   after(ms, f) { this.T.push([ms / 1000, f]); }
   update(dt) { const L = this.T; this.T = []; for (const e of L) { e[0] -= dt; if (e[0] <= 0) e[1](); else this.T.push(e); } }
   progress(k) { $('#load .bar b').style.width = `${Math.round(k * 100)}%`; if (k >= 1) this.load.classList.add('off'); }
-  setTags(names, solo) { this.tags.innerHTML = names.map((n, i) => `<div class="tag out p${i}">${esc(n)}</div>`).join(''); this.tagEls = [...this.tags.children]; this.solo = solo; }
+  setTags(names, solo) { this.tags.innerHTML = names.map((n, i) => `<div class="tag out p${i}" style="opacity:0">${esc(n)}</div>`).join(''); this.tagEls = [...this.tags.children]; this.solo = solo; }
   place(el, x, y, on) { el.style.opacity = on ? '' : 0; if (on) el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; }
   setHp(hp, on) { this.hp.classList.toggle('on', on); const k = Math.max(0, hp / 100); this.lag += (k - this.lag) * 0.08; if (this.lag < k) this.lag = k; this.hpB.style.transform = `scaleX(${k})`; this.hpI.style.transform = `scaleX(${this.lag})`; this.hp.classList.toggle('mid', hp < 70 && hp >= 35); this.hp.classList.toggle('low', hp < 35); }
-  setName(c) { this.name.textContent = c ? c.name : ''; this.name.classList.toggle('on', !!c); this.name.classList.toggle('rare', !!c?.rare); }
+  setName(c) { if (c) this.name.textContent = c.name; this.name.classList.toggle('on', !!c); if (c) this.name.classList.toggle('rare', !!c?.rare); }
   clearStamp() { this.stamp.classList.remove('out2', 'rare'); this.words.forEach((w) => { w.className = 'out'; w.textContent = ''; }); }
   stampWord(i, text, rare) { this.stamp.classList.toggle('rare', !!rare); const w = this.words[i]; w.textContent = text; void w.offsetWidth; w.classList.add('on'); }
   stampOut() { this.stamp.classList.add('out2'); }

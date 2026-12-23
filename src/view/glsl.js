@@ -82,7 +82,7 @@ void cutaway(vec3 wp, vec2 px){
   vec3 a = uEye, b = uFocus; vec3 ab = b - a; float L = length(ab); vec3 d = ab / L;
   float t = dot(wp - a, d); if (t > L - 1.6) return;
   float r = length(wp - a - d * t);
-  float k = smoothstep(3.0, 1.5, r) * smoothstep(L - 1.6, L - 3.2, t) * uCut;
+  float k = smoothstep(3.0, 1.5, r) * smoothstep(L - 1.6, L - 3.2, t) * smoothstep(1.35, 0.75, (a + d * t).y - wp.y) * uCut; // 발밑 바닥은 남긴다
   float bayer = fract(dot(floor(px), vec2(0.7548776662, 0.5698402909)));
   if (k > bayer * 0.98 + 0.01) discard;
 }

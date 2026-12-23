@@ -9,6 +9,7 @@ const REST = [[0, 0.46, 0], [0, 0.72, 0], [0, 1.06, 0.01], [0.15, 0.44, 0], [0.1
 export const SHOULDER = [0.31, 0.93, 0.02], ARM = 0.72, NODES = 9;
 
 let bodyGeo = null, armGeo = null;
+export const bodyGeometry = () => (bodyGeo ||= makeBody());
 function makeBody() {
   const f = (x, y, z) => {
     const ax = Math.abs(x);
