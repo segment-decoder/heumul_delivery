@@ -34,5 +34,5 @@ export class Gate {
     for (const l of this.leaves) l.body.setNextKinematicTranslation({ x: g.x, y: g.y + g.h / 2 + 0.03, z: this.mid + l.side * this.w * (0.5 + this.open * 1.0) });
   }
   // 봇: 막 열렸을 때만 지나간다
-  gates() { return [{ s: this.s, near: 0.35, ahead: 1.6, aheadCarry: 3.4, ok: () => this.phase === 'open' && this.t < Math.min(1.1, this.c.open - 2.35) }]; }
+  gates() { return [{ s: this.s, near: 0.35, ahead: 1.6, aheadCarry: 3.4, ok: (need = 2.3) => this.phase === 'open' && this.t + need < this.c.open + 0.12 }]; }
 }

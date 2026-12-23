@@ -33,7 +33,7 @@ export class Bridge {
     for (const p of this.planks) { const d = Math.abs(p.x - c.x); if (d < 1) { p.load += w * (1 - d) * 0.8; p.rl += w * (1 - d) * 0.8 * (c.z - b.z - p.z); } }
   }
   step(dt, game) {
-    const t = game.time + game.subT; this._rails(dt, game); if (game.cargo) this._net(dt, game.cargo);
+    const t = game.time + game.subT; this._rails(dt, game); this._ledge(dt, game); if (game.cargo) this._net(dt, game.cargo);
     const P = this.planks, n = this.n, b = this.c;
     for (let i = 0; i < n; i++) {
       const p = P[i], a = P[i - 1], c = P[i + 1];
@@ -68,6 +68,16 @@ export class Bridge {
       if (p.state !== 'walk' || p.pos.x < b.x0 - 0.1 || p.pos.x > b.x1 + 0.1 || p.pos.y < b.y - 1.2) continue;
       const i = clamp(Math.floor((p.pos.x - b.x0) / this.pitch), 0, b.n - 1), off = p.pos.z - b.z - this.planks[i].z, lim = b.hw - 0.16;
       if (Math.abs(off) > lim) { const e = Math.abs(off) - lim; p.body.applyImpulse({ x: 0, y: 0, z: -Math.sign(off) * Math.min(e * 5200, 1500) * dt - p.vel.z * 90 * dt }, true); }
+    }
+  }
+  // 빠진 발판을 뛰어넘다 발끝이 턱에 닿으면 짚고 올라선다 (아슬아슬하게 못 미쳐 떨어지는 억울함을 없앤다)
+  _ledge(dt, game) {
+    const b = this.c; for (const p of game.players) {
+      if (p.state !== 'walk' || p.grounded || p.wish < 0.3 || Math.abs(p.pos.z - b.z) > b.hw + 0.2) continue; const d = Math.sign(p.wishX); if (Math.abs(p.wishX) < 0.3) continue;
+      for (const q of this.planks) {
+        if (!q.gone) continue; const xe = q.x + d * this.pitch / 2, gap = (xe - p.pos.x) * d; if (gap < -0.15 || gap > 0.5) continue; const n = this.planks[q.i + d], top = n && !n.gone ? n.y : b.y, f = p.pos.y - 0.9 - top;
+        if (f > -0.62 && f < 0.06 && p.vel.y < 2.4) { const v = p.body.linvel(); p.body.setLinvel({ x: d * Math.max(1.6, v.x * d), y: Math.max(v.y, 1.2 - f * 4.2), z: v.z }, true); }
+      }
     }
   }
   // 난간 그물: 천천히 미끄러지는 물건은 받아 주지만 휙 던져지면 못 막는다 (순한맛은 그물이 더 짱짱하다)

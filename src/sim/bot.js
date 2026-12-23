@@ -4,6 +4,7 @@ import { clamp, wrapPi } from './mathx.js';
 
 const DROPZ = DROP.z;
 const cs0 = (g) => g.cargoS ?? 0;
+const LONG = { cake: 1.3, giraffe: 1.2, fish: 1.15 }; // 앞뒤로 긴 물건
 export class Bot {
   constructor(game, idx, o = {}) { this.g = game; this.lv = game.lv; this.idx = idx; this.o = o; this.gates = game.hazards.flatMap((h) => h.gates?.() ?? []).filter((x) => x.group); this.jumps = game.hazards.flatMap((h) => h.jumps?.() ?? []); this.reset(); }
   reset() { this.angle = 0; this.stuckT = 0; this.bestS = -1; this.wait = 0; this.regrip = 0; this.settle = 0; this.jumpT = 0; this.tries = 0; this.t = 0; this.open = null; this.gw = 0; this.waitT = 0; }
@@ -97,8 +98,9 @@ export class Bot {
     const g = this.g, L = this.lv, my = L.project(p.pos.x, p.pos.z), gt = g.gate; this.gateWait = false;
     // 대문
     if (gt) {
-      const [G] = this._gt ||= gt.gates(), toGate = G.s - my.s;
-      if (out.x > 0.05 && toGate > G.near && toGate < (carry ? G.aheadCarry : G.ahead) && Math.abs(p.pos.z - gt.mid) < 2) { const ok = G.ok(); if (!ok && !(this.pass > 0)) { out.x = 0; out.z = 0; this.gateWait = true; } else if (ok) this.pass = 3; }
+      const [G] = this._gt ||= gt.gates(), toGate = G.s - my.s; let lo = my.s, hi = my.s; // 물건 끝이 어디까지 나가 있는지 보고 선다
+      if (carry) { const cs = g.cargoS ?? my.s, e = LONG[g.combo.noun.id] ?? 0.95; lo = Math.min(lo, cs - e); hi = Math.max(hi, cs + e); for (const q of g.players) if (q.grips) { lo = Math.min(lo, q.s); hi = Math.max(hi, q.s); } }
+      if (out.x > 0.05 && toGate > G.near && G.s - hi < (carry ? 0.75 : 1.6) && Math.abs(p.pos.z - gt.mid) < 2) { const v = !carry ? 3.4 : g.dragging ? 1.35 : clamp(2.75 * (this.spd ?? 0.9), 0.9, 2.6), ok = G.ok(Math.min((G.s + 0.25 - lo) / v, gt.c.open - 0.25)); if (!ok && !(this.pass > 0)) { out.x = 0; out.z = 0; this.gateWait = true; } else if (ok) this.pass = 3; }
     }
     this.pass = Math.max(0, (this.pass || 0) - 1 / 60);
     this._gates(p, out, carry, my);
@@ -115,14 +117,15 @@ export class Bot {
   // 새 장애물: 일행(사람과 물건)이 다 지나갈 틈이 보일 때만 들어간다
   _gates(p, out, carry, my) {
     const g = this.g, L = this.lv, cs = g.cargoS ?? 0, at = L.at(my.s, {}), fwd = out.x * at.tx + out.z * at.tz; let lo = my.s, hi = my.s;
-    if (carry) { const e = { cake: 1.3, giraffe: 1.2, fish: 1.15 }[g.combo.noun.id] ?? 0.95; lo = Math.min(lo, cs - e); hi = Math.max(hi, cs + e); for (const q of g.players) if (q.grips) { lo = Math.min(lo, q.s); hi = Math.max(hi, q.s); } }
+    if (carry) { const e = LONG[g.combo.noun.id] ?? 0.95; lo = Math.min(lo, cs - e); hi = Math.max(hi, cs + e); for (const q of g.players) if (q.grips) { lo = Math.min(lo, q.s); hi = Math.max(hi, q.s); } }
     // 탈것 위: 도착할 때까지 가운데서 얌전히
     for (const h of g.hazards) if (h.s1 !== undefined && h.on) {
       const c = h.pos, up = h.on(p.pos.x, p.pos.y - 0.9, p.pos.z, 0.2); if (!up) continue; if (h.st === 'B') continue; const u = cs - L.project(c[0], c[2]).s;
       if (h.st === 'A' && (!carry || u < -0.05) && this.g.cargoS < h.s0 + 3 && carry) { continue; } if (h.st !== 'A' || carry) { const w = Math.abs(p.pos.z - c[2]) > 0.8 ? Math.sign(c[2] - p.pos.z) * 0.4 : 0; out.x = 0; out.z = w; this.stuckT = 0; this.gateWait = true; return; }
     }
-    if (fwd < 0.05) return; const v = !carry ? 3 : g.dragging ? 1.35 : Math.min(2.45 * (this.spd ?? 0.9), Math.max(0.8, 2.7 * Math.hypot(out.x, out.z)));
-    for (const w of this.gates) {
+    if (fwd < 0.05) return; const v = !carry ? 3 : g.dragging ? 1.35 : Math.min(g.cargo.adj === 'heavy' ? 1.62 : 9, 2.45 * (this.spd ?? 0.9), Math.max(0.8, 2.7 * Math.hypot(out.x, out.z)));
+    const lo0 = lo, hi0 = hi; for (const w of this.gates) {
+      if (carry && g.dragging && w.solo) { lo = my.s - 0.15; hi = my.s + 0.15; } else { lo = lo0; hi = hi0; } // 질질 끄는 무거운 물건은 간판이 못 밀어낸다. 사람만 틈에 맞춰 지난다
       if (lo > w.s1 || (w.anchor && carry && g.dragging)) continue; const d = w.s0 - hi; if (d > (carry ? 1.1 : 0.8)) break; const sl = w.slack ?? 0.25; if (d < -sl) { if (hi > w.s0 + sl) continue; }
       const a = Math.max(0, d) / v, b = (w.s1 - lo) / v, ok = w.ok(a, a + (b - a) * clamp(1.2 - this.waitT / 9, 0.35, 1)); /* 오래 기다렸으면 조금 욕심을 낸다 */ if (this.open === w && this.gw > 0) { this.gw -= 1 / 60; continue; } if (ok) { this.open = w; this.gw = 1.2; this.waitT = 0; continue; } this.waitT += 1 / 60;
       if (d > 0.5) { out.x *= 0.5; out.z *= 0.5; } else { const k = d < 0 ? -0.5 : 0; out.x = at.tx * k; out.z = at.tz * k; } this.gateWait = true; this.stuckT = Math.max(0, this.stuckT - 1 / 60); return;

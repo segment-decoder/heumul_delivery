@@ -269,7 +269,7 @@ export class Player {
       const jerk = Math.hypot(ax, az), pull = Math.hypot(fx, fz) / dt / (cMass * GRAV + 60);
       const tol = 2.35 - slippery * 0.62 + (fr < 1 ? 0.35 : 0);
       const rate = (jerk / tol - 1) * 2.6 + Math.max(0, pull - 1.5) * 1.3;
-      this.wet = clamp(this.wet + (rate > 0 ? rate * dt * (1 + slippery) : -dt * 0.9), 0, 1);
+      this.wet = clamp(this.wet + (rate > 0 ? rate * dt * (1 + slippery) * (this.grounded ? 1 : 0.45) : -dt * 0.9), 0, 1);
       if (this.wet >= 1) return game.release(this, 'slip');
     }
   }

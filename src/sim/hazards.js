@@ -27,7 +27,7 @@ export class Wind extends Haz {
     const c = this.c, b = pulse(g.now, c), was = this.k; this.k = b.k; this.warn = b.warn; if (b.warn > 0 && !this._w) { this._w = true; g.emit({ t: 'windWarn' }); } if (b.warn === 0) this._w = false; if (was === 0 && b.k > 0) g.emit({ t: 'windOn', dur: c.on });
     if (b.k <= 0) return; const a = c.acc * b.k * c.dir, R = this.F.r, inz = (x, y, z) => { const [u, v] = this.F.uv(x, z); return u > 0 && u < c.len && Math.abs(v) < c.hw + 1.2 && y > c.y - 0.5 && y < c.y + 5 && !this.cover(x, z); };
     for (const p of g.players) if (p.state !== 'gone' && inz(p.pos.x, p.pos.y, p.pos.z)) { p.body.applyImpulse({ x: R[0] * a * 50 * dt, y: 0, z: R[1] * a * 50 * dt }, true); p.blown = 0.2; }
-    const cg = g.cargo; if (cg && g.phase === 'carry') { const q = cg.root.body.worldCom(), w = 0.62 * heft(g); if (inz(q.x, q.y, q.z)) for (const p of cg.parts) p.body.applyImpulse({ x: R[0] * a * w * p.m * dt, y: 0, z: R[1] * a * w * p.m * dt }, true); }
+    const cg = g.cargo; if (cg && g.phase === 'carry') { const q = cg.root.body.worldCom(), w = 0.62 * heft(g) * (cg.adj === 'slippery' ? 1 - 0.22 * Math.min(1.6, cg.s) : 1); /* 미끄러운 물건은 바람도 미끄러진다 */ if (inz(q.x, q.y, q.z)) for (const p of cg.parts) p.body.applyImpulse({ x: R[0] * a * w * p.m * dt, y: 0, z: R[1] * a * w * p.m * dt }, true); }
   }
   gates() { const c = this.c, L = [0, ...c.shelters.map((s) => s.u), c.len]; return L.slice(0, -1).map((u, i) => ({ s0: this.sOf(u + (i ? c.shelters[i - 1].w - 0.4 : 0)), s1: this.sOf(L[i + 1] - (i === L.length - 2 ? 0 : c.shelters[i].w - 0.5)), group: true, slack: 0.3, ok: (t0, t1) => calm(c, this.g.now, this.g.now + t1) })); }
 }
@@ -71,7 +71,7 @@ export class Swing extends Haz {
       if (h) { it.hitT = t; g.emit({ t: 'swingHit', pos: { x: it.x, y, z: it.z } }); }
     }
   }
-  gates() { const c = this.c, lim = 0.75 + c.half[1]; return this.items.map((it) => ({ s0: this.sOf(it.l.u - c.half[0] - 0.35), s1: this.sOf(it.l.u + c.half[0] + 0.25), group: true, ok: (t0, t1) => { for (let t = t0; t <= t1; t += 0.08) if (Math.abs(c.len * Math.sin(this.at0(it, this.g.now + t))) < lim) return false; return true; } })); }
+  gates() { const c = this.c, lim = 0.75 + c.half[1]; return this.items.map((it) => ({ s0: this.sOf(it.l.u - c.half[0] - 0.35), s1: this.sOf(it.l.u + c.half[0] + 0.25), group: true, solo: true, ok: (t0, t1) => { for (let t = t0; t <= t1; t += 0.08) if (Math.abs(c.len * Math.sin(this.at0(it, this.g.now + t))) < lim) return false; return true; } })); }
 }
 
 // 쿵돌이: 떨다가 쿵 내려찍는 돌머리. 사람은 납작해지고, 물건은 머리로 받친다.
@@ -184,6 +184,7 @@ export class Ride extends Haz {
     // 기울기: 무게가 몰린 쪽으로
     let mr = 0, mp = 0; const p0 = this.pos, add = (x, z, m) => { mr += m * (z - p0[2]); mp += m * (x - p0[0]); }; for (const p of onP) add(p.pos.x, p.pos.z, 50); if (cOn) add(q.x, q.z, Math.min(110, cg.mass * cg.gScale));
     const free = this.st === 'A' || this.st === 'B' ? 0.35 : 1, sway = this.st === 'go' ? Math.sin(this.t * 1.7) * (c.sway || 0) * Math.sin(Math.PI * this.u) : 0, tr = clamp(mr * c.tilt * free / 100, -c.max, c.max) + sway, tp = clamp(-mp * c.tilt * 0.4 * free / 100, -c.max, c.max) * 0.5;
+    if (cOn && cg.adj === 'slippery' && g.holders) { const k = 1.1 + 1.3 * Math.min(1.6, cg.s), vx = this._px ? (p0[0] - this._px[0]) / dt : 0, vz = this._px ? (p0[2] - this._px[2]) / dt : 0; for (const p of cg.parts) { const v = p.body.linvel(); p.body.applyImpulse({ x: (vx - v.x) * k * p.m * dt, y: 0, z: (vz - v.z) * k * p.m * dt }, true); } } this._px = p0; // 붙들고 있으면 미끄러운 물건도 바닥을 따라온다
     this.vr += ((tr - this.roll) * 16 - this.vr * 3.2) * dt; this.vp += ((tp - this.pitch) * 16 - this.vp * 3.2) * dt; this.roll += this.vr * dt; this.pitch += this.vp * dt; this._put(false);
   }
   gates() { const h = this.c.half[0]; return [{ s0: this.s0 - h - 0.1, s1: this.s0 - h + 0.3, group: true, ok: () => this.st === 'A' && this.t > 0.2 || (this.st === 'B' && this.g.cargoS > this.s0 + h + 1) }]; }
