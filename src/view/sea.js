@@ -75,7 +75,7 @@ export function makeSea(shore, o = {}) {
       vec4 bn = texture2D(uNoise, p * 0.11); float rk = texture2D(uNoise, mat2(0.86, 0.5, -0.5, 0.86) * p * 0.023).r * 0.5 + texture2D(uNoise, mat2(0.6, -0.8, 0.8, 0.6) * p * 0.061 + 0.37).r * 0.34 + bn.r * 0.16; vec3 bed = mix(vec3(0.46, 0.41, 0.29), vec3(0.20, 0.20, 0.13), smoothstep(0.44, 0.60, rk)) * (0.75 + 0.5 * bn.g); bed *= 0.72 + caus * 2.0; float reef = smoothstep(0.46, 0.66, rk) * smoothstep(0.3, 1.6, depth) * exp(-depth * 0.10);
       vec3 scat = mix(vec3(0.008, 0.20, 0.215), vec3(0.006, 0.075, 0.145), smoothstep(1.2, 9.0, depth)); 
 #ifdef RIVER
-      scat = mix(vec3(0.085, 0.235, 0.165), vec3(0.030, 0.155, 0.120), smoothstep(0.5, 3.4, depth)); bed = bed.grb * vec3(1.5, 0.75, 0.55); ab = exp(-vec3(0.85, 0.42, 0.52) * path);
+      scat = mix(vec3(0.235, 0.215, 0.115), vec3(0.052, 0.150, 0.108), smoothstep(0.3, 3.0, depth + (texture2D(uNoise, vec2(p.x * 0.010, vP.z * 0.035)).r - 0.5) * 3.2)); bed = bed.grb * vec3(1.5, 0.75, 0.55); ab = exp(-vec3(1.15, 0.80, 1.05) * path); // 흙탕물이 물가를 따라 풀린다
 #endif
       float sunlit = min(shadowS(vP, vec3(0.0, 1.0, 0.0), 0.7, gl_FragCoord.xy), 1.0);
       vec3 body = bed * ab * (0.55 + 0.75 * sunlit) + scat * (1.0 - ab) * (0.7 + 0.55 * sunlit);
@@ -87,7 +87,11 @@ export function makeSea(shore, o = {}) {
       if (k > 0.0 && L < 170.0) { vec3 q = vP; float st = 0.55 + 0.35 * hash12(gl_FragCoord.xy); for (int i = 0; i < 9; i++) { q += R * st; st *= 1.42; vec4 h = textureLod(uShore, suv(q.xz), 0.0); if (h.a > q.y && q.y < 24.0) { vec3 lc = h.rgb * (uAmbUp * 0.38 + uSunCol * 0.12); refl = mix(refl, lc, 0.86 * k); break; } } }
       float a2 = rough2; vec3 H = normalize(V + uSunDir); float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0); float nl = max(dot(N, uSunDir), 0.0); float Fs = 0.02 + 0.98 * pow(1.0 - vh, 5.0);
       float spec = Fs * D_GGX(a2, nh) * V_Smith(a2, nv, nl) * nl; 
-      vec3 col = body * (1.0 - F) + refl * F + uSunCol * min(spec, 7.0) * sunlit;
+      float sp = min(spec, 7.0);
+#ifdef RIVER
+      sp = min(spec, 2.2) * mix(0.75, 0.22, smoothstep(12.0, 55.0, L));
+#endif
+      vec3 col = body * (1.0 - F) + refl * F + uSunCol * sp * sunlit;
       // 물이 끝나는 곳: 얇아져서 젖은 땅이 비친다 (흰 종이띠로 끝나지 않게)
       vec4 LD = texture2D(uShore, uv); float film = k * smoothstep(0.34, 0.02, -LD.a + 0.10 * sin(uTime * 0.8 + p.x * 0.7 + p.y * 0.5) * 0.6); col = mix(col, LD.rgb * vec3(0.62, 0.56, 0.50) * (uAmbUp * 0.45 + uSunCol * 0.42 * sunlit) + refl * F * 0.6, film * 0.78);
       // 거품: 물가에서 밀려왔다 빠지는 띠
@@ -95,7 +99,7 @@ export function makeSea(shore, o = {}) {
       float contact = smoothstep(0.27, 0.56, shoreN + (nz2 - 0.5) * 0.22 + 0.03 * sin(uTime * 0.9 + nz * 9.0)); float pat = L < 90.0 ? web(p + sl * 0.25) : 0.62;
       float cap = smoothstep(0.62, 0.9, a.z + b.z * 0.8 + c.z * 0.4) * deep * smoothstep(0.52, 0.72, gust * 0.7); float den = max(max(contact * (0.62 + 0.36 * smoothstep(0.45, 0.62, shoreN)), band * 0.52), cap * 0.40) * k; { float lee = smoothstep(16.0, 20.0, p.x) * (1.0 - smoothstep(37.0, 41.0, p.x)) * smoothstep(-39.0, -33.0, p.y); den *= 1.0 - 0.34 * lee; 
 #ifdef RIVER
- den *= 0.34; den = max(den, smoothstep(0.60, 0.74, texture2D(uNoise, vec2(p.x * 0.012, vP.z * 0.05)).r) * smoothstep(0.25, 0.45, shoreN) * 0.7 * k);
+ den *= 0.34 + 0.55 * smoothstep(0.40, 0.62, shoreN); den = max(den, smoothstep(0.60, 0.74, texture2D(uNoise, vec2(p.x * 0.012, vP.z * 0.05)).r) * smoothstep(0.25, 0.45, shoreN) * 0.7 * k);
 #endif
  den -= film * (0.10 + 0.95 * smoothstep(0.35, 0.68, texture2D(uNoise, p * 0.17 + 0.3).r + 0.12 * sin(uTime * 0.5 + p.x))); den = max(den, 0.0); }
       float aer = 0.0; for (int i = 0; i < 3; i++) if (uSplash[i].z < 9.0) { vec2 sd = vP.xz - uSplash[i].xy; float t = uSplash[i].z, R = (0.7 + 1.35 * pow(min(t, 6.0), 0.5)) * sqrt(uSplash[i].w), n0 = texture2D(uNoise, p * 0.13 + 0.1).r - 0.5, n1 = texture2D(uNoise, p * 0.31 + 0.6).r - 0.5; float r = length(sd) + n0 * 2.6 + n1 * 1.1; float disc = smoothstep(R, R * 0.30, r) * mix(0.74, 0.40, sat(t * 0.30)) * (0.80 + 0.55 * (texture2D(uNoise, p * 0.62 + vec2(t * 0.05, 0.2)).g - 0.35)); aer = max(aer, smoothstep(R * 1.15, 0.0, r) * smoothstep(7.0, 1.0, t)); float ring = exp(-pow((r - R * 1.25) / 0.30, 2.0)) * 0.55 * exp(-t * 0.7); den = max(den, max(disc, ring) * smoothstep(7.5, 2.0, t)); }
