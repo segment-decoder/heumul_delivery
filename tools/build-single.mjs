@@ -5,7 +5,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), out = resol
 const need = createRequire(process.env.ESBUILD_FROM ? resolve(process.env.ESBUILD_FROM, 'x.js') : import.meta.url); let esbuild; try { esbuild = need('esbuild'); } catch { console.error('esbuild가 없어요. npm i --no-save esbuild 를 먼저 실행해 주세요.'); process.exit(1); }
 const b64 = async (p) => (await readFile(resolve(root, p))).toString('base64');
 const js = (await esbuild.build({ entryPoints: [resolve(root, 'src/main.js')], bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, legalComments: 'none', define: { 'import.meta.url': '"file:///x/src/audio/sound.js"' } })).outputFiles[0].text;
-let css = await readFile(resolve(root, 'src/ui/style.css'), 'utf8'); for (const f of await readdir(resolve(root, 'assets/fonts'))) css = css.replaceAll(`url(../../assets/fonts/${f})`, `url(data:font/woff2;base64,${await b64('assets/fonts/' + f)})`);
+let css = await readFile(resolve(root, 'src/ui/style.css'), 'utf8'); for (const [, f] of [...css.matchAll(/url\(\.\.\/\.\.\/(assets\/[^)]+)\)/g)]) css = css.replaceAll(`url(../../${f})`, `url(data:${f.endsWith('.jpg') ? 'image/jpeg' : 'font/woff2'};base64,${await b64(f)})`);
 const snd = {}; for (const f of await readdir(resolve(root, 'assets/sound'))) if (f.endsWith('.mp3')) snd[f.slice(0, -4)] = await b64('assets/sound/' + f);
 const safe = (s) => s.replace(/<\/(script)/gi, '<\\/$1'); let html = await readFile(resolve(root, 'index.html'), 'utf8');
 const put = (a, b) => { if (!html.includes(a)) throw new Error('index.html에 없음: ' + a); html = html.replace(a, () => b); };

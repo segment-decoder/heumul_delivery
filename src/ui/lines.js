@@ -7,6 +7,15 @@ const LINES = {
   ascend: ['하늘나라 배달은 추가 요금입니다', '우주에서 반송될 예정입니다', '위성이 수령했습니다', '배달지 고도를 확인해 주세요', '잡고 있으라고 했잖아요'],
   giveup: ['물건보다 사람이 먼저 지쳤습니다', '합의하에 없던 일로 합니다', '포기도 배송 상태의 하나입니다', '물건은 그 자리에서 잘 지낸답니다'],
 };
+// 동네마다 떨어진 곳이 다르다. wet: 물에 빠졌을 때
+const FALL = {
+  hill: ['옆집 옥상으로 오배송됐습니다', '지름길이라고 했습니다'],
+  snow: ['눈 속에 보관 중입니다. 봄에 찾아가세요', '산 아래 지점으로 이관됐습니다', '냉동 보관 상태는 최상입니다', '눈사람이 대신 받았습니다', '썰매를 탄 건 물건뿐입니다'],
+  neon: ['아랫길 포장마차로 오배송됐습니다', '택시 지붕에 배달됐습니다', '1층 손님이 먼저 받으셨습니다', '비보다 빨리 떨어졌습니다', '승강기보다 빨랐습니다'],
+  canyon: ['천 년 뒤에 유물로 발굴됩니다', '독수리가 서명했습니다', '메아리만 돌아왔습니다', '협곡 바닥에 잘 보관 중입니다'],
+  river: ['강물이 먼저 받아 갔습니다', '하류 지점으로 이관됐습니다', '래프팅은 추가 요금입니다'],
+};
+const SEA = /바다|물고기|갈매기|수심|귀가/;
 const NOUN = {
   giraffe: { ok: ['현관문은 기린 키로 재지 않았습니다', '고객님 댁 천장이 걱정입니다'], break: ['목이 길어서 슬픈 조각들', '기린은 끝까지 평온했습니다'], fall: ['목만 먼저 도착했습니다'], ascend: ['키가 더 컸습니다'] },
   cake: { ok: ['촛불은 고객님이 끄시면 됩니다', '손가락 자국은 장식입니다'], break: ['생일이 없던 일이 됐습니다', '촛불보다 먼저 꺼졌습니다'], fall: ['갈매기의 생일을 축하합니다'] },
@@ -16,7 +25,11 @@ const NOUN = {
   glass: { ok: ['심장은 저희가 졸였습니다', '설거지는 고객님 몫입니다'], break: ['건배!', '투명해서 더 안 보이게 됐습니다'], fall: ['바다에게 한 잔 권했습니다'] },
 };
 const OK = { 3: ['고객님이 의심하기 시작했습니다', '이게 되네', '누가 봐도 우연입니다', '흠집 하나 없음. 사람만 빼고', '이 영수증은 액자에 넣으세요'], 2: ['고객님이 금을 디자인으로 아십니다', '약간의 사용감이 있습니다', '테이프 값은 별도입니다', '살살 다루라고 전해 주세요'], 1: ['숨 쉬면 깨집니다', '도착은 했습니다. 도착만요', '고객님, 재채기 금지입니다', '문 닫는 소리에 조심하세요'] };
-export function oneLiner(res, rnd) { const own = NOUN[res.combo.noun.id]; if (res.ok) return pick(res.stars === 3 && rnd() < 0.4 ? own.ok : OK[res.stars], rnd); const n = own?.[res.kind]; if (n && rnd() < 0.45) return pick(n, rnd); if (res.kind === 'fall' && res.sectionIdx !== 3 && res.sectionIdx !== 2) { const l = LINES.fall.filter((x) => !/바다|물고기|갈매기|수심/.test(x)).concat(['옆집 옥상으로 오배송됐습니다', '지름길이라고 했습니다']); return pick(l, rnd); } return pick(LINES[res.kind], rnd); }
+export function oneLiner(res, rnd) {
+  const own = NOUN[res.combo.noun.id]; if (res.ok) { if (res.rescued && rnd() < 0.6) return '풍선값은 배달비에 포함됐습니다'; if (res.diff === 3 && rnd() < 0.5) return pick(['불맛인데 안 매우신가 봅니다', '손에서 연기가 납니다', '이 정도면 흐물이 아니라 단단입니다'], rnd); return pick(res.stars === 3 && rnd() < 0.4 ? own.ok : OK[res.stars], rnd); }
+  const sea = res.map === 'hill' && res.wet, n = (own?.[res.kind] || []).filter((x) => sea || res.kind !== 'fall' || !SEA.test(x)); if (n.length && rnd() < 0.45) return pick(n, rnd);
+  if (res.kind === 'fall' && !sea) return pick(LINES.fall.filter((x) => !SEA.test(x)).concat(res.wet ? FALL.river : FALL[res.map]), rnd); return pick(LINES[res.kind], rnd);
+}
 export function culpritText(res, names) {
   const c = res.culprit, solo = res.solo; if (c.why === 'giveup') return ['공동 포기', '']; if (c.why === 'gravity') return ['중력', '아무도 안 잡고 있었어'];
   if (solo) return ['너', c.why === 'slip' ? '마지막으로 손을 놨어' : '너밖에 없었어']; const n = c.who.map((i) => names[i]).join(', ');

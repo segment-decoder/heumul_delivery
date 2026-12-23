@@ -3,7 +3,7 @@ import { U, COMMON } from './glsl.js';
 
 // 하늘 파노라마를 한 번만 굽는다: 대기 색 + 광선으로 훑은 뭉게구름
 export const SKY_BAKE = /* glsl */`
-varying vec2 vUv; uniform vec3 uSunDir; uniform sampler2D uNoise;
+varying vec2 vUv; uniform vec3 uSunDir, sZen, sMid, sHor, sWarm, sGlow, sCSun, sCLo, sCHi; uniform vec4 sCov, sCi; uniform float sNight; uniform sampler2D uNoise;
 #define PI 3.14159265
 float h31(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -12,18 +12,18 @@ float fbm(vec3 p, int o){ float a = 0.5, s = 0.0, n = 0.0; for (int i = 0; i < 7
 const float B0 = 900.0, B1 = 1750.0;
 float dens(vec3 p, int o){
   float h = (p.y - B0) / (B1 - B0); if (h < 0.0 || h > 1.0) return 0.0;
-  float big = fbm(vec3(p.xz * 0.00034 + vec2(3.2, 8.1), 0.5), 3); float cov = smoothstep(0.47, 0.66, big);
+  float big = fbm(vec3(p.xz * 0.00034 + vec2(3.2, 8.1), 0.5), 3); float cov = smoothstep(sCov.x, sCov.y, big);
   float puff = fbm(p * 0.0021 + 4.0, o);
   float shape = cov * smoothstep(0.0, 0.10, h) * (1.0 - smoothstep(0.25 + cov * 0.35, 1.0, h));
   return clamp((shape - (1.0 - puff) * 0.72) * 2.6, 0.0, 1.0);
 }
 vec3 air(vec3 d){
   float h = max(d.y, 0.0), mu = dot(d, uSunDir);
-  vec3 zen = vec3(0.105, 0.27, 0.62), mid = vec3(0.30, 0.52, 0.84), hor = vec3(0.70, 0.80, 0.93);
+  vec3 zen = sZen, mid = sMid, hor = sHor;
   vec3 c = mix(mid, zen, smoothstep(0.08, 0.75, h)); c = mix(hor, c, 1.0 - exp(-h * 5.6));
   float az = max(0.0, dot(normalize(d.xz + 1e-4), normalize(uSunDir.xz)));
-  c = mix(c, vec3(1.16, 0.90, 0.66), exp(-h * 7.0) * pow(az, 3.0) * 0.40);
-  c += vec3(1.0, 0.78, 0.52) * (pow(max(mu, 0.0), 10.0) * 0.20 + pow(max(mu, 0.0), 120.0) * 0.8);
+  c = mix(c, sWarm, exp(-h * 7.0) * pow(az, 3.0) * 0.40);
+  c += sGlow * (pow(max(mu, 0.0), 10.0) * 0.20 + pow(max(mu, 0.0), 120.0) * 0.8);
   return c;
 }
 void main(){
@@ -39,7 +39,7 @@ void main(){
       if (de > 0.01) {
         float od = 0.0; for (int k = 1; k <= 5; k++) od += dens(p + uSunDir * float(k * k) * 26.0, 4) * float(k) * 0.55;
         float h = (p.y - B0) / (B1 - B0); float sun = exp(-od * 1.05) * (1.0 - exp(-de * 6.0) * 0.5);
-        vec3 li = vec3(1.75, 1.46, 1.16) * sun * ph + mix(vec3(0.46, 0.50, 0.62), vec3(0.74, 0.82, 0.98), h) * 0.72;
+        vec3 li = sCSun * sun * ph + mix(sCLo, sCHi, h) * 0.72;
         float ab = 1.0 - exp(-de * dt * 0.0105); L += Tr * ab * li; dist += Tr * ab * t; wsum += Tr * ab; Tr *= 1.0 - ab; if (Tr < 0.01) break;
       }
       t += dt;
@@ -47,22 +47,29 @@ void main(){
     float far = wsum > 0.0 ? dist / wsum : 0.0; float haze = 1.0 - exp(-far * 0.000085); vec3 cl = mix(L, air(normalize(vec3(d.x, 0.02, d.z))) * (1.0 - Tr), haze);
     col = col * Tr + cl;
     // 높은 새털구름
-    vec2 q = d.xz / d.y; float ci = texture2D(uNoise, q * vec2(0.055, 0.16) + 0.3).r * 0.6 + texture2D(uNoise, q * vec2(0.12, 0.42) + 0.1).g * 0.4; col = mix(col, vec3(1.02, 1.0, 1.0), smoothstep(0.5, 0.78, ci) * 0.28 * smoothstep(0.06, 0.4, d.y) * Tr);
+    vec2 q = d.xz / d.y; float ci = texture2D(uNoise, q * vec2(0.055, 0.16) + 0.3).r * 0.6 + texture2D(uNoise, q * vec2(0.12, 0.42) + 0.1).g * 0.4; col = mix(col, sCi.rgb, smoothstep(0.5, 0.78, ci) * sCi.a * smoothstep(0.06, 0.4, d.y) * Tr);
   }
+  if (sNight > 0.5) { // 비구름 낀 밤하늘: 아래에서 도시 불빛이 비친다
+    vec2 q = d.xz / (d.y + 0.22); float n = fbm(vec3(q * 1.3, 1.0), 6), m = fbm(vec3(q * 3.1 + 7.0, 2.0), 5), k = smoothstep(0.32, 0.72, n * 0.65 + m * 0.35); col = mix(sZen, sMid, k); col = mix(sHor * (0.75 + 0.5 * m), col, 1.0 - exp(-max(d.y, 0.0) * 4.2)); }
   gl_FragColor = vec4(col, 1.0);
 }`;
 
-export function makeSkyDome() {
+export function makeSkyDome(sea = true) {
   const m = new T.ShaderMaterial({
-    uniforms: U, side: T.BackSide, depthWrite: false,
+    uniforms: U, side: T.BackSide, depthWrite: false, defines: sea ? { SEA: 1 } : {},
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: COMMON + `varying vec3 vD; void main(){ vec3 d = normalize(vD); vec3 e = vec3(d.x, max(d.y, 0.0), d.z);
-      vec2 uv = skyUV(normalize(e)); vec3 c = textureLod(uSky, uv, 0.0).rgb; float mu = dot(d, uSunDir); c += vec3(9.0, 7.4, 5.2) * smoothstep(0.99955, 0.9998, mu) + vec3(1.0, 0.8, 0.55) * pow(sat(mu), 700.0) * 1.2;
+    fragmentShader: COMMON + `varying vec3 vD; uniform vec3 uSunDisc; void main(){ vec3 d = normalize(vD); vec3 e = vec3(d.x, max(d.y, 0.0), d.z);
+      vec2 uv = skyUV(normalize(e)); vec3 c = textureLod(uSky, uv, 0.0).rgb; float mu = dot(d, uSunDir); c += uSunDisc * smoothstep(0.99955, 0.9998, mu) + uSunDisc * vec3(0.111, 0.108, 0.106) * pow(sat(mu), 700.0) * 1.2;
+#ifdef SEA
       vec3 hz = horizonCol(d); c = mix(hz, c, smoothstep(0.0, 0.07, d.y));
       // 수평선에 걸친 섬 두 겹
       { float az = atan(d.z, d.x), w = fwidth(d.y) * 0.8 + 1e-5; vec2 q = vec2(az * 0.9, 0.31); float m1 = texture2D(uNoise, q * vec2(0.55, 1.0)).r, m2 = texture2D(uNoise, q * vec2(3.7, 1.0) + 0.2).g, m3 = texture2D(uNoise, q * vec2(0.8, 1.0) + 0.47).r;
         float h2 = smoothstep(0.55, 0.72, m3) * (0.030 + 0.012 * m2), h1 = smoothstep(0.58, 0.70, m1) * (0.024 + 0.020 * (m2 - 0.35)); c = mix(c, hz * vec3(0.74, 0.84, 0.93), smoothstep(h2 + w, h2 - w, d.y) * step(0.0005, h2)); c = mix(c, hz * vec3(0.50, 0.65, 0.76), smoothstep(h1 + w, h1 - w, d.y) * step(0.0005, h1)); }
-      c = mix(c, seaFar(d), smoothstep(0.0, -fwidth(d.y) * 1.5, d.y)); gl_FragColor = vec4(c, 1.0); }`,
+      c = mix(c, seaFar(d), smoothstep(0.0, -fwidth(d.y) * 1.5, d.y));
+#else
+      c = mix(uFogCol, c, smoothstep(-0.02, 0.10, d.y));
+#endif
+      gl_FragColor = vec4(c, 1.0); }`,
   });
   const s = new T.Mesh(new T.SphereGeometry(1, 48, 32), m); s.frustumCulled = false; s.renderOrder = -10; s.name = 'sky'; return s;
 }

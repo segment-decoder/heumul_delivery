@@ -138,7 +138,7 @@ export default {
   raw: [[0, 12, 11], [0, 12, 0], [-0.6, 12, -5.5], [-0.6, 8.4, -14.5], [0, 8.4, -19], [0, 7.2, -30], [0, 7.2, -31.65], [1.65, 7.2, -31.65], [16, 7.2, -31.65], [21, 7.2, -31.65], [35, 7.2, -31.65], [39, 7.2, -31.65], [47, 9.4, -31.65], [49.3, 9.4, -31.65]],
   cuts: [[0, -2.6], [0, -18.2], [18.6, -31.65], [36.4, -31.65]],
   respawn: [{ x: 0, y: 12, z: 6, yaw: Math.PI }, { x: -0.4, y: 12, z: -2.8, yaw: Math.PI }, { x: 0, y: 8.4, z: -17.6, yaw: Math.PI }, { x: 18.2, y: 7.2, z: -31.65, yaw: Math.PI / 2 }, { x: 36.8, y: 7.2, z: -31.65, yaw: Math.PI / 2 }],
-  pad: L.pad, face: [1, 0], terrain, terrainCut, solids: pathSolids, box: [-40, 80, -70, 30, 110], demo: { x: 24.3, y: 7.2, z: -31.65, fall: 1.2 },
+  pad: L.pad, house: { x: 51.6, y: 9.4, z: -31.65 }, title: { x0: 25.6, x1: 32.5, y: 7.2, z: -31.65, end: 36.4 }, face: [1, 0], terrain, terrainCut, solids: pathSolids, box: [-40, 80, -70, 30, 110], demo: { x: 24.3, y: 7.2, z: -31.65, fall: 1.2 },
   water: (x) => (x > 21 && x < 36 ? 0 : null), killY: 0.2,
   rails: [[-4.32, -5.2, -4.32, -0.2, 12, 12], [-4.05, -14.5, -4.05, -5.5, 8.4, 12], [-4.05, -18.8, -4.05, -14.5, 8.4, 8.4]],
   hazards: (g) => { const n = g.diff.id, G = { ...L.gate, open: [4.6, 3.5, 2.9, 2.5][n], shut: [1.4, 1.7, 1.7, 1.7][n], y: L.alley2.y, z0: L.alley2.z0, z1: L.alley2.z1 }; g.gate = new Gate(g, G); g.bridge = new Bridge(g, { ...L.bridge, missing: L.bridge.missing[n], wind: [0.12, 0.22, 0.5, 0.8][n] }); return [g.gate, g.bridge]; },

@@ -21,10 +21,11 @@ export function bakeShore(stage, meshes) {
   const blur = (n, rad, chan) => { for (let i = 0; i < n; i++) for (const d of [[1, 0], [0, 1]]) { pass(`varying vec2 vUv; uniform sampler2D t; uniform vec2 d; void main(){ vec4 s = texture2D(t, vUv); vec4 c = vec4(0.0); float w = 0.0; for (int i = -6; i <= 6; i++) { float k = exp(-float(i * i) / 14.0); c += texture2D(t, vUv + d * float(i)) * k; w += k; } c /= w; gl_FragColor = vec4(${chan === 0 ? 'c.r, s.g, s.b, 1.0' : chan === 1 ? 's.r, c.g, s.b, 1.0' : 's.r, s.g, c.b, 1.0'}); }`, { t: { value: a.texture }, d: { value: new T.Vector2(d[0] * rad / (W / 2), d[1] * rad / (H / 2)) } }, b); [a, b] = [b, a]; } };
   blur(1, 0.6, 0); blur(2, 1.6, 1); blur(1, 0.8, 2);
   b.dispose(); stage.r.setRenderTarget(null);
-  return { map: rt.texture, dist: a.texture };
+  return { map: rt.texture, dist: a.texture, free() { rt.dispose(); a.dispose(); } };
 }
 
 // 타일되는 잔물결 기울기 텍스처. 바람 방향으로 쏠린 사인파를 잔뜩 더한다.
+let WAVE = null; export const waveMap = () => (WAVE ||= waveTex());
 function waveTex(size = 256) {
   let s = 777; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const W = []; for (let i = 0; i < 90; i++) { const k = 1.5 * Math.pow(24, Math.pow(rnd(), 0.8)), a = (rnd() + rnd() - 1) * 1.5; const kx = Math.round(Math.cos(a) * k), ky = Math.round(Math.sin(a) * k); if (!kx && !ky) continue; const q = Math.hypot(kx, ky); W.push([kx, ky, rnd() * 6.283, 1 / Math.pow(q, 1.25)]); }
@@ -36,7 +37,7 @@ function waveTex(size = 256) {
 }
 
 export function makeSea(shore) {
-  const S = SHORE, uniforms = { ...U, uWave: { value: waveTex() }, uShore: { value: shore.map }, uDist: { value: shore.dist }, uBox: { value: new T.Vector4(S.x0, S.z0, 1 / (S.x1 - S.x0), 1 / (S.z1 - S.z0)) } };
+  const S = SHORE, uniforms = { ...U, uWave: { value: waveMap() }, uShore: { value: shore.map }, uDist: { value: shore.dist }, uBox: { value: new T.Vector4(S.x0, S.z0, 1 / (S.x1 - S.x0), 1 / (S.z1 - S.z0)) } };
   // 가운데가 촘촘한 부챗살 격자
   const p = [], ix = [], NR = 52, NA = 96, c = [24, -52]; for (let j = 0; j <= NR; j++) { const r = j === 0 ? 0 : 3 * Math.pow(1.128, j) - 2; for (let i = 0; i <= NA; i++) { const a = i / NA * Math.PI * 2; p.push(c[0] + Math.cos(a) * r, 0, c[1] + Math.sin(a) * r); } }
   for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a = j * (NA + 1) + i, b = a + NA + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }

@@ -30,8 +30,8 @@ const cache = {}; export const levelOf = (id) => (cache[id] ||= new Level(MAPS.f
 
 // 난이도: 물건이 받는 충격, 장애물 박자, 밀어내는 힘, 난간, 구조 풍선. 숫자는 여기 한 곳에만 둔다.
 export const DIFFS = [
-  { id: 0, name: '순한맛', dmg: 0.6, rails: true, rescue: 1, line: ['낭떠러지에 난간이 있어요', '떨어뜨려도 한 번은 풍선이 건져 줘요'] },
-  { id: 1, name: '보통맛', dmg: 1, rails: false, rescue: 0, line: ['난간 없음, 풍선 없음', '흐물 배달의 기본 맛이에요'] },
-  { id: 2, name: '매운맛', dmg: 1.3, rails: false, rescue: 0, line: ['장애물이 더 많고 더 빨라요', '물건도 더 잘 깨져요'] },
-  { id: 3, name: '불맛', dmg: 1.65, rails: false, rescue: 0, line: ['쉴 틈이 거의 없어요', '별 하나만 받아도 자랑해도 돼요'] },
+  { id: 0, name: '순한맛', dmg: 0.6, rails: true, rescue: 1, line: ['난간이 있고, 한 번은 풍선이 건져 줘요'] },
+  { id: 1, name: '보통맛', dmg: 1, rails: false, rescue: 0, line: ['흐물 배달의 기본 맛이에요'] },
+  { id: 2, name: '매운맛', dmg: 1.3, rails: false, rescue: 0, line: ['장애물이 많고 물건이 더 잘 깨져요'] },
+  { id: 3, name: '불맛', dmg: 1.65, rails: false, rescue: 0, line: ['쉴 틈이 거의 없어요'] },
 ];

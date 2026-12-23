@@ -39,7 +39,7 @@ export default {
   raw: [[0, 12, 11], [0, 12, 0], [0, 12, -5.5], [0, 9.4, -22.4], [0, 9.4, Z], [4.6, 9.4, Z], [slab1, 9.4, Z], [36.4, 9.4, Z], [52.4, 12.2, Z], [55.5, 12.2, Z]],
   cuts: [[0, -4.2], [3.0, Z], [slab1 + 0.6, Z], [35.4, Z]],
   respawn: [{ x: 0, y: 12, z: 6, yaw: Math.PI }, { x: 0, y: 12, z: -3.2, yaw: Math.PI }, { x: 1.4, y: 9.4, z: Z, yaw: W }, { x: slab1 + 0.9, y: 9.4, z: Z, yaw: W }, { x: 36.0, y: 9.4, z: Z, yaw: W }],
-  pad: L.pad, face: [1, 0], terrain, terrainCut, solids, box: [-40, 80, -75, 30, 110], demo: { x: 2.4, y: 9.4, z: Z, fall: 1.2 }, water: (x, z) => (terrain(x, z) < 0 ? 0 : null), killY: 0.2,
+  pad: L.pad, house: { x: 58.2, y: 12.2, z: Z }, title: { x0: 7.6, x1: 19, y: 9.4, z: Z, end: 23.5, far: 1 }, face: [1, 0], terrain, terrainCut, solids, box: [-40, 80, -75, 30, 110], demo: { x: 2.4, y: 9.4, z: Z, fall: 1.2 }, water: (x, z) => (terrain(x, z) < 0 ? 0 : null), killY: 0.2,
   rails: [[-2.16, -22.4, -2.16, -5.5, 9.4, 12], [4.6, Z - 1.72, slab1, Z - 1.72, 9.4, 9.4], [4.6, Z + 1.72, slab1, Z + 1.72, 9.4, 9.4]],
   hazards: (g) => {
     const n = g.diff.id, l = L.ledge; g.falls = new Belt(g, { kind: 'sand', ax: 'z', ox: 0, oz: l.z1, y: l.y1, slope: -(l.y1 - l.y0) / (l.z1 - l.z0), hw: 2.15, speed: [1.6, 2.4, 2.8, 3.2][n], push: [6, 9, 11, 13][n], on: [1.3, 1.6, 1.6, 1.6][n], off: [4.2, 3.4, 2.9, 2.5][n], warn: 0.9, items: l.falls.map((z, i) => ({ u: l.z1 - z, w: l.w, dir: -1, phase: [0, 0.45][i] * [5.5, 5, 4.5, 4.1][n] })) });

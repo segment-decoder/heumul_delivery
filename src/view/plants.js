@@ -3,7 +3,6 @@ import * as T from '../../vendor/three.module.js';
 import { COMMON, CUTAWAY, U } from './glsl.js';
 import { mk } from './materials.js';
 import { mulberry32 } from '../sim/rng.js';
-import { L } from '../sim/level.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -73,7 +72,7 @@ void main(){
 #endif
   float ao = vT.a; float nl = dot(N, uSunDir), sh = shadowS(vP + uSunDir * (thin > 0.0 ? 0.10 : 0.03), N, 0.6, gl_FragCoord.xy) * shadowD(vP, N, 0.6, gl_FragCoord.xy, 0.03);
   float wrap = thin > 0.0 ? sat((nl + 0.45) / 1.45) : sat(nl); wrap = thin > 0.0 ? wrap * wrap * 1.15 : wrap;
-  vec3 c = alb * (hemi(N) * ao * mix(1.0, ssao(), 0.7) * 0.92 + uSunCol * wrap * sh * mix(0.75, 1.0, ao));
+  vec3 c = alb * ((hemi(N) + lvol(vP, N)) * ao * mix(1.0, ssao(), 0.7) * 0.92 + uSunCol * wrap * sh * mix(0.75, 1.0, ao));
   if (thin > 0.0) { float bk = pow(sat(dot(-V, uSunDir) * 0.5 + 0.5), 3.0); c += alb * mix(vec3(1.0), alb / max(max(alb.r, alb.g), max(alb.b, 0.05)), 0.5) * uSunCol * (0.05 + 0.60 * bk) * sh * (0.35 + 0.65 * ao); }
   gl_FragColor = vec4(fogged(c, vP), a);
 }`;
@@ -122,9 +121,10 @@ function grow(kind, seed, lod) {
 }
 function bush(seed, cell, o) { const R = mulberry32(seed), rr = (a, b) => a + (b - a) * R(), B = new Buf(), [cu, cv] = cell; for (let c = 0; c < o.n; c++) { const a = R() * 6.28, q = Math.sqrt(R()), e = Math.acos(R() * 0.95), d = V(Math.sin(e) * Math.cos(a), Math.cos(e), Math.sin(e) * Math.sin(a)); let p, up, nrm = d.clone().add(V(0, 0.45, 0)).normalize(), sz = o.s * rr(0.75, 1.25), ao; if (o.grass) { p = V(Math.cos(a) * q * o.r, sz * 0.42, Math.sin(a) * q * o.r); up = V(Math.cos(a) * q * 0.4 + rr(-0.15, 0.15), 1, Math.sin(a) * q * 0.4 + rr(-0.15, 0.15)).normalize(); } else { const k = 0.62 + 0.38 * R(); p = V(d.x * o.r * k, d.y * o.h * k + 0.05, d.z * o.r * k); up = d.clone().add(V(rr(-0.8, 0.8), rr(-0.2, 0.9), rr(-0.8, 0.8))).normalize(); } ao = o.grass ? 0.75 : clamp(0.38 + 0.62 * (p.y / o.h), 0.35, 1); const side = V(R() - 0.5, (R() - 0.5) * (o.grass ? 0.1 : 0.7), R() - 0.5).cross(up).normalize(); const br = rr(0.82, 1.18), ph = R(), id = []; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) id.push(B.v(p.clone().addScaledVector(side, x * sz / 2).addScaledVector(up, y * sz / 2), nrm.clone().addScaledVector(side, x * 0.25).normalize(), (cu + 0.5 + x * 0.49) / 2, (cv + 0.5 - y * 0.49) / 2, [br * 1.05, br * 1.08, br * 0.9, ao * (y < 0 ? 0.6 : 1)], [clamp(p.y + y * sz * 0.4, 0, 1) * (o.grass ? 1.8 : 0.7), ph])); B.i.push(id[0], id[1], id[2], id[0], id[2], id[3]); } return B.geo(); }
 
+const HILL_NEAR = [[0, 0], [0, -20], [8, -32], [21, -32], [36, -32], [50, -32]];
 export function buildPlants(town, msaa) {
   const group = new T.Group(), mat = leafMaterial(msaa), depth = leafDepth(), casters = [], m4 = new T.Matrix4(), q = new T.Quaternion(), UP = V(0, 1, 0), R = mulberry32(9); const add = (geo, list, cast) => { if (!list.length) return; const m = new T.InstancedMesh(geo, mat, list.length); list.forEach((o, i) => { m.setMatrixAt(i, m4.compose(V(o.x, o.y, o.z), q.setFromAxisAngle(UP, o.ry), V(o.s, o.s * (o.sy || 1), o.s))); m.setColorAt(i, o.c || new T.Color(1, 1, 1)); }); m.frustumCulled = false; m.userData.depthMat = depth; m.instanceMatrix.needsUpdate = true; group.add(m); if (cast) casters.push(m); return m; };
-  const near = (o) => { const pts = [[0, 0], [0, -20], [8, -32], [21, -32], [36, -32], [50, -32]]; return Math.min(...pts.map(([x, z]) => Math.hypot(o.x - x, o.z - z))); };
+  const near = (o) => { const pts = town.near || HILL_NEAR; return Math.min(...pts.map(([x, z]) => Math.hypot(o.x - x, o.z - z))); };
   let seed = 11; for (const k of ['cherry', 'broad', 'pine']) { const L0 = town.trees.filter((t) => t.k === k), hi = L0.filter((t) => near(t) < 27), lo = L0.filter((t) => near(t) >= 27); const put = (list, nv, lod) => { for (let v = 0; v < nv; v++) add(grow(k, seed++ * 131, lod), list.filter((_, i) => i % nv === v).map((t) => { const w = R(); return { ...t, ry: R() * 6.28, sy: 0.92 + R() * 0.18, c: k === 'cherry' ? new T.Color(1, 0.9 + w * 0.12, 0.93 + w * 0.09) : new T.Color(0.86 + w * 0.3, 0.92 + R() * 0.16, 0.85 + R() * 0.2) }; }), true); }; put(hi, 3, false); put(lo, 2, true); }
   const bs = [bush(5, [0, 0], { n: 34, r: 0.62, h: 0.75, s: 0.62 }), bush(6, [0, 0], { n: 26, r: 0.45, h: 0.95, s: 0.56 })], gr = bush(7, [1, 1], { n: 7, r: 0.35, s: 0.62, grass: true }); const B = town.bushes; for (let v = 0; v < 2; v++) add(bs[v], B.filter((b, i) => b.k < 0.42 && i % 2 === v).map((b) => ({ x: b.x, y: b.y - 0.08, z: b.z, s: b.s * 1.15, ry: R() * 6.28, c: new T.Color(0.8 + R() * 0.35, 0.86 + R() * 0.22, 0.75 + R() * 0.3) })), true);
   add(gr, B.filter((b) => b.k >= 0.42).map((b) => ({ x: b.x, y: b.y - 0.05, z: b.z, s: b.s, ry: R() * 6.28, c: new T.Color(0.9 + R() * 0.35, 0.92 + R() * 0.2, 0.7 + R() * 0.25) })), false);
@@ -132,7 +132,7 @@ export function buildPlants(town, msaa) {
   const pot = bush(21, [0, 0], { n: 13, r: 0.17, h: 0.36, s: 0.3 }), fl = bush(22, [1, 0], { n: 9, r: 0.17, h: 0.3, s: 0.26 }); const P = town.leaves; const pt = (l) => l.map((b) => ({ x: b.x, y: b.y - 0.02, z: b.z, s: (b.r || 0.2) / 0.22, ry: R() * 6.28, c: b.k === 'flower' ? [new T.Color(1.1, 0.35, 0.3), new T.Color(1.15, 0.85, 0.3), new T.Color(1, 0.5, 0.75)][Math.floor(R() * 3)] : new T.Color(0.95, 1, 0.9) })); add(pot, pt(P), false); add(fl, pt(P.filter((b) => b.k === 'flower')).map((b) => ({ ...b, y: b.y + 0.1 })), false);
   return { group, casters, mat };
 }
-void L; void U;
+void U;
 
 // 빨래: 줄에 매달려 바람에 펄럭인다
 export function buildCloths(cloths, matId) {

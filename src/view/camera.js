@@ -1,6 +1,5 @@
 // 카메라: 뒤에서 조금 위로 따라가며 물건과 동료를 늘 한 화면에 담는다.
 import * as T from '../../vendor/three.module.js';
-import { pathAt, projectPath, L } from '../sim/level.js';
 
 const V = (...a) => new T.Vector3(...a), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sst = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export class CameraRig {
@@ -13,7 +12,7 @@ export class CameraRig {
     else if (phase === 'reveal') { P.set(0.2, 14.9, 14.3); A.set(0, 13.75 - tall * 1.7, 5.6); F = tall ? 80 : 50; }
     else {
       const c = cargo || o.lastCargo || players[0]?.pos || V(0, 12.9, 6), act = players.filter((p) => p.state !== 'gone'); const fo = c.clone().multiplyScalar(1.4); let w = 1.4; for (const p of act) { fo.addScaledVector(p.pos, 1); w += 1; } fo.divideScalar(w); let r = 0; for (const p of act) r = Math.max(r, Math.hypot(p.pos.x - fo.x, p.pos.z - fo.z)); r = Math.max(r, Math.hypot(c.x - fo.x, c.z - fo.z));
-      const s = projectPath(fo.x, fo.z).s, a = pathAt(s - 1.2, {}), b = pathAt(s + 3.6, {}); const d = V(b.x - a.x, 0, b.z - a.z); if (d.lengthSq() > 0.01) d.normalize(); else d.copy(this.dir); if (!this.dirT) this.dirT = d.clone(); this.dirT.copy(d);
+      const lv = o.lv, s = lv.project(fo.x, fo.z).s, a = lv.at(s - 1.2, {}), b = lv.at(s + 3.6, {}); const d = V(b.x - a.x, 0, b.z - a.z); if (d.lengthSq() > 0.01) d.normalize(); else d.copy(this.dir); if (!this.dirT) this.dirT = d.clone(); this.dirT.copy(d);
       const tallItem = o.tall || 0, D = clamp(7.4 + Math.max(0, r - 2) * 1.15 + tallItem * 0.55 + tall * 3.5, 7.4, 17), H = 3.9 + Math.max(0, r - 2) * 0.55 + tallItem * 0.42; const inside = sst(-3.5, 1.5, fo.z); this.dir.lerp(this.dirT, this.snap ? 1 : 1 - Math.exp(-o.dt * 2.1)).normalize();
       P.copy(fo).addScaledVector(this.dir, -D); P.y = fo.y + H; A.copy(fo).addScaledVector(this.dir, 1.6); A.y = fo.y + 0.25 + tallItem * 0.42 - tall * 1.5; F = tall ? 60 : 46;
       if (inside > 0) { P.z = Math.min(P.z, 14.4); P.y = Math.min(P.y, 18.6); P.x = clamp(P.x, -5.6, 5.6); }
@@ -23,7 +22,7 @@ export class CameraRig {
       if (o.mode === 'fall') { const c2 = o.lastCargo; this.fallP ??= V(c2.x, 0, c2.z); A.lerp(c2, 0.86); const e = this.fallP; P.x += (e.x - this.dir.x * 3.4 - P.x) * 0.8; P.z += (e.z - this.dir.z * 3.4 - P.z) * 0.8; P.y += 1.4; F = 46 + tall * 12; } else this.fallP = null; // 난간 너머로 몸을 내밀어 내려다본다
       if (o.mode === 'ascend') { const c2 = o.lastCargo; A.lerp(c2, 0.85); F = 50; }
       if (o.mode === 'break') { A.lerp(o.lastCargo, 0.7); F = 42; }
-      if (o.mode === 'ok') { P.set(43.2 - tall * 3.0, 11.75 + tall * 0.5, L.pad.z + 0.9 * (1 - tall)); A.set(50.2, 10.65 + (o.tall ? 0.7 : 0) - tall * 1.2, L.pad.z); F = tall ? 66 : 42 + (o.tall ? 6 : 0); }
+      if (o.mode === 'ok') { const Q = lv.pad; P.set(Q.x - 6.1 - tall * 3.0, Q.y + 2.35 + tall * 0.5, Q.z + 0.9 * (1 - tall)); A.set(Q.x + 0.9, Q.y + 1.25 + (o.tall ? 0.7 : 0) - tall * 1.2, Q.z); F = tall ? 66 : 42 + (o.tall ? 6 : 0); }
     }
     return { P, A, F };
   }

@@ -52,7 +52,7 @@ export default {
   raw: [[0, 12, 11], [0, 12, 0], [0, 12, -5.5], [0, 7.8, -20.5], [0, 7.8, Z], [5.5, 7.8, Z], [21.5, 8.6, Z], [40, 8.6, Z], [44, 8.6, Z], [46.05, 8.6, Z], [59.95, 12.6, Z], [64, 12.6, Z], [67, 12.6, Z]],
   cuts: [[0, -4.2], [3.6, Z], [20.4, Z], [40.6, Z]],
   respawn: [{ x: 0, y: 12, z: 6, yaw: Math.PI }, { x: 0, y: 12, z: -3.2, yaw: Math.PI }, { x: 1.2, y: 7.8, z: Z, yaw: W }, { x: 20.6, y: 8.62, z: Z, yaw: W }, { x: 41.4, y: 8.6, z: Z, yaw: W }],
-  pad: L.pad, face: [1, 0], terrain, terrainCut, solids, box: [-40, 100, -80, 30, 124], demo: { x: 42, y: 8.6, z: Z, fall: 1.2 }, water: () => null, killY: -12, dry: 'snow',
+  pad: L.pad, house: { x: 69.6, y: 12.6, z: Z }, title: { x0: 47.5, x1: 58.5, y: 8.6, z: Z, end: 63.2, rise: 0.29, far: 1.5 }, face: [1, 0], terrain, terrainCut, solids, box: [-40, 100, -80, 30, 124], demo: { x: 42, y: 8.6, z: Z, fall: 1.2 }, water: () => null, killY: -12, dry: 'snow',
   rails: [[-2.56, -16.2, -2.56, -12.2, 9.0, 10.12], [5.5, Z - 2.36, 21.5, Z - 2.36, 7.8, 8.6], [21.5, Z - 1.46, 40, Z - 1.46, 8.6, 8.6], [21.5, Z + 1.46, 40, Z + 1.46, 8.6, 8.6]],
   hazards: (g) => {
     const n = g.diff.id, r = L.road, q = L.ridge; g.wind = new Wind(g, { ax: 'x', ox: q.x0, oz: Z, len: q.x1 - q.x0, hw: q.hw, y: q.y, dir: 1, acc: [12, 16, 20, 24][n], on: [1.5, 1.8, 2.0, 2.2][n], off: [4.8, 3.9, 3.3, 2.8][n], warn: 1.1, phase: 0, shelters: q.rocks.map((x) => ({ u: x - q.x0, w: 2.0 })) });
