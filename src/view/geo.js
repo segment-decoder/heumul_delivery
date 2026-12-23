@@ -31,7 +31,7 @@ export class Geo {
         const q = [0, 0, 0]; q[ax] = sgn * H[ax]; q[ua] = u * us; q[va] = v;
         const k = q.map((x, i) => Math.max(-I[i], Math.min(I[i], x))), n = q.map((x, i) => x - k[i]);
         // 모서리 줄은 45도 방향으로 눌러 굴린다
-        const e = [q[ua] !== k[ua], q[va] !== k[va]]; let nn;
+        const e = [Math.abs(q[ua] - k[ua]) > 1e-6, Math.abs(q[va] - k[va]) > 1e-6]; let nn;
         if (r <= 0.001) nn = [0, 0, 0].map((_, i) => (i === ax ? sgn : 0));
         else { nn = [0, 0, 0]; nn[ax] = sgn; if (e[0]) nn[ua] = Math.sign(q[ua]); if (e[1]) nn[va] = Math.sign(q[va]); }
         const l = Math.hypot(...nn); nn = nn.map((x) => x / l);

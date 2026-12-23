@@ -102,7 +102,7 @@ export function buildTown() {
   const p = L.plaza; P(p.x0, p.x1, 7.2, p.z0, p.z1); rail(p.x0, p.x1 - 0.4, p.z0 - 0.35, p.z0, 1.4, 8.0); rail(p.x0, p.x1 - 0.4, p.z1, p.z1 + 0.35, 1.4, 8.75, '#f0b9a8'); g.box(p.x1 - 0.15, 3.3, -31.65, 0.7, 7.3, 6.6, '#9d9486', MAT.stone, { r: 0.06, seg: 1 });
   const br = L.bridge, f = L.far; P(f.x0, f.x1, 7.2, f.z0, f.z1); rail(f.x0 + 0.35, f.x1, f.z0 - 0.35, f.z0, 1.4, 8.0); rail(f.x0 + 0.35, f.x1, f.z1, f.z1 + 0.35, 1.4, 8.75, '#b9d9e8'); g.box(f.x0 + 0.15, 3.3, -31.65, 0.7, 7.3, 6.4, '#9d9486', MAT.stone, { r: 0.06, seg: 1 });
   for (const [x, z1x] of [[p.x1 - 0.18, p.z1], [f.x0 + 0.18, f.z1]]) for (const [za, zb] of [[br.z + br.open, z1x], [p.z0, br.z - br.open]]) g.box(x, 7.72, (za + zb) / 2, 0.36, 1.05, zb - za, '#fff', HAZ, { r: 0.04 });
-  for (const x of [p.x1 - 0.18, f.x0 + 0.18]) for (const sz of [-1, 1]) { const z = br.z + sz * (br.open + 0.2); g.cyl(x, 7.1, z, 0.17, 2.7, '#8a5f3f', MAT.wood, 16, { r1: 0.14 }); g.lathe(x, 9.78, z, [[0.17, 0], [0.19, 0.05], [0.17, 0.11], [0.13, 0.16], [0.07, 0.19], [0.001, 0.2]], '#c9654d', MAT.paint, 18); for (let i = 0; i < 4; i++) g.lathe(x, 8.95 + i * 0.07, z, [[0.16, 0], [0.19, 0.035], [0.16, 0.07]], '#c8ad80', MAT.cloth, 16); }
+  for (const x of [p.x1 - 0.18, f.x0 + 0.18]) for (const sz of [-1, 1]) { const z = br.z + sz * (br.open + 0.2); g.cyl(x, 7.1, z, 0.17, 2.7, '#8a5f3f', MAT.wood, 26, { r1: 0.14 }); g.lathe(x, 9.77, z, [[0.13, 0], [0.165, 0.004], [0.184, 0.02], [0.192, 0.045], [0.188, 0.075], [0.172, 0.11], [0.146, 0.145], [0.108, 0.175], [0.06, 0.194], [0.001, 0.2]], '#c9654d', MAT.paint, 36); for (let i = 0; i < 4; i++) g.lathe(x, 8.95 + i * 0.07, z, [[0.158, -0.002], [0.180, 0.006], [0.194, 0.022], [0.198, 0.036], [0.194, 0.050], [0.180, 0.066], [0.158, 0.074]], '#c8ad80', MAT.cloth, 30); }
   { // 현관 비탈
     const S = L.slope, len = Math.hypot(8, 2.2), ang = Math.atan2(2.2, 8); g.tf([43 + 0.3 * Math.sin(ang), 8.3 - 0.3 * Math.cos(ang), -31.65], [0, 0, ang], () => { g.box(0, 0, 0, len + 0.04, 0.6, S.z1 - S.z0, '#d6cbb8', MAT.path, { r: 0, seg: 0.8, skip: '-y' }); for (let i = -7; i <= 7; i++) g.box(i * 0.55, 0.303, 0, 0.07, 0.012, S.z1 - S.z0 - 0.5, '#b6ab9a', MAT.concrete, { r: 0, skip: '-y' }); });
     for (const z of [S.z0 - 0.175, S.z1 + 0.175]) for (let i = 0; i < 4; i++) { const x0 = S.x0 + i * 2.05, y1 = 8.05 + i * 0.55; g.box(x0 + 1.03, (y1 + 5) / 2, z, 2.06, y1 - 5, 0.35, i % 2 ? '#f4d9a0' : '#f0b9a8', MAT.plaster, { r: 0.04, seg: 1 }); g.box(x0 + 1.03, y1 + 0.04, z, 2.12, 0.1, 0.48, edge, MAT.concrete, { r: 0.03 }); }
@@ -123,7 +123,7 @@ export function buildTown() {
     for (const sx of [-2.1, 0, 2.1]) { g.push(new T.Matrix4().makeTranslation(sx, 4.4, 0)); windowUnit(g, 1.2, 1.3, () => 0.32, 1); g.pop(); }
     g.tf([0, 3.42, 0.95], [0.3, 0, 0], () => { g.box(0, 0, 0, 3.9, 0.09, 2.0, '#e06a52', MAT.metal, { r: 0.03 }); }); for (const sx of [-1.75, 1.75]) g.tube([[sx, 2.6, 0.05], [sx, 3.18, 1.6]], 0.035, '#f4efe2', MAT.paint, 6);
     g.box(1.72, 1.35, 0.13, 0.2, 0.32, 0.08, '#e9e9e6', MAT.paint, { r: 0.02 }); g.box(1.72, 1.4, 0.18, 0.09, 0.09, 0.03, '#d2452f', MAT.paint, { r: 0.02 }); g.box(-1.75, 1.45, 0.14, 0.5, 0.36, 0.2, '#d2452f', MAT.paint, { r: 0.04 }); g.box(-1.75, 1.54, 0.25, 0.34, 0.04, 0.02, '#4a1a14', MAT.paint, { r: 0 });
-    for (const sx of [-1.62, 1.62]) { g.box(sx, 2.32, 0.14, 0.1, 0.1, 0.16, '#444', MAT.paint, { r: 0.01 }); g.lathe(sx, 2.18, 0.26, [[0.001, 0], [0.09, 0.03], [0.12, 0.12], [0.07, 0.2]], '#ffe7b8', MAT.glow, 10); }
+    for (const sx of [-1.62, 1.62]) { g.box(sx, 2.32, 0.14, 0.1, 0.1, 0.16, '#444', MAT.paint, { r: 0.01 }); g.lathe(sx, 2.18, 0.26, Array.from({ length: 11 }, (_, i) => { const a = i / 10 * Math.PI; return [Math.max(0.001, Math.sin(a) * 0.115), 0.1 - Math.cos(a) * 0.115]; }), '#ffe7b8', MAT.glow, 24); }
     g.pop();
     for (const [px, pz] of [[50.9, -34.0], [50.3, -34.05], [51.0, -29.3], [50.35, -29.35]]) pot(g, px, 9.4, pz, R, ctx.leaves(g), { s: 1.3 });
   }
@@ -177,7 +177,7 @@ export function buildTown() {
   }
   // 전망 데크 난간 살(위 마당 서쪽 끝, 줄무늬 구간은 비워 둔다)
   // 등불 가로등
-  for (const [x, z, y, r] of [[3.98, -18.78, 8.4, 0], [16.35, -30.05, 7.2, 1], [38.6, -29.25, 7.2, 1], [47.5, -34.1, 9.4, 1]]) { g.cyl(x, y, z, 0.07, 3.1, '#3e5a5e', MAT.paint, 8, { r1: 0.05, seg: 2 }); g.lathe(x, y, z, [[0.16, 0], [0.16, 0.12], [0.09, 0.3]], '#3e5a5e', MAT.paint, 10); g.lathe(x, y + 3.08, z, [[0.05, 0], [0.12, 0.05], [0.17, 0.32], [0.14, 0.34]], '#fff0cf', MAT.glow, 10); g.lathe(x, y + 3.4, z, [[0.23, 0.0], [0.2, 0.06], [0.06, 0.18], [0.03, 0.26], [0.001, 0.28]], '#3e5a5e', MAT.paint, 10); }
+  for (const [x, z, y, r] of [[3.98, -18.78, 8.4, 0], [16.35, -30.05, 7.2, 1], [38.6, -29.25, 7.2, 1], [47.5, -34.1, 9.4, 1]]) { g.cyl(x, y, z, 0.07, 3.1, '#3e5a5e', MAT.paint, 16, { r1: 0.05, seg: 2 }); g.lathe(x, y, z, [[0.17, 0], [0.17, 0.10], [0.15, 0.13], [0.11, 0.17], [0.09, 0.30], [0.075, 0.33]], '#3e5a5e', MAT.paint, 22); g.lathe(x, y + 3.08, z, [[0.05, 0], [0.12, 0.05], [0.17, 0.32], [0.14, 0.34]], '#fff0cf', MAT.glow, 22); g.lathe(x, y + 3.4, z, [[0.12, 0.0], [0.23, 0.0], [0.235, 0.015], [0.2, 0.06], [0.12, 0.12], [0.06, 0.18], [0.03, 0.26], [0.001, 0.28]], '#3e5a5e', MAT.paint, 24); }
   laundry(g, ctx.cloth(g), 6.2, 10.9, -28.2, 11.6, -28.0, R); laundry(g, ctx.cloth(g), -4.6, 8.9, -29.0, -8.8, -28.8, R);
 
   // ── 바닷가: 방파제, 등대, 배 ──

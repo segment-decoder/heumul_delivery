@@ -100,7 +100,7 @@ void cutaway(vec3 wp, vec2 px){
   if (uCut < 0.01) return;
   vec3 a = uEye, d = uFocus - a; float L = length(d); d /= L; float t = dot(wp - a, d); if (t > L - 2.0 || t < 0.0) return;
   float r = length(wp - a - d * t) / max(t / L, 0.05);
-  float k = smoothstep(1.25, 0.95, r) * smoothstep(L - 2.0, L - 2.6, t) * smoothstep(0.9, 0.5, (a + d * t).y - wp.y) * uCut;
+  float k = smoothstep(1.25, 0.95, r) * smoothstep(L - 2.0, L - 2.6, t) * smoothstep(0.62, 0.32, (a + d * t).y - wp.y) * uCut;
   if (k > bayer * 0.98 + 0.01) discard;
 }
 `;

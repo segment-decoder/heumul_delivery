@@ -46,8 +46,8 @@ export function acUnit(g, x, y, z, ry) {
 }
 export function pot(g, x, y, z, R, leaves, o = {}) {
   const k = R(), s = o.s ?? 0.8 + R() * 0.5;
-  if (k < 0.45) { g.lathe(x, y, z, [[0.001, 0], [0.24 * s, 0], [0.33 * s, 0.26 * s], [0.36 * s, 0.27 * s], [0.36 * s, 0.31 * s], [0.31 * s, 0.31 * s], [0.30 * s, 0.25 * s], [0.001, 0.25 * s]], '#7d2c25', MAT.paint, 14); leaves?.push({ x, y: y + 0.27 * s, z, r: 0.32 * s, k: 'herb' }); } // 고무대야 텃밭
-  else { const c = ['#c4704a', '#e9e2d2', '#5d8fb0', '#d8a14a'][Math.floor(R() * 4)]; g.lathe(x, y, z, [[0.001, 0], [0.13 * s, 0], [0.19 * s, 0.3 * s], [0.22 * s, 0.31 * s], [0.22 * s, 0.37 * s], [0.18 * s, 0.37 * s], [0.17 * s, 0.31 * s], [0.001, 0.31 * s]], c, MAT.paint, 12); leaves?.push({ x, y: y + 0.34 * s, z, r: 0.27 * s, k: R() < 0.55 ? 'flower' : 'herb' }); }
+  if (k < 0.45) { g.lathe(x, y, z, [[0.001, 0], [0.24 * s, 0], [0.33 * s, 0.26 * s], [0.36 * s, 0.27 * s], [0.36 * s, 0.31 * s], [0.31 * s, 0.31 * s], [0.30 * s, 0.25 * s]], '#7d2c25', MAT.paint, 26); g.lathe(x, y, z, [[0.302 * s, 0.258 * s], [0.2 * s, 0.275 * s], [0.001, 0.28 * s]], '#3a2a1e', MAT.rock, 14); leaves?.push({ x, y: y + 0.27 * s, z, r: 0.32 * s, k: 'herb' }); } // 고무대야 텃밭
+  else { const c = ['#c4704a', '#e9e2d2', '#5d8fb0', '#d8a14a'][Math.floor(R() * 4)]; g.lathe(x, y, z, [[0.001, 0], [0.13 * s, 0], [0.19 * s, 0.3 * s], [0.22 * s, 0.31 * s], [0.22 * s, 0.37 * s], [0.18 * s, 0.37 * s], [0.17 * s, 0.31 * s]], c, MAT.paint, 22); g.lathe(x, y, z, [[0.178 * s, 0.318 * s], [0.12 * s, 0.335 * s], [0.001, 0.34 * s]], '#3a2a1e', MAT.rock, 12); leaves?.push({ x, y: y + 0.34 * s, z, r: 0.27 * s, k: R() < 0.55 ? 'flower' : 'herb' }); }
 }
 
 export function laundry(g, cl, x0, y, z0, x1, z1, R) {
