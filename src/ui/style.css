@@ -54,7 +54,7 @@ button:focus-visible,input:focus-visible{outline:calc(var(--u)*.45) solid var(--
 #paper hr{border:0;border-top:calc(var(--u)*.3) dashed #8d847a;margin:.62em 0}
 #paper dl{display:grid;grid-template-columns:auto 1fr;gap:.14em 1.1em;margin:0}
 #paper dt{color:#6b625a;white-space:nowrap}
-#paper dd{margin:0;text-align:right;font-weight:700}
+#paper dd{margin:0;text-align:right;font-weight:700;word-break:keep-all}
 #paper .big{display:flex;justify-content:space-between;align-items:baseline;gap:.6em;margin:.1em 0}
 #paper .big span{color:#6b625a;white-space:nowrap}
 #paper .big strong{font:400 calc(var(--u)*6.4)/1.04 "Black Han Sans",sans-serif;text-align:right}
