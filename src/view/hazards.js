@@ -81,7 +81,7 @@ class RideView {
   tick(g) { const h = g.ride || this.h, p = h.pos; this.L.set([p[0], p[1], p[2], h.q.x, h.q.y, h.q.z, h.q.w]); this.ring = h.bell > 0 && h.st === 'A' ? 1 : Math.max(0, (this.ring || 0) - 0.03); }
   render(al, t, g, w) { const o = this.L.at(al); this.g.position.set(o[0], o[1], o[2]); this.g.quaternion.set(o[3], o[4], o[5], o[6]).normalize(); if (this.bell) this.bell.rotation.x = Math.sin(t * 22) * 0.5 * (this.ring || 0);
     // 카메라가 지붕 너머로 안을 들여다봐야 하면 지붕이 투명해진다
-    if (this.roof && w) { const e = w.stage.cam.position, f = w.focus, k = f && e.y - o[1] > 3.1 && o[0] - e.x < 13 && e.x < o[0] + 2.5 && f.x > o[0] - 3.1 && !w.cine ? 0 : 1; this.rk = (this.rk ?? 1) + (k - (this.rk ?? 1)) * 0.10; for (const m of this.roof) m.material.uniforms.uFade.value = this.rk; } }
+    if (this.roof && w) { const e = w.stage.cam.position, f = w.focus, k = f && e.y - o[1] > 3.1 && o[0] - e.x < 13 && e.x < o[0] + 2.5 && f.x > o[0] - 3.1 && !w.cine || g && /ending|receipt/.test(g.phase) && Math.abs(e.x - o[0]) < 7 ? 0 : 1; this.rk = (this.rk ?? 1) + (k - (this.rk ?? 1)) * 0.10; for (const m of this.roof) m.material.uniforms.uFade.value = this.rk; } }
 }
 
 // ── 배달 오토바이 ─────────────────
