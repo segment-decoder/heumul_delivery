@@ -9,7 +9,7 @@ export const frame = (ax, ox, oz) => { const { f, r } = FR[ax]; return { ax, f, 
 const mod = (a, n) => ((a % n) + n) % n;
 // 켜졌다 꺼지는 박자. t=0부터 off초 쉬고 on초 분다. warn초 전부터 낌새가 보인다.
 // 한 사람이 감당하는 무게. 무거운 물건일수록 바람과 모래에 덜 밀린다
-const heft = (g) => clamp(1.2 - g.cargo.mass / g.players.length / 75, g.dragging ? 0.16 : 0.3, 1.1);
+const heft = (g) => { let k = 1; for (const p of g.players) if (p.grips) k = Math.min(k, p.speedK); return clamp(1.2 - g.cargo.mass / g.players.length / 75, g.dragging ? 0.16 : 0.3, 1.1) * clamp(k / 0.62, 0.4, 1); }; // 무거워서 느릿느릿 걸을수록 발을 땅에 박고 버틴다
 const pulse = (t, c) => { const p = mod(t - (c.phase || 0), c.on + c.off); return p < c.off ? { k: 0, warn: clamp((p - (c.off - c.warn)) / c.warn, 0, 1), p } : { k: smooth(0, 0.28, p - c.off) * (1 - smooth(c.on - 0.25, c.on, p - c.off)), warn: 1, p }; };
 const calm = (c, t0, t1) => { for (let t = t0; t <= t1; t += 0.1) if (pulse(t, c).k > 0.1) return false; return true; };
 
@@ -22,7 +22,7 @@ class Haz {
 // 바람: 구역 안의 모두를 한쪽으로 민다. 바위 뒤(shelter)는 안전하다.
 export class Wind extends Haz {
   constructor(g, c) { super(g, 'wind', c); this.k = 0; this.warn = 0; }
-  cover(x, z) { const [u, v] = this.F.uv(x, z); return this.c.shelters.some((s) => Math.abs(u - s.u) < s.w && v * this.c.dir < 0.75); }
+  cover(x, z) { const [u, v] = this.F.uv(x, z); return this.c.shelters.some((s) => Math.abs(u - s.u) < s.w && v * this.c.dir < 1.15); }
   step(dt, g) {
     const c = this.c, b = pulse(g.now, c), was = this.k; this.k = b.k; this.warn = b.warn; if (b.warn > 0 && !this._w) { this._w = true; g.emit({ t: 'windWarn' }); } if (b.warn === 0) this._w = false; if (was === 0 && b.k > 0) g.emit({ t: 'windOn', dur: c.on });
     if (b.k <= 0) return; const a = c.acc * b.k * c.dir, R = this.F.r, inz = (x, y, z) => { const [u, v] = this.F.uv(x, z); return u > 0 && u < c.len && Math.abs(v) < c.hw + 1.2 && y > c.y - 0.5 && y < c.y + 5 && !this.cover(x, z); };
@@ -125,9 +125,10 @@ export class Belt extends Haz {
   }
   step(dt, g) {
     const c = this.c, R = this.F.r; for (const it of this.items) {
+      const q = g.dragging && g.phase === 'carry' ? g.cargo?.root.body.worldCom() : null, on = q && Math.abs(q.x - it.home.x) < it.hx + 0.6 && Math.abs(q.z - it.home.z) < it.hz + 0.6; it.hv = (it.hv ?? 1) + ((on ? c.on ? 0.4 : 0.5 : 1) - (it.hv ?? 1)) * 0.08; // 끌어야 할 만큼 무거운 것이 올라오면 벨트도 모래도 버거워서 느려진다
       if (c.on) { const b = pulse(g.now, { ...c, phase: it.l.phase }); if (b.k > 0 && it.k === 0) g.emit({ t: 'pour', pos: it.home, dur: c.on }); if (b.warn > 0 && !it.w) g.emit({ t: 'pourWarn', pos: it.home }); it.w = b.warn > 0; it.k = b.k; it.warn = b.warn; }
-      else { const q = g.dragging && g.phase === 'carry' ? g.cargo?.root.body.worldCom() : null, on = q && Math.abs(q.x - it.home.x) < it.hx + 0.6 && Math.abs(q.z - it.home.z) < it.hz + 0.6; it.k += ((on ? 0.5 : 1) - it.k) * 0.08; } // 끌어야 할 만큼 무거운 것이 올라오면 벨트도 버거워서 느려진다
-      it.body.setTranslation(it.home, false); const v = c.speed * it.l.dir * it.k; it.body.setLinvel({ x: R[0] * v, y: 0, z: R[1] * v }, true);
+      else it.k = it.hv;
+      it.body.setTranslation(it.home, false); const v = c.speed * it.l.dir * it.k * (c.on ? it.hv : 1); it.body.setLinvel({ x: R[0] * v, y: 0, z: R[1] * v }, true);
       if (c.push && it.k > 0) { // 쏟아지는 모래가 몸을 때린다
         for (const p of g.players) if (p.state === 'walk' && Math.abs(p.pos.x - it.home.x) < it.hx + 0.2 && Math.abs(p.pos.z - it.home.z) < it.hz && Math.abs(p.pos.y - it.home.y) < 3) p.body.applyImpulse({ x: R[0] * it.l.dir * c.push * 50 * it.k * dt * (p.grips ? heft(g) : 1), y: 0, z: R[1] * it.l.dir * c.push * 50 * it.k * dt * (p.grips ? heft(g) : 1) }, true);
         const cg = g.cargo; if (cg && g.phase === 'carry') { const q = cg.root.body.worldCom(), h = heft(g); if (Math.abs(q.x - it.home.x) < it.hx + 0.3 && Math.abs(q.z - it.home.z) < it.hz + 0.2 && Math.abs(q.y - it.home.y) < 3) for (const b of cg.parts) b.body.applyImpulse({ x: R[0] * it.l.dir * c.push * 0.8 * h * b.m * it.k * dt, y: cg.lift > 0 ? -9 * b.m * it.k * dt : 0, z: R[1] * it.l.dir * c.push * 0.8 * h * b.m * it.k * dt }, true); }

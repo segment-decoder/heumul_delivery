@@ -340,6 +340,8 @@ export function glassMaterial(refrTex) {
       vec3 c = bg * tint * (1.0 - fr * 0.85); vec3 r = reflect(-V, N); float ins = insideWh(vP); c += skyRefl(r, 0.04) * fr * mix(0.95, 0.35, ins) * mix(1.0, 0.38, smoothstep(0.35, 0.0, nv)); c += sunSpec(N, V, 0.13, vec3(0.06)) * uSunCol * sh * 1.2;
       // 창틀 모양 반사 한 줄기: 유리라는 걸 읽게 해 준다
       float win = smoothstep(0.86, 0.90, dot(r, normalize(vec3(-0.45, 0.62, 0.64)))); c += win * vec3(0.75, 0.82, 0.92) * 0.55 * mix(1.0, 0.5, ins);
+      // 밤거리: 양옆 네온이 유리 가장자리와 배에 세로줄로 맺힌다 (어두운 데서도 유리의 모양이 읽힌다)
+      if (uLv > 0.5) { float o = 1.0 - ins, L = exp(-pow((vn.x + 0.66) / 0.055, 2.0)), Rr = exp(-pow((vn.x - 0.58) / 0.075, 2.0)), up = smoothstep(-0.75, 0.1, vn.y); vec3 cA = vec3(1.0, 0.34, 0.78), cB = vec3(0.30, 0.86, 1.0); c += o * up * (cA * L * 0.62 + cB * Rr * 0.46); c += o * pow(1.0 - nv, 2.6) * mix(cA, cB, smoothstep(-0.5, 0.5, vn.x)) * 0.55; }
       { float lip = smoothstep(2.115, 2.125, vO.y); vec3 gd = vec3(0.95, 0.60, 0.16); vec3 gc = gd * (ambAt(vP, N) * 0.55 + uSunCol * 0.10 * sh * sat(dot(N, uSunDir))) + gd * skyRefl(r, 0.2) * 0.65 + sunSpec(N, V, 0.2, gd) * uSunCol * sh; c = mix(c, gc, lip * (1.0 - uFrag * 0.4)); } // 금테
       c = mix(c, ambAt(vP, N) * 0.9 + uSunCol * 0.12 * sh, frost * 0.5); c = mix(c, vec3(1.35, 1.42, 1.45) * (0.45 + 0.4 * sh), line * 0.9);
       if (uPuff > 0.0) c += pow(1.0 - nv, 2.5) * vec3(0.55, 0.78, 1.0) * uPuff * 0.45; c += vec3(1.0, 0.72, 0.2) * uGlow * (pow(1.0 - nv, 2.0) * 1.2 + 0.05);
