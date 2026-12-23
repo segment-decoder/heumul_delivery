@@ -154,6 +154,6 @@ export class CharacterView {
     a.geo.attributes.position.needsUpdate = true; a.geo.attributes.normal.needsUpdate = true;
   }
   headPos(al, out) { out.copy(this.prev[2].p).lerp(this.cur[2].p, al); out.y += 0.62; return out; }
-  dispose() { this.scene.remove(this.group); }
+  dispose() { this.scene.remove(this.group); this.mesh.skeleton.dispose(); for (const a of this.arms) a.geo.dispose(); for (const m of [this.mat, this.armMat]) { m.userData.depth?.dispose(); m.dispose(); } }
 }
 void _e;

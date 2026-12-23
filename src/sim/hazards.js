@@ -75,6 +75,8 @@ export class Swing extends Haz {
 }
 
 // 쿵돌이: 떨다가 쿵 내려찍는 돌머리. 사람은 납작해지고, 물건은 머리로 받친다.
+// 발 밑에 물건 끄트머리가 끼어 있으면 돌발을 벽으로 만들지 않는다 (끼인 물건이 튕겨 나가 단번에 박살나지 않게)
+const touchesCargo = (g, it, c) => { const cg = g.cargo; if (!cg || g.phase !== 'carry') return false; let hit = false; const [hu, hv] = c.half, sh = new g.R.Cuboid(...(c.ax === 'z' ? [hv + 0.06, 1.4, hu + 0.06] : [hu + 0.06, 1.4, hv + 0.06])); g.world.intersectionsWithShape({ x: it.x, y: it.floor + 1.4, z: it.z }, { x: 0, y: 0, z: 0, w: 1 }, sh, (col) => { if (cg.colOwner.has(col.handle)) hit = true; return !hit; }); return hit; };
 export class Stomp extends Haz {
   constructor(g, c) {
     super(g, 'stomp', c); this.T = c.up + c.warn + c.fall + c.down + c.rise; const [hu, hv] = c.half, R = g.R;
@@ -90,7 +92,7 @@ export class Stomp extends Haz {
       if (it.st === 'fall' && was !== 'fall') { it.floor = c.y; it.sq = false; }
       if (it.st === 'up' || it.st === 'warn') { it.y = top; it.col.setEnabled(false); }
       else if (it.st === 'fall') { const k = (t - b) / c.fall, y = top - c.hi * k * k; if (!it.sq && y < c.y + 1.9) { it.sq = true; const cg = g.cargo, q = cg?.root.body.worldCom(); if (cg && g.phase === 'carry' && inU(q.x, q.z, 0.35)) { let tp = -9; for (const [h] of cg.colOwner) { const cl = g.world.getCollider(h), pr = cl?.projectPoint({ x: q.x, y: c.y + 9, z: q.z }, true); if (pr) tp = Math.max(tp, pr.point.y); } it.floor = clamp(tp, c.y + 0.35, c.y + 3); g.smack({ x: q.x, y: it.floor, z: q.z }, 3, { x: 0, y: -1, z: 0 }, 0, c.dv, 0); } for (const p of g.players) if (inU(p.pos.x, p.pos.z, 0.12) && p.state !== 'gone' && it.floor < c.y + 1.3) g.flatten(p, c.fall * (1 - k) + c.down + 0.5); } it.y = Math.max(y, it.floor); }
-      else if (it.st === 'down') { it.y = it.floor; if (was === 'fall') { g.emit({ t: 'stomp', pos: { x: it.x, y: it.floor, z: it.z } }); it.block = it.floor < c.y + 0.1 && !g.players.some((p) => p.state !== 'flat' && inU(p.pos.x, p.pos.z, 0.36)); it.col.setEnabled(it.block); } }
+      else if (it.st === 'down') { it.y = it.floor; if (was === 'fall') { g.emit({ t: 'stomp', pos: { x: it.x, y: it.floor, z: it.z } }); it.block = it.floor < c.y + 0.1 && !touchesCargo(g, it, c) && !g.players.some((p) => p.state !== 'flat' && inU(p.pos.x, p.pos.z, 0.36)); it.col.setEnabled(it.block); } }
       else { const k = (t - e) / c.rise; it.y = it.floor + (top - it.floor) * smooth(0, 1, k); if (k > 0.35) it.col.setEnabled(false); }
       it.body.setNextKinematicTranslation({ x: it.x, y: it.y + 1.4, z: it.z });
     }
@@ -104,12 +106,12 @@ export class Twister extends Haz {
   step(dt, g) {
     const c = this.c; for (const it of this.items) {
       it.v = this.vAt(it, g.now); const p = this.F.at(it.l.u, it.v); it.x = p[0]; it.z = p[1]; it.y = g.lv.project(p[0], p[1]).y; if (!dt) continue;
-      for (const pl of g.players) { if (pl.state === 'gone') continue; const dx = pl.pos.x - it.x, dz = pl.pos.z - it.z, d = Math.hypot(dx, dz) || 1e-3; if (d > c.r * 1.7 || pl.pos.y > it.y + 4) continue; const k = 1 - smooth(c.r * 0.7, c.r * 1.7, d), a = 50 * dt; pl.body.applyImpulse({ x: (-dz / d * 16 - dx / d * 9) * k * a, y: 0, z: (dx / d * 16 - dz / d * 9) * k * a }, true); if (d < c.r * 0.72 && g.now - (pl.spunT ?? -9) > 2) { pl.spunT = g.now; g.bop(pl, -dz / d * 3.4, 6.4, dx / d * 3.4); g.emit({ t: 'spun', pos: { x: it.x, y: it.y, z: it.z } }); } }
+      for (const pl of g.players) { if (pl.state === 'gone') continue; const dx = pl.pos.x - it.x, dz = pl.pos.z - it.z, d = Math.hypot(dx, dz) || 1e-3; if (d > c.r * 1.7 || pl.pos.y > it.y + 4) continue; const k = 1 - smooth(c.r * 0.7, c.r * 1.7, d), held = pl.grips && g.dragging, a = 50 * dt * (held ? 0.35 : 1); /* 아주 무거운 것을 붙잡고 있으면 닻처럼 버틴다 */ pl.body.applyImpulse({ x: (-dz / d * 16 - dx / d * 9) * k * a, y: 0, z: (dx / d * 16 - dz / d * 9) * k * a }, true); if (!held && d < c.r * 0.72 && g.now - (pl.spunT ?? -9) > 2) { pl.spunT = g.now; g.bop(pl, -dz / d * 3.4, 6.4, dx / d * 3.4); g.emit({ t: 'spun', pos: { x: it.x, y: it.y, z: it.z } }); } }
       const cg = g.cargo; if (!cg || g.phase !== 'carry' || !cg.touched) continue; const q = cg.root.body.worldCom(), dx = q.x - it.x, dz = q.z - it.z, d = Math.hypot(dx, dz) || 1e-3; if (d > c.r * 1.6 || q.y > it.y + 3.6) continue;
-      const k = 1 - smooth(c.r * 0.6, c.r * 1.6, d), m = clamp(45 / cg.mass, 0.55, 1.15), up = q.y - it.y < 2.2 ? 18 * cg.gScale * 0.55 + 12 * m : 6; for (const b of cg.parts) b.body.applyImpulse({ x: (-dz / d * 13 - dx / d * 7) * k * m * b.m * dt, y: up * k * b.m * dt, z: (dx / d * 13 - dz / d * 7) * k * m * b.m * dt }, true); cg.root.body.applyTorqueImpulse({ x: 0, y: cg.root.I.y * 9 * k * m * dt, z: 0 }, true); if (k > 0.5 && g.now - (it.sp ?? -9) > 1.5) { it.sp = g.now; g.emit({ t: 'spun', pos: { x: it.x, y: it.y, z: it.z } }); }
+      const k = 1 - smooth(c.r * 0.6, c.r * 1.6, d), m = clamp(45 / cg.mass, 0.3, 1.15), up = q.y - it.y < 2.2 ? 18 * cg.gScale * 0.55 + 12 * m : 6; for (const b of cg.parts) b.body.applyImpulse({ x: (-dz / d * 13 - dx / d * 7) * k * m * b.m * dt, y: up * k * b.m * dt, z: (dx / d * 13 - dz / d * 7) * k * m * b.m * dt }, true); cg.root.body.applyTorqueImpulse({ x: 0, y: cg.root.I.y * 9 * k * m * dt, z: 0 }, true); if (k > 0.5 && g.now - (it.sp ?? -9) > 1.5) { it.sp = g.now; g.emit({ t: 'spun', pos: { x: it.x, y: it.y, z: it.z } }); }
     }
   }
-  gates() { const c = this.c; return this.items.map((it) => ({ s0: this.sOf(it.l.u - c.r - 0.5), s1: this.sOf(it.l.u + c.r + 0.2), group: true, side: 0, ok(t0, t1) { const n = this.now(); for (const sd of [1, -1]) { let good = true; for (let t = t0; t <= t1 && good; t += 0.1) if (this.vAt(it, n + t) * sd > 0.35) good = false; if (good) { this.side = sd; return true; } } return false; }, now: () => this.g.now, vAt: this.vAt })); } // 회오리가 저쪽에 가 있는 동안 반대쪽으로 돌아간다
+  gates() { const c = this.c; return this.items.map((it) => ({ s0: this.sOf(it.l.u - c.r - 0.5), s1: this.sOf(it.l.u + c.r + 0.2), group: true, anchor: true, side: 0, ok(t0, t1) { const n = this.now(); for (const sd of [1, -1]) { let good = true; for (let t = t0; t <= t1 && good; t += 0.1) if (this.vAt(it, n + t) * sd > 0.35) good = false; if (good) { this.side = sd; return true; } } return false; }, now: () => this.g.now, vAt: this.vAt })); } // 회오리가 저쪽에 가 있는 동안 반대쪽으로 돌아간다
 }
 
 // 저절로 흐르는 바닥: 시장 벨트(늘 흐름), 모래 폭포(박자 맞춰 쏟아짐)

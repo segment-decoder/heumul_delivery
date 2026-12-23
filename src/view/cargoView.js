@@ -49,7 +49,7 @@ export class CargoView {
     u.uDefO.value.setFromMatrixPosition(M[0]); u.uCrack.value = this.crack; u.uFlash.value = this.flash; u.uRip.value = this.rip * (this.combo.adj.id === 'bouncy' ? 1 : 0.15); u.uRipT.value = this.t || 0;
   }
   topY() { return this.cur.length ? this.cur.reduce((m, c) => Math.max(m, c.p.y), -1e9) : 0; }
-  dispose() { this.scene.remove(this.group); this.mat.dispose(); this.furMat?.dispose(); this.eyeMat.dispose(); }
+  dispose() { this.scene.remove(this.group); this.mesh.skeleton?.dispose(); this.mat.userData.depth?.dispose(); this.mat.dispose(); this.furMat?.dispose(); this.eyeMat.dispose(); }
 
   // 지금 자세 그대로 조각낸다. 조각은 안쪽이 하얀 도자기 껍데기.
   fracture() {
