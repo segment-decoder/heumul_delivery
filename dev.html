@@ -1,7 +1,0 @@
-<!DOCTYPE html><meta charset="utf-8"><title>dev</title><style>html,body{margin:0;background:#222}canvas{display:block;width:100vw;height:100vh}</style><canvas id="c"></canvas>
-<script type="module">
-import * as T from './vendor/three.module.js'; import { World } from './src/view/world.js'; import { U } from './src/view/glsl.js';
-const q = new URLSearchParams(location.search); window.T = T; window.U = U;
-try { const w = window.W = new World(document.getElementById('c'), { msaa: +(q.get('msaa') ?? 0), preserve: true, staticShadow: +(q.get('sh') ?? 2048) }); w.stage.resize(innerWidth, innerHeight, +(q.get('dpr') ?? 1)); const t0 = performance.now(); await w.build((k) => { window.prog = k; }); console.log('build ms', Math.round(performance.now() - t0));
-window.shot = (p, t, fov = 42, time = 3) => { const c = w.stage.cam; c.position.set(...p); c.fov = fov; c.updateProjectionMatrix(); c.lookAt(...t); c.updateMatrixWorld(); U.uTime.value = time; U.uFocus.value.set(...t); const a = performance.now(); w.stage.render(w.dyn || [], new T.Vector3(...t)); w.stage.r.getContext().finish(); return Math.round(performance.now() - a); }; window.ready = true; } catch (e) { console.error(e.stack || e); window.ready = 'err'; }
-</script>

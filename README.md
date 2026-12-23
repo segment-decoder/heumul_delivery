@@ -1,1 +1,59 @@
-# heumul_delivery
+# 흐물 배달
+
+딱 봐도 어려워 보이는 물건을 흐물흐물 나르는 1~2인 협동 게임. 부사+형용사+명사로 뽑힌 물건을 들고
+창고에서 언덕 마을을 내려가, 흔들다리를 건너 고객 집 노란 발판에 3초 놓으면 성공이다.
+
+## 켜는 법
+
+```bash
+npm start
+```
+
+그다음 http://localhost:5173 를 연다. 따로 설치할 것은 없다(Node 18 이상).
+
+파일 하나로 묶어 더블클릭으로 열고 싶으면 `npm i --no-save esbuild` 를 한 번 하고 `npm run build`.
+`dist/heumul-delivery.html` 이 나온다.
+
+## 조작
+
+| | 걷기 | 점프 | 잡기(꾹) | 공동 포기(모두 2초) |
+|---|---|---|---|---|
+| 첫째 | W A S D | 스페이스 | F | R |
+| 둘째 | 방향키 | . | / | P |
+| 게임패드 | 왼쪽 막대 | A | X 또는 오른쪽 트리거 | Y |
+
+둘이 할 때 게임패드가 하나면 둘째가 쓴다. 휴대폰은 화면 버튼(혼자만). Esc 멈춤, M 소리.
+
+## 소리 바꾸기
+
+`assets/sound/이름.mp3` 를 같은 이름으로 덮어쓰면 그대로 바뀐다.
+
+- `scream0`, `oof0`, `strain0`, `gasp0`, `yay0` 은 첫째, `…1` 은 둘째 목소리
+- `say_*` 는 뽑기 때 단어를 읽는 아나운서
+- 지금 들어 있는 소리는 전부 `node tools/make-sounds.mjs` 로 만든 임시 소리다
+
+## 숫자와 글 바꾸기
+
+| 바꿀 것 | 파일 |
+|---|---|
+| 부사·형용사·명사와 성질 | `src/sim/words.js` |
+| 피해량·판정·한 판의 흐름 | `src/sim/game.js` |
+| 물건 모양의 충돌체와 무게 | `src/sim/cargo.js` |
+| 범인 고르는 규칙 | `src/sim/culprit.js` |
+| 영수증 한줄평 | `src/ui/lines.js` |
+| 지형 | `src/sim/level.js`(규칙), `src/view/town.js`(겉모습) |
+
+`src/sim` 은 화면 없이 도는 규칙이고, `src/view` 는 그것을 그리기만 한다. 같은 입력이면 늘 같은 결과가 나온다.
+
+## 시험
+
+```bash
+npm test
+```
+
+규칙 70가지를 확인하고, 180가지 조합을 혼자와 둘이서 봇으로 끝까지 배달해 본다(3분쯤).
+
+## 라이선스
+
+three.js(MIT)와 Rapier(Apache-2.0)는 `vendor/LICENSES.txt`, 글꼴 Black Han Sans·Do Hyeon·Galmuri11(OFL 1.1)은
+`assets/fonts/OFL.txt` 에 원문이 있다. 모양·무늬·소리는 전부 코드로 만들었다.
