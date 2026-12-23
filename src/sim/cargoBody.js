@@ -187,7 +187,7 @@ export class CargoBody {
       }
       // 뜬 물건은 천천히 똑바로 서려고 한다
       // (띄우는 힘이 머리 쪽에 걸린 풍선처럼)
-      this.up(_u); _v.set(0, 1, 0).cross(_u).multiplyScalar(-(this.root.I.x * 3.0 + (this.lift > 0 && !this.tied ? this.liftForce(nHeld) * 0.4 : 0)) * dt);
+      this.up(_u); _v.set(0, 1, 0).cross(_u).multiplyScalar(-(this.root.I.x * 3.0 + (this.lift > 0 && !this.tied ? this.liftForce(nHeld) * 0.95 : 0)) * dt);
       if (this.lift > 0) { const w = this.root.body.angvel(), k = this.root.I.x * 2.5 * dt; _v.x -= w.x * k; _v.z -= w.z * k; }
       this.root.body.applyTorqueImpulse(_v, true);
     }
