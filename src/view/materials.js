@@ -177,8 +177,8 @@ vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92
 
 // ── 젤리 몸 ─────────────────────────────────────────────
 export function jellyMaterial(color, o = {}) {
-  const uniforms = { uR: { value: o.arm ? 0.085 : 0.31 }, uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) }, uYaw: { value: 0 } };
-  const m = mk({ uniforms, defines: o.face ? { FACE: 1 } : {}, vertexShader: DYN_V, fragmentShader: COMMON + AMB + /* glsl */`
+  const uniforms = { uR: { value: o.arm ? 0.085 : 0.31 }, uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) }, uYaw: { value: 0 }, uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 } };
+  const m = mk({ uniforms, defines: o.face ? { FACE: 1, WOB: 1 } : { WOB: 1 }, vertexShader: DYN_V, fragmentShader: COMMON + AMB + /* glsl */`
     varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit, uYaw, uR, uPz, uJrOn; uniform vec4 uFace; uniform sampler2D uJr;
     float seg2(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * sat(dot(pa, ba) / dot(ba, ba))); }
     // 얼굴: 점 눈 두 개. 힘들면 > < , 놀라면 커지고 입이 벌어진다. 반환: x=검은 정도, y=눈빛
@@ -216,7 +216,7 @@ export function jellyMaterial(color, o = {}) {
       c = mix(c, vec3(1.6, 1.4, 1.2), uHit * 0.5);
       gl_FragColor = vec4(fogged(c, vP), 1.0);
     }` });
-  m.userData.u = uniforms; return m;
+  m.userData.u = uniforms; m.userData.depth = mk({ defines: { WOB: 1 }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: DEPTH_F, colorWrite: false }); return m;
 }
 
 // ── 배달 물건 ───────────────────────────────────────────

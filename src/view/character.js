@@ -35,7 +35,7 @@ const RING = 12, SEGS = 26;
 function makeArmGeo() { const g = new T.BufferGeometry(), n = (SEGS + 1) * (RING + 1); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3).setUsage(T.DynamicDrawUsage)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(n * 3), 3).setUsage(T.DynamicDrawUsage)); g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('mid', new T.Float32BufferAttribute(new Float32Array(n).fill(-1), 1));
   const I = []; for (let j = 0; j < SEGS; j++) for (let i = 0; i < RING; i++) { const a = j * (RING + 1) + i, b = a + 1, c = a + RING + 1, d = c + 1; I.push(a, b, d, a, d, c); } g.setIndex(I); g.boundingSphere = new T.Sphere(new T.Vector3(), 1e4); return g; }
 
-const _v = new T.Vector3(), _v2 = new T.Vector3(), _v3 = new T.Vector3(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _m = new T.Matrix4(), UP = new T.Vector3(0, 1, 0), _e = new T.Euler();
+const _v = new T.Vector3(), _v2 = new T.Vector3(), _v3 = new T.Vector3(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _m = new T.Matrix4(), _m2 = new T.Matrix4(), UP = new T.Vector3(0, 1, 0), _e = new T.Euler();
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrapPi = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
 export class CharacterView {
@@ -50,7 +50,7 @@ export class CharacterView {
     scene.add(this.group);
     this.st = { chest: V(), chestV: V(), head: V(), headV: V(), sq: 0, sqV: 0, yaw: 0, hyaw: 0, hyawV: 0, feet: [V(), V()], from: [V(), V()], swing: [1, 1], lift: 0 };
     this.prev = REST.map(() => ({ p: V(), q: new T.Quaternion(), s: V(1, 1, 1) })); this.cur = REST.map(() => ({ p: V(), q: new T.Quaternion(), s: V(1, 1, 1) }));
-    this.face = { blink: 0, squint: 0, gasp: 0, look: [0, 0] }; this.blinkT = 1 + idx; this.fresh = true; this.t = 0; this.shock = 0;
+    this.face = { blink: 0, squint: 0, gasp: 0, look: [0, 0] }; this.blinkT = 1 + idx; this.fresh = true; this.t = 0; this.shock = 0; this.fl = { k: 0, v: 0, p: 0 };
   }
   get casters() { return [this.mesh, ...this.arms.map((a) => a.mesh)]; }
   recoil(k = 1) { for (const a of this.arms) { a.slap = 0.42; a.slapK = k; } }
@@ -59,7 +59,7 @@ export class CharacterView {
 
   // 물리 한 틱마다 (1/60초). 흔들림을 여기서만 계산하니 프레임 속도와 상관없이 같은 모양이다.
   tick(p, dt, game) {
-    const s = this.st; this.t += dt;
+    const s = this.st; this.t += dt; { const f = this.fl, on = p.state === 'flat'; f.p = f.k; if (on) { f.k += (1 - f.k) * 0.5; f.v = 0; } else if (f.k || f.v) { f.v += (-f.k * 420 - f.v * 13) * dt; f.k += f.v * dt; if (Math.abs(f.k) < 0.002 && Math.abs(f.v) < 0.05) f.k = f.v = 0; } f.x = p.pos.x; f.y = p.pos.y - 0.9; f.z = p.pos.z; f.up = on ? 0.3 : (f.up || 0) * 0.8; }
     for (let i = 0; i < REST.length; i++) { this.prev[i].p.copy(this.cur[i].p); this.prev[i].q.copy(this.cur[i].q); this.prev[i].s.copy(this.cur[i].s); }
     for (const a of this.arms) { a.pp = a.press; a.press += ((p.grips ? 1 : 0) - a.press) * 0.3; a.pThick = a.thick; a.psh.copy(a.sh); for (let i = 0; i < NODES; i++) a.pn[i].copy(a.n[i]); }
     const fresh = this.fresh || p.teleported; p.teleported = false; this.fresh = false;
@@ -121,14 +121,20 @@ export class CharacterView {
     if (fresh) { this.prev.forEach((b, i) => { b.p.copy(c[i].p); b.q.copy(c[i].q); b.s.copy(c[i].s); }); for (const a of this.arms) { a.psh.copy(a.sh); a.pn.forEach((n, i) => n.copy(a.n[i])); } }
     // 표정
     const F = this.face; this.blinkT -= dt; if (this.blinkT < 0) this.blinkT = 1.6 + ((this.t * 7.3) % 1) * 3; const bl = this.blinkT < 0.13 ? 1 : 0; F.blink += (bl - F.blink) * 0.6; this.shock = Math.max(0, this.shock - dt);
-    const sq = p.cheer ? (Math.sin(this.t * 2.6 + this.idx) > -0.35 ? 1 : 0) : holding ? clamp((p.stretch - 0.35) * 1.7, 0, 1) : down ? 1 : this.arms[0].slap > 0 ? 1 : 0; F.squint += (sq - F.squint) * 0.3; F.gasp += ((this.shock > 0 || gone ? 1 : 0) - F.gasp) * 0.4;
+    const sq = p.state === 'flat' ? 1 : p.cheer ? (Math.sin(this.t * 2.6 + this.idx) > -0.35 ? 1 : 0) : holding ? clamp((p.stretch - 0.35) * 1.7, 0, 1) : down ? 1 : this.arms[0].slap > 0 ? 1 : 0; F.squint += (sq - F.squint) * 0.3; F.gasp += ((this.shock > 0 || gone ? 1 : 0) - F.gasp) * 0.4;
   }
 
   render(al, dt) {
     void dt; this.group.visible = true;
     for (let i = 0; i < REST.length; i++) { const a = this.prev[i], b = this.cur[i]; _v.copy(a.p).lerp(b.p, al); _q.copy(a.q).slerp(b.q, al); _v2.copy(a.s).lerp(b.s, al); this.bones[i].matrix.compose(_v, _q, _v2); this.bones[i].matrixWorldNeedsUpdate = true; }
     for (const a of this.arms) this._arm(a, al);
-    const u = this.mat.userData.u, F = this.face; u.uFace.value.set(F.blink, F.squint, F.gasp, 1); u.uYaw.value = this.st.yaw;
+    this._flat(al); const u = this.mat.userData.u, F = this.face; u.uFace.value.set(F.blink, F.squint, F.gasp, 1); u.uYaw.value = this.st.yaw;
+  }
+  // 쿵돌이에게 밟히면: 뒤로 벌렁 누운 채 부침개가 됐다가, 풍선처럼 볼록 되살아난다 (정점 셰이더의 uDef로 누른다)
+  _flat(al) {
+    const f = this.fl, k = f.p + (f.k - f.p) * al, us = [this.mat.userData.u, this.armMat.userData.u]; if (!k) { if (this._fl) { this._fl = false; this.mesh.userData.depthMat = null; for (const u of us) { u.uDef.value.identity(); u.uOff.value.set(0, 0, 0); } } return; } this._fl = true; this.mesh.userData.depthMat = this.mat.userData.depth;
+    const q = clamp(k, 0, 1), sy = k > 0 ? 1 - 0.875 * q : 1 - k * 0.55, sx = k > 0 ? 1 + 0.34 * q : 1 + k * 0.28, h = this.st.yaw, ax = _v.set(Math.cos(h), 0, -Math.sin(h)); _m.makeScale(sx, sy, sx).multiply(_m2.makeRotationAxis(ax, -Math.PI / 2 * Math.min(1, q * 1.15)));
+    for (const u of us) { u.uDef.value.setFromMatrix4(_m); u.uDefO.value.set(f.x, f.y, f.z); u.uOff.value.set(Math.sin(h) * 0.86 * q, f.up * q + 0.045 * q + 0.30 * sy * q, Math.cos(h) * 0.86 * q); }
   }
   _arm(a, al) {
     const P = this._p ||= Array.from({ length: NODES }, () => V()); for (let i = 0; i < NODES; i++) P[i].copy(a.pn[i]).lerp(a.n[i], al); P[0].copy(a.psh).lerp(a.sh, al);

@@ -34,14 +34,15 @@ export class Wind extends Haz {
 export class Crosser extends Haz {
   constructor(g, c) {
     super(g, c.kind, c); const pr = c.prof; let d = 0; this.P = pr.map((p, i) => { if (i) d += Math.hypot(p[0] - pr[i - 1][0], p[1] - pr[i - 1][1]); return { v: p[0], y: p[1], d }; }); this.len = d; this.T = d / c.speed;
-    this.items = c.lanes.map((l) => ({ l, v: 0, y: -40, d: 0, on: false, hit: 0, x: 0, z: 0, hop: 0 })); const tv = (v) => { for (let i = 1; i < this.P.length; i++) { const a = this.P[i - 1], b = this.P[i]; if ((v - a.v) * (v - b.v) <= 0) return (a.d + (b.d - a.d) * (v - a.v) / (b.v - a.v || 1)) / c.speed; } return 0; };
+    // 한 줄에 여럿이 앞뒤로 따라온다: 앞의 것이 끝까지 굴러간 뒤에야 처음으로 돌아가도록 나눠 맡는다
+    this.items = c.lanes.flatMap((l) => { const n = Math.ceil(this.T / l.period + 0.02); return Array.from({ length: n }, (_, k) => ({ ...l, period: l.period * n, phase: l.phase + l.period * k })); }).map((l) => ({ l, v: 0, y: -40, d: 0, on: false, hit: 0, x: 0, z: 0, hop: 0 })); const tv = (v) => { for (let i = 1; i < this.P.length; i++) { const a = this.P[i - 1], b = this.P[i]; if ((v - a.v) * (v - b.v) <= 0) return (a.d + (b.d - a.d) * (v - a.v) / (b.v - a.v || 1)) / c.speed; } return 0; };
     const w = c.hw + c.r, s = Math.sign(pr[0][0]); this.tin = tv(s * w); this.tout = tv(-s * w);
   }
   phase(it, t) { return mod(t - it.l.phase, it.l.period); }
   step(dt, g) {
     const c = this.c;
     for (const it of this.items) {
-      const t = this.phase(it, g.now), was = it.on; it.on = t < this.T; if (!it.on) { it.y = -40; it.hit = 0; it.hop = 0; it.near = false; continue; } if (!was) g.emit({ t: 'crossStart', kind: c.kind });
+      const t = this.phase(it, g.now), was = it.on; it.on = t < this.T; if (!it.on) { it.y = -40; it.hit = 0; it.hop = 0; it.near = false; continue; } if (!was) { const q = this.F.at(it.l.u, 0); g.emit({ t: 'crossStart', kind: c.kind, tin: this.tin, pos: { x: q[0], y: it.l.y ?? c.y ?? 0, z: q[1] } }); }
       it.d = t * c.speed; let i = 1; while (i < this.P.length - 1 && this.P[i].d < it.d) i++; const a = this.P[i - 1], b = this.P[i], k = (it.d - a.d) / (b.d - a.d || 1), sg = it.l.dir ?? 1;
       it.v = (a.v + (b.v - a.v) * k) * sg; it.y = a.y + (b.y - a.y) * k; it.dir = Math.sign(b.v - a.v) * sg; if (it.hop > 0) { it.hop = Math.max(0, it.hop - dt / 0.8); } it.y0 = it.y; it.y += Math.sin(it.hop * Math.PI) * 1.9;
       const p = this.F.at(it.l.u, it.v); it.x = p[0]; it.z = p[1]; if (!it.near && t > this.tin - 0.5) { it.near = true; g.emit({ t: 'crossNear', kind: c.kind, pos: { x: it.x, y: it.y, z: it.z } }); }
@@ -51,7 +52,7 @@ export class Crosser extends Haz {
       if (h) { it.hit = 1; it.hop = c.kind === 'ball' ? 0 : 1; g.emit({ t: 'crossHit', kind: c.kind, pos: { ...at } }); if (c.kind === 'ball') it.gone = this.phase(it, g.now); }
     }
   }
-  gates() { const c = this.c; return this.items.map((it) => ({ s0: this.sOf(it.l.u - c.r - 0.35), s1: this.sOf(it.l.u + c.r + 0.25), group: true, ok: (t0, t1) => { for (let t = t0; t <= t1 + 0.1; t += 0.08) { const p = this.phase(it, this.g.now + t); if (p > this.tin - 0.12 && p < this.tout + 0.08) return false; } return true; } })); }
+  gates() { const c = this.c, by = new Map(); for (const it of this.items) by.set(it.l.u, [...(by.get(it.l.u) || []), it]); return [...by].map(([u, its]) => ({ s0: this.sOf(u - c.r - 0.35), s1: this.sOf(u + c.r + 0.25), group: true, ok: (t0, t1) => { for (let t = t0; t <= t1 + 0.1; t += 0.08) for (const it of its) { const p = this.phase(it, this.g.now + t); if (p > this.tin - 0.12 && p < this.tout + 0.08) return false; } return true; } })); }
 }
 
 // 매달려 흔들리는 것: 고장 난 네온 간판
