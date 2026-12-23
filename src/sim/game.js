@@ -137,7 +137,7 @@ export class Game {
       for (const p of this.players) p.update(dt, this);
       if (cg) {
         for (const p of this.players) {
-          if (p.input.grab && !p.grips && !frozen && (this.phase === 'carry' || (this.phase === 'reveal' && this.phaseT > 0.9))) { if (p.tryGrab(this)) { this.holders++; cg.tied = false; } }
+          if (p.input.grab && !p.grips && !frozen && (this.phase === 'carry' || (this.phase === 'reveal' && this.phaseT > 0.9))) { if (p.tryGrab(this)) { this.holders++; cg.tied = false; cg.touched = true; } }
           else if (!p.input.grab && p.grips) this.release(p, 'release');
         }
         for (const p of this.players) if (p.grips) p.applyGrips(dt, this);
@@ -219,12 +219,12 @@ export class Game {
     if (bc) { const a = this.world.getCollider(bc[0]), b = this.world.getCollider(bc[1]); if (a && b) this.world.contactPair(a, b, (m) => { if (m.numSolverContacts() > 0) { const c = m.solverContactPoint(0); if (c) pos.set(c.x, c.y, c.z); } }); }
     if (pos.distanceTo(cg.center(_b)) > 5) pos.copy(_b);
     // 출렁: 부딪히면 튕겨 나간다
-    if (cg.adj === 'bouncy' && dv > 1.6 && dir && this.phase === 'carry') {
+    if (cg.adj === 'bouncy' && dv > 1.6 && dir && this.phase === 'carry' && cg.touched) {
       const v = cg.root.body.linvel(), out = v.x * dir.x + v.y * dir.y + v.z * dir.z, want = Math.min(cg.bounceV, dv * (0.75 + cg.s * 0.42)) * cg.bounceLeft * (this.holders ? 0.55 : 1);
       if (want > out) for (const p of cg.parts) p.body.applyImpulse({ x: dir.x * (want - out) * p.m, y: dir.y * (want - out) * p.m, z: dir.z * (want - out) * p.m }, true);
       cg.bounceLeft = Math.max(0.12, cg.bounceLeft * (0.52 + cg.s * 0.1)); this.emit({ t: 'bounce', v: want, pos, dir });
     }
-    const safe = this.phase !== 'carry' || !cg.active;
+    const safe = this.phase !== 'carry' || !cg.active || !cg.touched; // 아무도 손대기 전에는 금이 안 간다
     let tough = cg.tough; if (cg.calm > 0) tough += cg.flopV + 1.1; if (cg.adj === 'bouncy') tough += 0.5;
     // 손에 들려 있으면 말랑한 팔이 충격을 받아 준다. 놓쳐서 떨어뜨리면 그대로 다 맞는다.
     const held = this.holders > 0; if (held) tough += 0.75;
@@ -301,6 +301,7 @@ export class Game {
     const c = cg.center(_a), pr = projectPath(c.x, c.z); this.cargoS = pr.s; cg.s0 = pr.s;
     if (this.phase === 'carry') {
       if (pr.d < 4) { this.stat.section = sectionAt(pr.s); this.stat.maxS = Math.max(this.stat.maxS, pr.s); }
+      if (!cg.touched && cg.adj === 'bouncy') for (const p of cg.parts) { const v = p.body.linvel(); if (v.y > 0) p.body.setLinvel({ x: v.x * 0.97, y: v.y * 0.94, z: v.z * 0.97 }, true); }
       if (this.holders) { this.floatT = 0; cg.bounceLeft = Math.min(1, cg.bounceLeft + DT * 0.6); }
       // 승천
       if (cg.lift > 0 && !this.holders && !cg.tied) { this.floatT += DT; if (c.y > pr.y + 6.2 || (this.floatT > 5 && c.y > pr.y + 4)) return this._fail('ascend'); }

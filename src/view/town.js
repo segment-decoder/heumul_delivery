@@ -99,8 +99,8 @@ export function buildTown() {
     g.box(G.x - 0.75, 7.204, (z0 + z1) / 2, 0.35, 0.012, z1 - z0 - 0.1, '#fff', HAZ, { r: 0, skip: '-y' }); g.box(G.x + 0.75, 7.204, (z0 + z1) / 2, 0.35, 0.012, z1 - z0 - 0.1, '#fff', HAZ, { r: 0, skip: '-y' });
   }
   const rail = (x0, x1, z0, z1, y0, y1, c = '#e8e2d4', m2 = MAT.plaster) => wallCap(Math.min(x0, x1), Math.max(x0, x1), y0, y1, Math.min(z0, z1), Math.max(z0, z1), c, m2);
-  const p = L.plaza; P(p.x0, p.x1, 7.2, p.z0, p.z1); rail(p.x0, p.x1 - 0.4, p.z0 - 0.35, p.z0, 4, 8.0); rail(p.x0, p.x1 - 0.4, p.z1, p.z1 + 0.35, 5, 8.75, '#f0b9a8'); g.box(p.x1 - 0.15, 5.0, -31.65, 0.7, 3.9, 6.6, '#9d9486', MAT.stone, { r: 0.06, seg: 1 });
-  const br = L.bridge, f = L.far; P(f.x0, f.x1, 7.2, f.z0, f.z1); rail(f.x0 + 0.35, f.x1, f.z0 - 0.35, f.z0, 4, 8.0); rail(f.x0 + 0.35, f.x1, f.z1, f.z1 + 0.35, 5, 8.75, '#b9d9e8'); g.box(f.x0 + 0.15, 5.0, -31.65, 0.7, 3.9, 6.4, '#9d9486', MAT.stone, { r: 0.06, seg: 1 });
+  const p = L.plaza; P(p.x0, p.x1, 7.2, p.z0, p.z1); rail(p.x0, p.x1 - 0.4, p.z0 - 0.35, p.z0, 1.4, 8.0); rail(p.x0, p.x1 - 0.4, p.z1, p.z1 + 0.35, 1.4, 8.75, '#f0b9a8'); g.box(p.x1 - 0.15, 3.3, -31.65, 0.7, 7.3, 6.6, '#9d9486', MAT.stone, { r: 0.06, seg: 1 });
+  const br = L.bridge, f = L.far; P(f.x0, f.x1, 7.2, f.z0, f.z1); rail(f.x0 + 0.35, f.x1, f.z0 - 0.35, f.z0, 1.4, 8.0); rail(f.x0 + 0.35, f.x1, f.z1, f.z1 + 0.35, 1.4, 8.75, '#b9d9e8'); g.box(f.x0 + 0.15, 3.3, -31.65, 0.7, 7.3, 6.4, '#9d9486', MAT.stone, { r: 0.06, seg: 1 });
   for (const [x, z1x] of [[p.x1 - 0.18, p.z1], [f.x0 + 0.18, f.z1]]) for (const [za, zb] of [[br.z + br.open, z1x], [p.z0, br.z - br.open]]) g.box(x, 7.72, (za + zb) / 2, 0.36, 1.05, zb - za, '#fff', HAZ, { r: 0.04 });
   for (const x of [p.x1 - 0.18, f.x0 + 0.18]) for (const sz of [-1, 1]) { const z = br.z + sz * (br.open + 0.2); g.cyl(x, 7.1, z, 0.17, 2.7, '#8a5f3f', MAT.wood, 10, { r1: 0.14 }); g.lathe(x, 9.78, z, [[0.17, 0], [0.19, 0.05], [0.13, 0.16], [0.001, 0.2]], '#c9654d', MAT.paint, 10); for (let i = 0; i < 4; i++) g.lathe(x, 8.95 + i * 0.07, z, [[0.16, 0], [0.19, 0.035], [0.16, 0.07]], '#d8c39a', MAT.cloth, 10); }
   { // 현관 비탈

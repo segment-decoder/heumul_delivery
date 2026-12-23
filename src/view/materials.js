@@ -34,9 +34,9 @@ vec4 tex3(vec3 p, vec3 n, float s){ vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + 
 vec3 bump(vec3 N, float h, float k){ vec3 dx = dFdx(vP), dy = dFdy(vP); float hx = dFdx(h), hy = dFdy(h); vec3 r1 = cross(dy, N), r2 = cross(N, dx); float d = dot(dx, r1); vec3 g = sign(d) * (hx * r1 + hy * r2); return normalize(abs(d) * N - k * g + 1e-9 * N); }
 void main(){
   cutaway(vP, gl_FragCoord.xy);
-  vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; vec3 V = normalize(uEye - vP); float dist = length(uEye - vP), fade = 1.0 - smoothstep(18.0, 60.0, dist);
+  vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; vec3 V = normalize(uEye - vP); float dist = length(uEye - vP), fade = (1.0 - smoothstep(18.0, 60.0, dist)) * smoothstep(0.5, 3.0, dist);
   vec3 alb = vC; float rough = 0.82, f0 = 0.035, spec = 1.0; vec3 emit = vec3(0.0); float mid = floor(vM + 0.5); float wallU = abs(N.x) > abs(N.z) ? vP.z : vP.x;
-  vec4 lo = tex3(vP, N, 0.11), hi = tex3(vP, N, 0.9); vec3 Ng = N;
+  vec4 lo = tex3(vP, N, 0.11), hi = tex3(vP, N, 0.9); vec3 Ng = N; if (vM > 7.02 && vM < 7.98) mid = 7.0 + step(0.5, vM - 7.0 + (lo.r - 0.5) * 1.5 + (hi.g - 0.5) * 0.7);
   if (mid < 0.5) { // 회벽
     float st = texture2D(uNoise, vec2(wallU * 0.21, vP.y * 0.018)).g; float dirt = smoothstep(0.52, 0.78, st) * (1.0 - abs(N.y));
     alb *= 0.93 + 0.14 * lo.r; alb = mix(alb, alb * vec3(0.80, 0.76, 0.70), dirt * 0.42); alb *= 0.97 + 0.06 * hi.g; N = bump(N, hi.g, 0.012 * fade); rough = 0.88;
@@ -128,9 +128,9 @@ vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92
 
 // ── 젤리 몸 ─────────────────────────────────────────────
 export function jellyMaterial(color, o = {}) {
-  const uniforms = { uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) } };
+  const uniforms = { uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) }, uYaw: { value: 0 } };
   const m = mk({ uniforms, defines: o.face ? { FACE: 1 } : {}, vertexShader: DYN_V, fragmentShader: COMMON + AMB + /* glsl */`
-    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit; uniform vec4 uFace;
+    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit, uYaw; uniform vec4 uFace;
     float seg2(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * sat(dot(pa, ba) / dot(ba, ba))); }
     // 얼굴: 점 눈 두 개. 힘들면 > < , 놀라면 커지고 입이 벌어진다. 반환: x=검은 정도, y=눈빛
     vec3 face(vec3 q){ if (q.z < 0.05) return vec3(0.0); vec2 p = vec2(abs(q.x), q.y); float aa = fwidth(q.x) + fwidth(q.y) + 1e-5; float big = 1.0 + 0.32 * uFace.z; vec2 c = vec2(0.122, 1.245);
@@ -141,15 +141,21 @@ export function jellyMaterial(color, o = {}) {
     void main(){
       vec3 N = normalize(vN), V = normalize(uEye - vP), Lc = uSunDir; float nv = sat(dot(N, V)), nl = dot(N, Lc);
       float sh = min(shadowS(vP, N, sat(nl), gl_FragCoord.xy), mix(1.0, shadowD(vP, N, sat(nl), gl_FragCoord.xy, 0.05), 0.75));
-      vec3 deep = uCol * uCol * 0.92 + uCol * 0.10, thin = mix(uCol, vec3(1.0, 0.98, 0.94), 0.16) * 1.08;
-      float th = smoothstep(0.05, 0.95, nv);
-      vec3 body = mix(thin, mix(uCol, deep, 0.62), th);
-      float wrap = sat((nl + 0.55) / 1.55); wrap *= wrap;
-      // 빛이 몸속을 지나 반대쪽에 맺힌다 (젤리 사진에서 본 밝은 아랫배)
-      vec3 rf = refract(-V, N, 0.735); float inner = pow(sat(dot(rf, Lc) * 0.5 + 0.5), 5.0); float back = pow(sat(dot(-V, normalize(Lc + N * 0.32))), 3.0);
-      vec3 amb = ambAt(vP, N);
-      vec3 c = body * (amb * 0.92 + uSunCol * wrap * mix(0.18, 0.5, sh));
-      c += thin * uSunCol * (inner * 0.26 + back * 0.55 * (1.0 - nv * 0.6)) * mix(0.22, 1.0, sh);
+      // 젤리: 두꺼운 곳은 진하고 얇은 가장자리는 맑다. 빛은 몸속에서 꺾여 해의 반대쪽 아랫배에 맺힌다
+      vec3 col = uCol, ab = -log(clamp(col, 0.02, 0.97)); vec3 rf = refract(-V, N, 0.735); float len = max(dot(-N, rf), 0.0);
+      vec3 T1 = exp(-ab * (0.22 + 1.15 * len)), T2 = exp(-ab * 0.42);
+      float wrap = sat((nl + 0.6) / 1.6); wrap *= wrap; vec3 amb = ambAt(vP, N);
+      vec3 body = mix(T1, col, 0.42);
+      vec3 c = body * (amb * 0.62 + uSunCol * wrap * mix(0.12, 0.36, sh));
+      vec3 ex = normalize(rf + N * 0.35); c += T1 * (ambAt(vP + rf * 0.5, ex) * 0.34 + skyRefl(ex, 0.45) * 0.10); // 뒤쪽에서 스며드는 빛
+      float inner = pow(sat(dot(rf, Lc) * 0.5 + 0.5), 7.0), back = pow(sat(dot(-V, normalize(Lc + N * 0.32))), 3.0);
+      float glow = pow(sat(-dot(N, normalize(Lc - V * 0.55))), 1.6); // 아랫배 빛
+      c += T2 * uSunCol * (inner * 0.20 + back * 0.55 * (1.0 - nv * 0.6) + glow * 0.42 * nv) * mix(0.22, 1.0, sh);
+      c += mix(col, vec3(1.0), 0.35) * pow(1.0 - nv, 2.6) * (amb * 0.30 + uSunCol * 0.10 * sh);
+#ifdef FACE
+      { float cy = cos(uYaw), sy = sin(uYaw); vec3 d = vec3(cy * rf.x - sy * rf.z, rf.y, sy * rf.x + cy * rf.z); float bb = 0.0, hl = 0.0; for (int i = 0; i < 3; i++) { vec3 q = (vO + d * (0.05 + 0.075 * float(i))) * 6.5 + float(i) * 7.3, id = floor(q), f = fract(q) - 0.5; vec3 h = fract(sin(vec3(dot(id, vec3(127.1, 311.7, 74.7)), dot(id, vec3(269.5, 183.3, 246.1)), dot(id, vec3(113.5, 271.9, 124.6)))) * 43758.5453); float rr = mix(0.05, 0.13, h.x) * step(0.62, h.z), l = length(f - (h - 0.5) * 0.6); float e = fwidth(q.x) + fwidth(q.y) + 0.004, m = (1.0 - smoothstep(rr - e, rr + e, l)) * step(0.001, rr) * (1.0 - 0.25 * float(i)); bb += m * smoothstep(rr * 0.35, rr, l); hl += m * (1.0 - smoothstep(rr * 0.2, rr * 0.5, length(f - (h - 0.5) * 0.6 - vec3(-0.35, 0.4, 0.0) * rr))); }
+        bb *= smoothstep(0.25, 0.6, nv); c += T2 * (amb * 0.35 + uSunCol * 0.16 * mix(0.3, 1.0, sh)) * bb + hl * nv * 0.35 * (amb + uSunCol * 0.3 * sh); }
+#endif
       vec3 r = reflect(-V, N); float ao = 0.35 + 0.65 * sat(N.y * 0.5 + 0.6);
       c += skyRefl(r, 0.16) * envBRDF(vec3(0.042), 0.18, nv) * ao * mix(1.0, 0.4, insideWh(vP)); c += sunSpec(N, V, 0.21, vec3(0.045)) * uSunCol * sh * 1.1;
 #ifdef FACE

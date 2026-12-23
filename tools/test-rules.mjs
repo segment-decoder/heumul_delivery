@@ -1,0 +1,39 @@
+// 기획서 규칙이 코드에서도 지켜지는지 확인한다.  node tools/test-rules.mjs
+import RAPIER from '../vendor/rapier.js';
+import { Game } from '../src/sim/game.js';
+import { Bot } from '../src/sim/bot.js';
+import { allCombos, drawCombo, makeCombo, ADVERBS, ADJECTIVES, NOUNS } from '../src/sim/words.js';
+import { findCulprit, GRADE } from '../src/sim/culprit.js';
+await RAPIER.init(); let bad = 0, n = 0; const ok = (c, m, x = '') => { n++; if (!c) { bad++; console.log('  ✗', m, x); } else if (process.env.V) console.log('  ✓', m); };
+const rng = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const NONE = { x: 0, z: 0, jump: false, grab: false };
+
+// 단어
+ok(allCombos().length === 180, '조합은 180가지'); ok(allCombos().filter((c) => c.rare).length === 17, '희귀 조합은 17가지');
+{ const r = rng(5), cnt = {}, N = 36000; let prev = null, rep = 0; for (let i = 0; i < N; i++) { const c = drawCombo(r, prev); if (prev && (c.adj.id === prev.adj.id || c.noun.id === prev.noun.id)) rep++; for (const w of [c.adv.id, c.adj.id, c.noun.id]) cnt[w] = (cnt[w] || 0) + 1; prev = c; }
+  ok(rep === 0, '직전 판의 형용사·명사는 바로 안 나온다', rep); for (const [L, k] of [[ADVERBS, 5], [ADJECTIVES, 6], [NOUNS, 6]]) for (const w of L) ok(Math.abs(cnt[w.id] / N - 1 / k) < 0.012, '확률이 고르다 ' + w.ko, cnt[w.id] / N); }
+// 등급과 범인
+ok(GRADE(70).label === '멀쩡함' && GRADE(69.9).label === '금 감' && GRADE(35).stars === 2 && GRADE(34.9).label === '박살 직전' && GRADE(1).stars === 1 && GRADE(0).label === '박살', '체력 등급 경계');
+const C = (o) => findCulprit({ kind: 'break', failT: 10, slips: [], holding: [], ...o });
+ok(C({ slips: [{ t: 8, p: 1 }], holding: [0] }).who.join() === '1', '2.5초 안에 마지막으로 놓친 사람'); ok(C({ slips: [{ t: 7, p: 1 }], holding: [0] }).who.join() === '0', '오래전에 놓쳤으면 들고 있던 사람');
+ok(C({ slips: [{ t: 9.4, p: 1 }, { t: 9.6, p: 0 }] }).who.join() === '0,1', '거의 동시에 놓치면 공동 범인'); ok(C({}).why === 'gravity', '아무도 없으면 중력'); ok(C({ kind: 'giveup', holding: [0, 1] }).why === 'giveup', '포기는 공동 포기'); ok(C({ kind: 'ascend', slips: [{ t: 1, p: 0 }] }).who.join() === '0', '승천은 마지막으로 놓은 사람');
+
+const step = (g, inp, sec, until) => { const ev = []; for (let i = 0; i < sec * 60; i++) { g.step(g.players.map((p, k) => (typeof inp === 'function' ? inp(p, k) : inp) || NONE)); ev.push(...g.drain().map((e) => ({ ...e, at: g.time }))); if (until?.(g, ev)) break; } return ev; };
+const bots = (g) => { const b = g.players.map((p, i) => new Bot(g, i, { front: 0 })); return (p, k) => b[k].think(); };
+// 흐름과 시간
+{ const g = new Game(RAPIER, { players: 2, seed: 3 }); g.forced = makeCombo('slightly', 'heavy', 'fish'); g.startRound(); const p0 = g.puller; const B = bots(g); let ev = step(g, B, 30, (q) => q.phase === 'spin'); const t0 = g.time; ev = step(g, B, 12, (q) => q.phase === 'reveal'); const reels = ev.filter((e) => e.t === 'reel'); ok(reels.map((e) => e.i).join() === '0,1,2', '릴은 부사→형용사→명사 차례로 멈춘다'); ok(Math.abs(g.time - t0 - 3) < 0.6, '뽑기는 3초쯤', (g.time - t0).toFixed(2));
+  const t1 = g.time; step(g, B, 6, (q) => q.phase === 'carry'); ok(Math.abs(g.time - t1 - 2) < 0.5, '등장은 2초쯤', (g.time - t1).toFixed(2)); ok(g.hp === 100, '떨어지며 등장해도 금이 안 간다');
+  ev = step(g, B, 200, (q) => q.phase === 'receipt'); ok(g.result.ok, '배달 성공'); ok(g.streak === 1 && g.best === 1, '연속 기록 1'); ok(ev.some((e) => e.t === 'padTick'), '발판 위 3초를 센다');
+  // 다시: 새 물건을 손에 쥘 때까지 10초 안
+  const t2 = g.time; g.forced = null; const old = g.combo; g.startRound(false); ok(g.puller !== p0, '뽑는 사람은 번갈아'); const B2 = bots(g); step(g, B2, 30, (q) => q.players.some((p) => p.grips)); ok(g.time - t2 < 10, '실패·성공 뒤 10초 안에 다음 물건을 잡는다', (g.time - t2).toFixed(1)); ok(g.combo.noun.id !== old.noun.id && g.combo.adj.id !== old.adj.id, '새로 뽑으면 다른 물건');
+  // 포기
+  const st = g.streak; ev = step(g, { ...NONE, giveup: true }, 4, (q) => q.phase === 'ending'); ok(g.phase === 'ending' && g.result.kind === 'giveup', '모두 2초 누르면 공동 포기'); ok(g.streak === 0 && st === 1, '실패하면 연속 기록이 끊긴다'); const t3 = g.time; step(g, NONE, 6, (q) => q.phase === 'receipt'); ok(g.time - t3 < 1.5, '포기 뒤 바로 영수증');
+  const same = g.combo.name; g.startRound(true); step(g, NONE, 12, (q) => q.phase === 'carry'); ok(g.combo.name === same, '같은 물건 다시', g.combo.name); g.world.free(); }
+{ const g = new Game(RAPIER, { players: 2, seed: 3 }); g.forced = makeCombo('slightly', 'heavy', 'fish'); g.startRound(true); step(g, bots(g), 30, (q) => q.phase === 'carry'); const only = step(g, (p, k) => ({ ...NONE, giveup: k === 0 }), 4, (q) => q.phase === 'ending'); ok(g.phase === 'carry', '한 명만 눌러서는 포기되지 않는다'); void only;
+  // 절벽에서 떨어진 사람은 2초 뒤 되돌아온다
+  const p = g.players[0]; p.release?.(g); p.body.setTranslation({ x: 28, y: 3, z: -31.65 }, true); const ev = step(g, NONE, 6, (q, e) => e.some((x) => x.t === 'respawn')); const a = ev.find((e) => e.t === 'playerFall'), b = ev.find((e) => e.t === 'respawn'); ok(a && b, '떨어지면 되살아난다'); if (a && b) ok(Math.abs(b.at - a.at - 2) < 0.4, '되살아나기 2초', (b.at - a.at).toFixed(2)); ok(g.phase === 'carry', '사람이 떨어져도 판은 계속된다'); g.world.free(); }
+// 같은 행동 → 같은 결과
+{ const one = () => { const g = new Game(RAPIER, { players: 2, seed: 11 }); g.forced = makeCombo('very', 'bouncy', 'sloth'); g.startRound(); step(g, bots(g), 45); const c = g.cargo?.root?.body.translation(); const r = [g.phase, g.hp.toFixed(6), c && [c.x, c.y, c.z].map((x) => x.toFixed(6)).join(), g.players.map((p) => p.pos.x.toFixed(6)).join()].join('|'); g.world.free(); return r; }; const a = one(), b = one(); ok(a === b, '같은 입력이면 끝까지 똑같이 움직인다', a + ' / ' + b); }
+// 가만히 둔 물건은 저절로 떨거나 깨지지 않는다 (팔딱·둥둥 제외)
+for (const j of ['fragile', 'slippery', 'heavy', 'bouncy']) for (const no of NOUNS) { const g = new Game(RAPIER, { players: 1, seed: 2 }); g.forced = makeCombo('crazy', j, no.id); g.startRound(); step(g, bots(g), 20, (q) => q.phase === 'spin'); step(g, NONE, 12, (q) => q.phase === 'carry'); step(g, NONE, 3); if (!g.cargo) { ok(false, `가만히 두면 얌전하다: ${j} ${no.id}`, '혼자 ' + g.result?.kind); g.world.free(); continue; } const q0 = g.cargo.root.body.translation(), x0 = q0.x, y0 = q0.y, z0 = q0.z; let mx = 0; step(g, NONE, 3, (q) => { mx = Math.max(mx, Math.hypot(...['x', 'y', 'z'].map((k) => q.cargo.root.body.linvel()[k]))); }); ok(g.hp === 100 && mx < 0.12, `가만히 두면 얌전하다: ${j} ${no.id}`, `hp ${g.hp} v ${mx.toFixed(3)} ${x0.toFixed(1)},${y0.toFixed(1)},${z0.toFixed(1)}`); g.world.free(); }
+console.log(bad ? `규칙 ${n}개 중 ${bad}개 어긋남` : `규칙 ${n}개 모두 통과`); process.exit(bad ? 1 : 0);

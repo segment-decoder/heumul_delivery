@@ -61,7 +61,7 @@ export function makeSea(shore) {
       // 물속: 바닥 모래/돌이 물빛에 먹힌다
       float path = depth * (1.0 + 0.6 * (1.0 - V.y)); vec3 ab = exp(-vec3(0.62, 0.115, 0.095) * path);
       vec2 cp = p * 0.34 + sl * 0.5; float ca = texture2D(uNoise, cp + vec2(uTime * 0.021, uTime * 0.013)).b, cb = texture2D(uNoise, cp * 1.31 - vec2(uTime * 0.017, -uTime * 0.02) + 0.4).b; float caus = pow(1.0 - min(ca, cb), 4.0);
-      vec4 bn = texture2D(uNoise, p * 0.11); vec3 bed = mix(vec3(0.46, 0.41, 0.29), vec3(0.17, 0.17, 0.11), smoothstep(0.42, 0.62, bn.r)) * (0.75 + 0.5 * bn.g); bed *= 0.75 + caus * 1.5;
+      vec4 bn = texture2D(uNoise, p * 0.11); float rk = texture2D(uNoise, mat2(0.86, 0.5, -0.5, 0.86) * p * 0.023).r * 0.5 + texture2D(uNoise, mat2(0.6, -0.8, 0.8, 0.6) * p * 0.061 + 0.37).r * 0.34 + bn.r * 0.16; vec3 bed = mix(vec3(0.46, 0.41, 0.29), vec3(0.20, 0.20, 0.13), smoothstep(0.44, 0.60, rk)) * (0.75 + 0.5 * bn.g); bed *= 0.75 + caus * 1.5;
       vec3 scat = mix(vec3(0.008, 0.20, 0.215), vec3(0.006, 0.075, 0.145), smoothstep(1.2, 9.0, depth)); float sunlit = min(shadowS(vP, vec3(0.0, 1.0, 0.0), 0.7, gl_FragCoord.xy), 1.0);
       vec3 body = bed * ab * (0.55 + 0.75 * sunlit) + scat * (1.0 - ab) * (0.7 + 0.55 * sunlit);
       // 물결 등에 빛이 비쳐 초록이 도는 곳

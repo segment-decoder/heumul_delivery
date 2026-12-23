@@ -127,7 +127,7 @@ export class CharacterView {
     void dt; this.group.visible = true;
     for (let i = 0; i < REST.length; i++) { const a = this.prev[i], b = this.cur[i]; _v.copy(a.p).lerp(b.p, al); _q.copy(a.q).slerp(b.q, al); _v2.copy(a.s).lerp(b.s, al); this.bones[i].matrix.compose(_v, _q, _v2); this.bones[i].matrixWorldNeedsUpdate = true; }
     for (const a of this.arms) this._arm(a, al);
-    const u = this.mat.userData.u, F = this.face; u.uFace.value.set(F.blink, F.squint, F.gasp, 1);
+    const u = this.mat.userData.u, F = this.face; u.uFace.value.set(F.blink, F.squint, F.gasp, 1); u.uYaw.value = this.st.yaw;
   }
   _arm(a, al) {
     const P = this._p ||= Array.from({ length: NODES }, () => V()); for (let i = 0; i < NODES; i++) P[i].copy(a.pn[i]).lerp(a.n[i], al); P[0].copy(a.psh).lerp(a.sh, al);
