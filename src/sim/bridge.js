@@ -1,19 +1,18 @@
 // 흔들다리: 발판마다 위아래·좌우 스프링을 직접 풀고, 그 결과를 움직이는 바닥으로 물리에 넣는다.
-import { L } from './level.js';
 import { GR } from './groups.js';
 import { clamp } from './mathx.js';
 
 export class Bridge {
-  constructor(R, world, plankOf) {
-    const b = L.bridge; this.n = b.n; this.pitch = (b.x1 - b.x0) / b.n;
+  constructor(game, b) {
+    const R = game.R, world = game.world; this.c = b; this.id = 'bridge'; this.game = game; this.idxOf = new Map(); this.n = b.n; this.pitch = (b.x1 - b.x0) / b.n;
     this.planks = [];
     for (let i = 0; i < b.n; i++) {
       const u = (i + 0.5) / b.n, rest = b.y - 0.9 * 4 * u * (1 - u);
-      const pl = { i, x: b.x0 + (i + 0.5) * this.pitch, rest, y: rest, vy: 0, z: 0, vz: 0, roll: 0, vr: 0, load: 0, rl: 0, gone: i === b.missing };
+      const pl = { i, x: b.x0 + (i + 0.5) * this.pitch, rest, y: rest, vy: 0, z: 0, vz: 0, roll: 0, vr: 0, load: 0, rl: 0, gone: b.missing.includes(i) };
       if (!pl.gone) {
         pl.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pl.x, rest - 0.06, b.z));
         pl.col = world.createCollider(R.ColliderDesc.roundCuboid(this.pitch / 2 - 0.06, 0.015, b.hw - 0.045, 0.045).setFriction(0.7).setCollisionGroups(GR.bridge), pl.body);
-        plankOf.set(pl.col.handle, i);
+        game.own(pl.col, this); this.idxOf.set(pl.col.handle, i);
       } else { // 발판이 빠진 자리엔 밧줄 세 줄만 남았다. 넓적한 물건은 걸치고 지나가지만 발은 쑥 빠진다.
         pl.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pl.x, rest - 0.06, b.z));
         for (const z of [-0.36, 0, 0.36]) world.createCollider(R.ColliderDesc.roundCuboid(this.pitch / 2 + 0.02, 0.01, 0.01, 0.04).setTranslation(0, -0.0, z).setFriction(0.3).setCollisionGroups(GR.rope), pl.body);
@@ -26,20 +25,22 @@ export class Bridge {
       world.createCollider(R.ColliderDesc.cuboid(len / 2, 0.05, b.hw).setTranslation((x0 + x1) / 2 + Math.sin(a) * 0.05, (y0 + y1) / 2 - Math.cos(a) * 0.05, b.z).setRotation({ x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) }).setFriction(0.5).setCollisionGroups(GR.bridge));
     }
   }
-  load(i, z, k) { const p = this.planks[i]; p.load += k; p.rl += k * (z - L.bridge.z - p.z); }
+  reset() {}
+  stepOn(p, handle, land) { const q = this.planks[this.idxOf.get(handle)], k = land ? 1 + Math.min(3, land * 0.35) : 1; q.load += k; q.rl += k * (p.pos.z - this.c.z - q.z); }
   loadCargo(cg, held) {
-    const c = cg.root.body.worldCom(), b = L.bridge; if (c.x < b.x0 - 0.5 || c.x > b.x1 + 0.5 || Math.abs(c.z - b.z) > 1.6 || c.y > b.y + 4) return;
+    const c = cg.root.body.worldCom(), b = this.c; if (c.x < b.x0 - 0.5 || c.x > b.x1 + 0.5 || Math.abs(c.z - b.z) > 1.6 || c.y > b.y + 4) return;
     const w = clamp(cg.mass * cg.gScale / 50, 0, 1.7) * (held ? 0.6 : 1);
     for (const p of this.planks) { const d = Math.abs(p.x - c.x); if (d < 1) { p.load += w * (1 - d) * 0.8; p.rl += w * (1 - d) * 0.8 * (c.z - b.z - p.z); } }
   }
-  step(dt, t) {
-    const P = this.planks, n = this.n, b = L.bridge;
+  step(dt, game) {
+    const t = game.time + game.subT; this._rails(dt, game); if (game.cargo) this._net(dt, game.cargo);
+    const P = this.planks, n = this.n, b = this.c;
     for (let i = 0; i < n; i++) {
       const p = P[i], a = P[i - 1], c = P[i + 1];
       const dl = a ? a.y - a.rest : 0, dr = c ? c.y - c.rest : 0, d = p.y - p.rest;
       const zl = a ? a.z : 0, zr = c ? c.z : 0;
       const ay = 170 * (dl + dr - 2 * d) - 9 * d - 3.4 * p.vy - 12.5 * p.load;
-      const wind = 0.22 * Math.sin(t * 0.9 + i * 0.5) * Math.sin(Math.PI * (i + 0.5) / n);
+      const wind = b.wind * Math.sin(t * 0.9 + i * 0.5) * Math.sin(Math.PI * (i + 0.5) / n);
       const az = 120 * (zl + zr - 2 * p.z) - 5 * p.z - 1.3 * p.vz + wind + 2.2 * clamp(p.rl, -2, 2);
       const ar = 60 * ((a ? a.roll : 0) + (c ? c.roll : 0) - 2 * p.roll) - 40 * p.roll - 5 * p.vr + 16 * clamp(p.rl, -2.4, 2.4);
       p.ay = ay; p.az = az; p.ar = ar;
@@ -59,4 +60,22 @@ export class Bridge {
       p.body.setNextKinematicTranslation({ x: p.x, y: p.y - 0.06, z: b.z + p.z }); p.body.setNextKinematicRotation(p.q);
     }
   }
+
+  // 다리 난간 줄: 사람만 살짝 밀어 준다 (물건은 못 막는다)
+  _rails(dt, game) {
+    const b = this.c;
+    for (const p of game.players) {
+      if (p.state !== 'walk' || p.pos.x < b.x0 - 0.1 || p.pos.x > b.x1 + 0.1 || p.pos.y < b.y - 1.2) continue;
+      const i = clamp(Math.floor((p.pos.x - b.x0) / this.pitch), 0, b.n - 1), off = p.pos.z - b.z - this.planks[i].z, lim = b.hw - 0.16;
+      if (Math.abs(off) > lim) { const e = Math.abs(off) - lim; p.body.applyImpulse({ x: 0, y: 0, z: -Math.sign(off) * Math.min(e * 5200, 1500) * dt - p.vel.z * 90 * dt }, true); }
+    }
+  }
+  // 난간 그물: 천천히 미끄러지는 물건은 받아 주지만 휙 던져지면 못 막는다 (순한맛은 그물이 더 짱짱하다)
+  _net(dt, cg) {
+    const b = this.c, k = b.net ?? 1, c = cg.root.body.worldCom(); if (c.x < b.x0 - 0.2 || c.x > b.x1 + 0.2) return;
+    const pl = this.planks[clamp(Math.floor((c.x - b.x0) / this.pitch), 0, b.n - 1)], off = c.z - b.z - pl.z, e = Math.abs(off) - 0.55; if (e < 0 || e > 1.1 || c.y > pl.y + 1.7 || c.y < pl.y - 0.4) return;
+    const s = Math.sign(off), f = -s * Math.min(e * 34, 11) * k; for (const p of cg.parts) { const v = p.body.linvel(); p.body.applyImpulse({ x: 0, y: 0, z: (f - (v.z * s > 0 ? v.z * 3.2 * k : 0)) * p.m * dt }, true); }
+  }
+  // 봇: 빠진 발판 끝에서 뛴다
+  jumps() { return this._j ||= this.planks.filter((p) => p.gone).map((p) => ({ x0: p.x - this.pitch / 2, x1: p.x + this.pitch / 2, z: this.c.z, y: this.c.y + 0.8 })); }
 }

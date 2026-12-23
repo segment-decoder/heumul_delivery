@@ -51,6 +51,8 @@ export class Player {
     return true;
   }
 
+  flatten(dur) { this.body.lockRotations(true, true); this.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); this.tilt.identity(); this.state = 'flat'; this.stateT = 0; this.flatT = dur; this.stretch = 0; this.jumpBuf = 0; this.col.setFriction(0); this.col.setCollisionGroups(GR.playerFlat); }
+
   _probeGround() {
     const { R, world } = this, y = this.pos.y, max = P.half + P.r + P.ride + 0.34;
     let best = 1e9, hit = null;
@@ -68,6 +70,9 @@ export class Player {
     this.pos.set(t.x, t.y, t.z); this.vel.set(v.x, v.y, v.z);
     this.stateT += dt; this.grabCd = Math.max(0, this.grabCd - dt); this.jumpCd = Math.max(0, this.jumpCd - dt);
     if (this.state === 'gone') return;
+    if (this.state === 'flat') { // 납작: 눌린 채로 있다가 볼록 되살아난다
+      b.setLinvel({ x: v.x * 0.8, y: Math.min(v.y, 0), z: v.z * 0.8 }, true); if (this.stateT > this.flatT) { this.state = 'walk'; this.stateT = 0; this.col.setCollisionGroups(GR.player); b.setLinvel({ x: 0, y: 2.6, z: 0 }, true); game.emit({ t: 'unflat', p: this.idx }); } return;
+    }
     if (this.state === 'down') {
       const r = b.rotation(); this.tilt.set(r.x, r.y, r.z, r.w);
       if (this.stateT > 1.05 && (Math.abs(v.y) < 1.5 || this.stateT > 2.2)) {
@@ -90,8 +95,8 @@ export class Player {
       if (gb && !gb.isFixed()) {
         const gv = gb.linvel(); this.groundVel.set(gv.x, gv.y, gv.z);
         if (game.cargo?.colOwner.has(g.col.handle)) this.groundCargo = true;
-        const pl = game.plankOf.get(g.col.handle); if (pl !== undefined) game.bridge.load(pl, this.pos.z, wasAir ? 1 + Math.min(3, -vy0 * 0.35) : 1);
-      } else this.groundVel.set(0, 0, 0);
+        game.hazOf.get(g.col.handle)?.stepOn?.(this, g.col.handle, wasAir ? Math.max(0, -vy0) : 0);
+      } else this.groundVel.set(0, 0, 0); this.ice = game.iceCols.has(g.col.handle);
       if (wasAir) {
         game.emit({ t: 'land', p: this.idx, v: -vy0 });
         if (vy0 < -9.5) { this.knock(this.vel.x * 0.3, 1.2, this.vel.z * 0.3, game); return; }
@@ -109,12 +114,12 @@ export class Player {
     let sp = P.walk * this.speedK;
     if (!this.grounded) sp = Math.max(sp, carry ? 2.75 : P.walk);
     const tx = inp.x * k * sp + this.groundVel.x, tz = inp.z * k * sp + this.groundVel.z;
-    const acc = this.grounded ? (carry ? 30 : 42) : 15;
+    const acc = this.grounded ? (this.ice ? (carry ? 9.5 : 11) : carry ? 30 : 42) : 15;
     let dx = (tx - v.x) / 0.07, dz = (tz - v.z) / 0.07; const dl = Math.hypot(dx, dz);
     if (dl > acc) { dx *= acc / dl; dz *= acc / dl; }
     b.applyImpulse({ x: dx * P.mass * dt, y: 0, z: dz * P.mass * dt }, true);
-    // 비탈에서 안 밀리게
-    if (this.grounded && this.groundN.y < 0.999 && il < 0.1) b.applyImpulse({ x: 0, y: 0, z: 0 }, true);
+    // 얼음 비탈은 가만히 서 있어도 주르륵 미끄러진다
+    if (this.grounded && this.ice && this.groundN.y < 0.999) { const k2 = GRAV * 0.62 * P.mass * dt * this.groundN.y; b.applyImpulse({ x: this.groundN.x * k2, y: 0, z: this.groundN.z * k2 }, true); }
     this.wish = il * k; this.wishX = inp.x * k; this.wishZ = inp.z * k;
 
     // 방향
