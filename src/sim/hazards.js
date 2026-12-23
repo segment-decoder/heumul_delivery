@@ -1,6 +1,6 @@
 // 장애물 모음. 모두 game.clock(판이 시작된 뒤 흐른 시간)만 보고 움직여서, 같은 때 같은 짓을 하면 늘 같은 결과가 난다.
 // 세게 치는 것들(눈덩이, 오토바이, 간판, 쿵돌이, 회오리)은 물리 충돌 대신 game.smack / game.bop 으로 정해진 만큼만 밀친다.
-import { GR } from './groups.js';
+import { GR, G, groups } from './groups.js';
 import { clamp, smooth } from './mathx.js';
 
 // ax 'x': 길이 +x로 간다. ax 'z': 길이 -z로 간다. u = 앞으로 간 거리, v = 오른쪽
@@ -169,11 +169,14 @@ export class Ride extends Haz {
     super(g, c.kind, c); const R = g.R, [hu, hv] = c.half; this.L = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]); this.s0 = g.lv.project(c.a[0], c.a[2]).s; this.s1 = g.lv.project(c.b[0], c.b[2]).s;
     this.body = g.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(...c.a)); const add = (h, p) => { const col = g.world.createCollider(R.ColliderDesc.roundCuboid(h[0] - 0.03, h[1] - 0.03, h[2] - 0.03, 0.03).setTranslation(...p).setFriction(c.mu ?? 0.5).setCollisionGroups(GR.bridge), this.body); g.own(col, this); };
     add([hu, 0.1, hv], [0, -0.1, 0]); if (c.side) for (const d of [-1, 1]) add([hu, c.side / 2, 0.06], [0, c.side / 2, d * (hv - 0.06)]);
+    // 순한맛 차단봉: 사람만 막는다(물건은 지나간다). 정류장에 붙어 있을 때만 그쪽이 열린다
+    this.bars = []; if (g.diff.rails) { const bar = (body, p, h, at, ride) => { const col = g.world.createCollider(R.ColliderDesc.cuboid(...h).setTranslation(...p).setFriction(0).setCollisionGroups(groups(G.GATE, G.PLAYER)), body || undefined); this.bars.push({ col, at, p, ride, open: false }); };
+      for (const [d, at] of [[-1, 'A'], [1, 'B']]) { bar(this.body, [d * (hu + 0.06), 0.8, 0], [0.05, 0.8, hv], at, true); const e = at === 'A' ? c.a : c.b; bar(null, [e[0] + d * (hu + 0.2), e[1] + 0.8, e[2]], [0.05, 0.8, hv + 0.12], at, false); } }
     this.reset();
   }
   reset() { this.st = 'A'; this.u = 0; this.t = 0; this.roll = this.pitch = this.vr = this.vp = 0; this.bell = 0; this._put(true); }
   get pos() { const { a, b } = this.c, k = this.u; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
-  _put(now) { const p = this.pos, cr = Math.cos(this.roll / 2), sr = Math.sin(this.roll / 2), cp = Math.cos(this.pitch / 2), sp = Math.sin(this.pitch / 2); this.q = { x: sr * cp, y: sr * sp, z: cr * sp, w: cr * cp }; const t = { x: p[0], y: p[1], z: p[2] }; if (now) { this.body.setTranslation(t, true); this.body.setRotation(this.q, true); } else { this.body.setNextKinematicTranslation(t); this.body.setNextKinematicRotation(this.q); } }
+  _put(now) { for (const b of this.bars) { const o = b.at === this.st; if (o !== b.open) { b.open = o; b.col.setEnabled(!o); } } const p = this.pos, cr = Math.cos(this.roll / 2), sr = Math.sin(this.roll / 2), cp = Math.cos(this.pitch / 2), sp = Math.sin(this.pitch / 2); this.q = { x: sr * cp, y: sr * sp, z: cr * sp, w: cr * cp }; const t = { x: p[0], y: p[1], z: p[2] }; if (now) { this.body.setTranslation(t, true); this.body.setRotation(this.q, true); } else { this.body.setNextKinematicTranslation(t); this.body.setNextKinematicRotation(this.q); } }
   on(x, y, z, m = 0) { const p = this.pos, [hu, hv] = this.c.half; return Math.abs(x - p[0]) < hu + m && Math.abs(z - p[2]) < hv + 0.2 && y > p[1] - 0.6 && y < p[1] + 4; }
   step(dt, g) {
     const c = this.c, cg = g.cargo, q = cg?.root.body.worldCom(), P = g.players.filter((p) => p.state !== 'gone'), onP = P.filter((p) => this.on(p.pos.x, p.pos.y - 0.9, p.pos.z, -0.1)), cOn = !!q && g.phase === 'carry' && this.on(q.x, q.y - 0.4, q.z, -0.15), near = P.some((p) => p.s < this.s0 + 1 && !onP.includes(p)); this.t += dt;

@@ -77,9 +77,12 @@ class RideView {
     }
     if (h.c.side) for (const s of [-1, 1]) { for (const y of [0.45, 0.88]) g.box(0, y, s * (b - 0.06), a * 2 - 0.1, 0.07, 0.06, '#f4d03c', 0.45, { r: 0.02 }); for (let i = -2; i <= 2; i++) g.box(i * a * 0.48, 0.45, s * (b - 0.06), 0.06, 0.9, 0.05, '#f4d03c', 0.45, { r: 0.015 }); }
     const m = mesh(g.build(), propMaterial({ haz: true })); this.g.add(m); this.casters.push(m);
+    // 순한맛 차단봉: 기둥 둘에서 띠가 나와 가운데서 만난다
+    this.gates = h.bars.map((q) => { const p = new Geo(), t = new Geo(), hv = b + (q.ride ? -0.02 : 0.14), grp = new T.Group(); p.seg = t.seg = 0.5; for (const s of [-1, 1]) { p.cyl(0, -0.02, s * hv, 0.07, 1.0, '#ff9fc0', 0.4, 14); p.lathe(0, 0.98, s * hv, [[0.001, 0.12], [0.07, 0.1], [0.1, 0.04], [0.07, -0.01], [0.001, -0.02]], '#ffd34d', 0.3, 14); }
+      for (const [y, c] of [[0.84, '#ffd34d'], [0.46, '#ffffff']]) for (let i = 0; i < 6; i++) t.box(0, y, (i + 0.5) / 6, 0.05, 0.14, 1 / 6, i % 2 ? c : '#ff6f9c', 0.5, { r: 0 }); const pm = mesh(p.build(), propMaterial({})), tg = t.build(), ts = [-1, 1].map((s) => { const m2 = mesh(tg, propMaterial({ double: true })); m2.position.z = s * hv; grp.add(m2); return { m: m2, s }; }); grp.add(pm); grp.position.set(q.p[0], q.p[1] - 0.8, q.p[2]); (q.ride ? this.g : G).add(grp); this.casters.push(pm, ...ts.map((x) => x.m)); return { q, ts, hv, k: q.open ? 0 : 1 }; });
   }
   tick(g) { const h = g.ride || this.h, p = h.pos; this.L.set([p[0], p[1], p[2], h.q.x, h.q.y, h.q.z, h.q.w]); this.ring = h.bell > 0 && h.st === 'A' ? 1 : Math.max(0, (this.ring || 0) - 0.03); }
-  render(al, t, g, w) { const o = this.L.at(al); this.g.position.set(o[0], o[1], o[2]); this.g.quaternion.set(o[3], o[4], o[5], o[6]).normalize(); if (this.bell) this.bell.rotation.x = Math.sin(t * 22) * 0.5 * (this.ring || 0);
+  render(al, t, g, w) { const o = this.L.at(al), bars = (g?.ride || this.h).bars; this.gates.forEach((q, i) => { const to = bars[i]?.open ? 0 : 1; q.k += (to - q.k) * 0.16; for (const x of q.ts) { x.m.visible = q.k > 0.03; x.m.scale.z = -x.s * Math.max(0.03, q.k) * q.hv; } }); this.g.position.set(o[0], o[1], o[2]); this.g.quaternion.set(o[3], o[4], o[5], o[6]).normalize(); if (this.bell) this.bell.rotation.x = Math.sin(t * 22) * 0.5 * (this.ring || 0);
     // 카메라가 지붕 너머로 안을 들여다봐야 하면 지붕이 투명해진다
     if (this.roof && w) { const e = w.stage.cam.position, f = w.focus, k = f && e.y - o[1] > 3.1 && o[0] - e.x < 13 && e.x < o[0] + 2.5 && f.x > o[0] - 3.1 && !w.cine || g && /ending|receipt/.test(g.phase) && Math.abs(e.x - o[0]) < 7 ? 0 : 1; this.rk = (this.rk ?? 1) + (k - (this.rk ?? 1)) * 0.10; for (const m of this.roof) m.material.uniforms.uFade.value = this.rk; } }
 }
