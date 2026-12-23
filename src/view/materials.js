@@ -120,9 +120,16 @@ vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92
 
 // ── 젤리 몸 ─────────────────────────────────────────────
 export function jellyMaterial(color, o = {}) {
-  const uniforms = { uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uAlpha: { value: 1 } };
-  const m = mk({ uniforms, vertexShader: DYN_V, fragmentShader: COMMON + AMB + /* glsl */`
-    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit;
+  const uniforms = { uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) } };
+  const m = mk({ uniforms, defines: o.face ? { FACE: 1 } : {}, vertexShader: DYN_V, fragmentShader: COMMON + AMB + /* glsl */`
+    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit; uniform vec4 uFace;
+    float seg2(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * sat(dot(pa, ba) / dot(ba, ba))); }
+    // 얼굴: 점 눈 두 개. 힘들면 > < , 놀라면 커지고 입이 벌어진다. 반환: x=검은 정도, y=눈빛
+    vec3 face(vec3 q){ if (q.z < 0.05) return vec3(0.0); vec2 p = vec2(abs(q.x), q.y); float aa = fwidth(q.x) + fwidth(q.y) + 1e-5; float big = 1.0 + 0.32 * uFace.z; vec2 c = vec2(0.122, 1.245);
+      float h = mix(0.056, 0.006, uFace.x) * big; vec2 e = (p - c) / vec2(0.036 * big, h); float dot_ = (length(e) - 1.0) * min(0.036, h);
+      float sq = min(seg2(p, c + vec2(0.045, 0.036), c + vec2(-0.032, 0.0)), seg2(p, c + vec2(0.045, -0.036), c + vec2(-0.032, 0.0))) - 0.0125; float d = mix(dot_, sq, step(0.5, uFace.y));
+      float k = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d); vec2 g = vec2(q.x, q.y) - vec2(sign(q.x) * c.x - 0.012, c.y + 0.024 * big); float gl = (1.0 - smoothstep(0.009 * big, 0.009 * big + aa, length(g))) * (1.0 - step(0.5, uFace.y)) * (1.0 - uFace.x);
+      vec2 mo = (q.xy - vec2(0.0, 1.135)) / (vec2(0.03, 0.044) * max(uFace.z, 0.02)); float mk = (1.0 - smoothstep(1.0 - aa * 14.0, 1.0 + aa * 14.0, length(mo))) * smoothstep(0.1, 0.4, uFace.z); return vec3(max(k, mk), gl * k, 0.0); }
     void main(){
       vec3 N = normalize(vN), V = normalize(uEye - vP), Lc = uSunDir; float nv = sat(dot(N, V)), nl = dot(N, Lc);
       float sh = min(shadowS(vP, N, sat(nl), gl_FragCoord.xy), mix(1.0, shadowD(vP, N, sat(nl), gl_FragCoord.xy, 0.05), 0.75));
@@ -137,6 +144,9 @@ export function jellyMaterial(color, o = {}) {
       c += thin * uSunCol * (inner * 0.26 + back * 0.55 * (1.0 - nv * 0.6)) * mix(0.22, 1.0, sh);
       vec3 r = reflect(-V, N); float ao = 0.35 + 0.65 * sat(N.y * 0.5 + 0.6);
       c += skyRefl(r, 0.16) * envBRDF(vec3(0.042), 0.18, nv) * ao * mix(1.0, 0.4, insideWh(vP)); c += sunSpec(N, V, 0.21, vec3(0.045)) * uSunCol * sh * 1.1;
+#ifdef FACE
+      vec3 fc = face(vO); c = mix(c, vec3(0.018, 0.014, 0.016) + sunSpec(N, V, 0.12, vec3(0.05)) * uSunCol * sh + skyRefl(r, 0.1) * 0.03, fc.x); c = mix(c, vec3(1.35), fc.y);
+#endif
       c = mix(c, vec3(1.6, 1.4, 1.2), uHit * 0.5);
       gl_FragColor = vec4(fogged(c, vP), 1.0);
     }` });
@@ -145,19 +155,57 @@ export function jellyMaterial(color, o = {}) {
 
 // ── 배달 물건 ───────────────────────────────────────────
 export const NSEED = 30;
+// 물건마다 겉면 무늬. m = 거칠기 + 2×무늬 세기
+const PAINT = /* glsl */`
+#ifdef K_GIRAFFE
+#define rough0 0.6
+#endif
+#ifdef K_SLOTH
+#define rough0 0.92
+#endif
+#ifdef K_FISH
+#define rough0 0.34
+#endif
+void paintKind(vec3 q, float m, vec3 N, inout vec3 alb, inout float rough){
+#if defined(K_GIRAFFE) || defined(K_SLOTH) || defined(K_FISH)
+  float mask = m > 1.0 ? sat((m - rough0) * 0.5) : 0.0; rough = rough0;
+#endif
+#ifdef K_GIRAFFE
+  { // 그물무늬: 갈색 다각형 사이로 크림색 금
+    vec3 p = q * vec3(3.3, 2.75, 3.3); if (q.y > 1.75) p = q * vec3(4.6, 3.3, 4.6); p += (texture2D(uNoise, q.yz * 0.35 + q.x * 0.21).rgb - 0.5) * 0.5; vec3 c = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0, id = 0.0; vec3 b1 = vec3(0.0);
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) { vec3 g = vec3(float(i), float(j), float(k)); vec3 h = hash33(c + g); vec3 r = g + 0.15 + 0.7 * h - f; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; id = h.x; } else if (d < d2) d2 = d; }
+    float e = sqrt(d2) - sqrt(d1), w = fwidth(e) + 0.004; float k = smoothstep(0.13 - w, 0.13 + w, e) * smoothstep(0.35, 0.6, mask); vec3 br = mix(vec3(0.46, 0.195, 0.055), vec3(0.60, 0.29, 0.09), id); br *= 0.82 + 0.35 * smoothstep(0.12, 0.6, e); alb = mix(alb, br, k); alb *= 0.93 + 0.14 * texture2D(uNoise, q.xy * 5.0 + q.z).g; }
+#endif
+#ifdef K_SLOTH
+  { float fz = texture2D(uNoise, vec2(q.x * 3.2 + q.z * 3.2, q.y * 0.55)).g, f2 = texture2D(uNoise, vec2(q.x * 9.0 - q.z * 8.0, q.y * 1.4)).g; float fur = fz * 0.6 + f2 * 0.4; vec3 a0 = alb * (0.62 + 0.8 * fur);
+    if (mask > 0.02) { // 창백한 얼굴 + 눈가 줄무늬 + 느긋한 미소
+      vec2 p = vec2(abs(q.x), q.y); float dF = length((p - vec2(0.0, 1.71)) / vec2(0.335, 0.265)); float wob = (fur - 0.5) * 0.12; float fk = (1.0 - smoothstep(0.92 + wob, 1.0 + wob, dF)) * smoothstep(0.16, 0.26, q.z); vec3 cr = vec3(0.86, 0.72, 0.51) * (0.86 + 0.26 * fur); vec3 dk = vec3(0.17, 0.095, 0.055);
+      vec2 e = p - vec2(0.175, 1.725); float ca = 0.88, sa = -0.47; e = vec2(ca * e.x - sa * e.y, sa * e.x + ca * e.y); float ey = length(e / vec2(0.155, 0.072)); float st = 1.0 - smoothstep(0.86, 1.0, ey + wob); cr = mix(cr, dk, st);
+      cr = mix(cr, vec3(0.93, 0.82, 0.62), (1.0 - smoothstep(0.7, 1.0, length((p - vec2(0.0, 1.615)) / vec2(0.15, 0.10)))) * 0.7);
+      vec2 s = q.xy - vec2(0.0, 1.70); float ar = abs(length(s) - 0.125); float sm = (1.0 - smoothstep(0.008, 0.013, ar)) * step(s.y, -0.06); cr = mix(cr, dk * 0.6, sm); alb = mix(a0, cr, fk); rough = mix(rough, 0.75, fk); } else alb = a0; }
+#endif
+#ifdef K_FISH
+  { vec2 u = vec2(q.z * 7.6, atan(abs(q.x) * 1.05, q.y - 0.5) * 3.55); vec2 g = u; g.x += 0.5 * mod(floor(g.y), 2.0); float a = 0.0; vec2 f = fract(g) - vec2(0.5, 0.5); float r = length(vec2(f.x + 0.12, f.y) * vec2(1.0, 1.0)); float sc = smoothstep(0.32, 0.54, r) ; alb = mix(alb, alb * mix(vec3(1.18, 1.12, 1.05), vec3(0.60, 0.42, 0.40), sc), mask * 0.75); float fr = 0.5 + 0.5 * sin(atan(q.y - 0.52, -q.z - 0.55) * 46.0); if (q.z < -1.12) alb *= 0.74 + 0.4 * fr; if (q.y > 1.04 || abs(q.x) > 0.52) alb *= 0.78 + 0.36 * (0.5 + 0.5 * sin(q.z * 52.0)); float gill = abs(length((q.zy - vec2(0.42, 0.52)) * vec2(1.0, 0.72)) - 0.27); if (q.z > 0.5) alb *= 1.0 - 0.45 * (1.0 - smoothstep(0.006, 0.022, gill)); rough = mix(rough, 0.24, mask); }
+#endif
+#ifdef K_CAKE
+  { float g = texture2D(uNoise, q.xz * 2.2 + q.y).g; alb *= 0.95 + 0.1 * g; }
+#endif
+}
+`;
 export function cargoMaterial(o = {}) {
   const uniforms = {
     uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 },
     uSeed: { value: Array.from({ length: NSEED }, () => new T.Vector3(0, -99, 0)) }, uCrack: { value: 0 }, uGone: { value: new Float32Array(NSEED) },
     uWet: { value: 0 }, uGlow: { value: 0 }, uTint: { value: new T.Color(1, 1, 1) }, uIron: { value: 0 }, uFrag: { value: 0 }, uPuff: { value: 0 }, uJel: { value: 0 }, uFlash: { value: 0 }, uFlashP: { value: new T.Vector3() }, uInner: { value: new T.Color(o.inner || '#f4efe6') },
   };
-  const m = mk({ defines: { WOB: 1, NS: NSEED, ...(o.metal ? { METAL: 1 } : {}) }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: COMMON + AMB + /* glsl */`
+  const m = mk({ defines: { WOB: 1, NS: NSEED, ...(o.kind ? { ['K_' + o.kind]: 1 } : {}), ...(o.shard ? { SHARD: 1 } : {}), ...(o.eye ? { EYE: 1 } : {}) }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: COMMON + AMB + PAINT + /* glsl */`
     varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uSeed[NS]; uniform float uGone[NS]; uniform float uCrack, uWet, uGlow, uIron, uFrag, uPuff, uJel, uFlash; uniform vec3 uTint, uFlashP, uInner;
     float h2(float a, float b){ return fract(sin(min(a, b) * 12.99 + max(a, b) * 78.23) * 4375.85); }
     void main(){
       vec3 N = normalize(vN), V = normalize(uEye - vP); bool backf = !gl_FrontFacing; if (backf) N = -N;
-      vec3 alb = vC * uTint; float rough = vM, f0 = 0.04; float line = 0.0, dark = 0.0;
-      if (uCrack > 0.001) {
+      bool inner = vM < -0.01; vec3 alb = vC * uTint; float f0 = 0.04; float rough = inner ? 0.7 : vM;
+      if (!inner) paintKind(vO, vM, N, alb, rough); float line = 0.0, dark = 0.0;
+      if (uCrack > 0.001 && !inner) {
         vec3 p = vO + (texture2D(uNoise, vO.xy * 0.55 + vO.z * 0.4).rgb - 0.5) * 0.16; float d1 = 1e9, d2 = 1e9; int a = 0, b = 0;
         for (int i = 0; i < NS; i++) { vec3 q = p - uSeed[i]; float d = dot(q, q); if (d < d1) { d2 = d1; b = a; d1 = d; a = i; } else if (d < d2) { d2 = d; b = i; } }
         if (uGone[a] > 0.5) discard;

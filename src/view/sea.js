@@ -1,0 +1,87 @@
+// 바다: 해가 비치는 남쪽 바닷가. 깊이에 따라 청록 → 짙은 파랑, 갯바위에 부서지는 거품, 잔물결 반짝임.
+import * as T from '../../vendor/three.module.js';
+import { U, COMMON } from './glsl.js';
+
+// 위에서 내려다본 높이+색 지도. 물가 깊이, 거품, 절벽 반사에 같이 쓴다.
+export const SHORE = { x0: -132, x1: 188, z0: -140, z1: 0 };
+export function bakeShore(stage, meshes) {
+  const W = 2048, H = 896, r = stage.r, rt = new T.WebGLRenderTarget(W, H, { type: T.HalfFloatType, format: T.RGBAFormat, colorSpace: T.NoColorSpace, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
+  const S = SHORE, cam = new T.OrthographicCamera(S.x0, S.x1, -S.z0, -S.z1, 1, 200); cam.position.set(0, 100, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+  const m = new T.ShaderMaterial({ side: T.DoubleSide, vertexShader: 'attribute vec3 color; attribute float mid; varying vec4 v; varying vec3 n; varying float vM; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); v = vec4(color, w.y); n = normal; vM = mid; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'varying vec4 v; varying vec3 n; varying float vM; void main(){ vec3 c = v.rgb; if (vM > 6.5 && vM < 8.5) c = mix(vec3(0.26, 0.22, 0.16), vec3(0.17, 0.22, 0.07), smoothstep(0.6, 0.85, n.y)); gl_FragColor = vec4(c, v.a); }' });
+  const sc = new T.Scene(), keep = meshes.map((o) => o.parent); meshes.forEach((o) => sc.add(o)); sc.overrideMaterial = m;
+  const cc = r.getClearColor(new T.Color()).clone(), ca = r.getClearAlpha(); r.setClearColor(0x000000, 0); r.setRenderTarget(rt); r.setClearColor(new T.Color(0, 0, 0), -4); r.clear(); r.render(sc, cam); r.setRenderTarget(null); r.setClearColor(cc, ca);
+  meshes.forEach((o, i) => keep[i]?.add(o)); m.dispose();
+  // 물가까지의 부드러운 거리 (크게 흐린 땅 가면)
+  const FS = 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const mk = () => new T.WebGLRenderTarget(W / 2, H / 2, { type: T.HalfFloatType, format: T.RGBAFormat, colorSpace: T.NoColorSpace, depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
+  let a = mk(), b = mk();
+  const pass = (frag, u, out) => { const q = new T.ShaderMaterial({ uniforms: u, vertexShader: FS, fragmentShader: frag, depthTest: false, depthWrite: false }); stage._fs(q, out); q.dispose(); };
+  pass('varying vec2 vUv; uniform sampler2D t; void main(){ vec4 h = texture2D(t, vUv); float land = smoothstep(-0.3, 0.1, h.a); gl_FragColor = vec4(land, land, max(h.a, -4.0), 1.0); }', { t: { value: rt.texture } }, a);
+  const blur = (n, rad, chan) => { for (let i = 0; i < n; i++) for (const d of [[1, 0], [0, 1]]) { pass(`varying vec2 vUv; uniform sampler2D t; uniform vec2 d; void main(){ vec4 s = texture2D(t, vUv); vec4 c = vec4(0.0); float w = 0.0; for (int i = -6; i <= 6; i++) { float k = exp(-float(i * i) / 14.0); c += texture2D(t, vUv + d * float(i)) * k; w += k; } c /= w; gl_FragColor = vec4(${chan === 0 ? 'c.r, s.g, s.b, 1.0' : chan === 1 ? 's.r, c.g, s.b, 1.0' : 's.r, s.g, c.b, 1.0'}); }`, { t: { value: a.texture }, d: { value: new T.Vector2(d[0] * rad / (W / 2), d[1] * rad / (H / 2)) } }, b); [a, b] = [b, a]; } };
+  blur(1, 0.6, 0); blur(2, 1.6, 1); blur(1, 0.8, 2);
+  b.dispose(); stage.r.setRenderTarget(null);
+  return { map: rt.texture, dist: a.texture };
+}
+
+// 타일되는 잔물결 기울기 텍스처. 바람 방향으로 쏠린 사인파를 잔뜩 더한다.
+function waveTex(size = 256) {
+  let s = 777; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const W = []; for (let i = 0; i < 90; i++) { const k = 1.5 * Math.pow(24, Math.pow(rnd(), 0.8)), a = (rnd() + rnd() - 1) * 1.5; const kx = Math.round(Math.cos(a) * k), ky = Math.round(Math.sin(a) * k); if (!kx && !ky) continue; const q = Math.hypot(kx, ky); W.push([kx, ky, rnd() * 6.283, 1 / Math.pow(q, 1.25)]); }
+  const h = new Float32Array(size * size), dx = new Float32Array(size * size), dy = new Float32Array(size * size); const TT = Math.PI * 2 / size;
+  for (const [kx, ky, p, A] of W) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) { const t = (kx * i + ky * j) * TT + p, c = Math.cos(t), n = j * size + i; const sn = Math.sin(t), pk = Math.exp(sn * 1.1 - 1.1); h[n] += A * pk; const g = A * pk * 1.1 * c; dx[n] += g * kx; dy[n] += g * ky; }
+  let m = 0, hm = 0, hx = -1e9; for (let i = 0; i < h.length; i++) { m += dx[i] * dx[i] + dy[i] * dy[i]; hm = Math.min(hm || 1e9, h[i]); hx = Math.max(hx, h[i]); } const rms = Math.sqrt(m / h.length);
+  const d = new Uint8Array(size * size * 4); for (let i = 0; i < h.length; i++) { const a = dx[i] / rms * 0.2, b = dy[i] / rms * 0.2; d[i * 4] = 128 + Math.max(-1, Math.min(1, a)) * 127; d[i * 4 + 1] = 128 + Math.max(-1, Math.min(1, b)) * 127; d[i * 4 + 2] = (h[i] - hm) / (hx - hm) * 255; d[i * 4 + 3] = Math.min(255, (a * a + b * b) * 255 * 1.2); }
+  const t = new T.DataTexture(d, size, size, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+
+export function makeSea(shore) {
+  const S = SHORE, uniforms = { ...U, uWave: { value: waveTex() }, uShore: { value: shore.map }, uDist: { value: shore.dist }, uBox: { value: new T.Vector4(S.x0, S.z0, 1 / (S.x1 - S.x0), 1 / (S.z1 - S.z0)) } };
+  // 가운데가 촘촘한 부챗살 격자
+  const p = [], ix = [], NR = 46, NA = 96, c = [24, -52]; for (let j = 0; j <= NR; j++) { const r = j === 0 ? 0 : 3 * Math.pow(1.128, j) - 2; for (let i = 0; i <= NA; i++) { const a = i / NA * Math.PI * 2; p.push(c[0] + Math.cos(a) * r, 0, c[1] + Math.sin(a) * r); } }
+  for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a = j * (NA + 1) + i, b = a + NA + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix);
+  const m = new T.ShaderMaterial({ uniforms, side: T.DoubleSide, vertexShader: 'varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }',
+    fragmentShader: COMMON + /* glsl */`
+    varying vec3 vP; uniform sampler2D uWave, uShore, uDist; uniform vec4 uBox;
+    vec2 suv(vec2 p){ return vec2((p.x - uBox.x) * uBox.z, 1.0 - (p.y - uBox.y) * uBox.w); }
+    vec3 wv(vec2 p, float s, vec2 v, float rot){ float c = cos(rot), n = sin(rot); mat2 R = mat2(c, n, -n, c); vec4 t = texture2D(uWave, R * p * s + v * uTime); return vec3((t.xy * 2.0 - 1.0) * R, t.w); }
+    void main(){
+      vec3 toE = uEye - vP; float L = length(toE); vec3 V = toE / L; vec2 p = vP.xz; vec2 uv = suv(p); float inB = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+      vec4 D = texture2D(uDist, uv); float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)); float k = inB * smoothstep(0.0, 0.05, edge);
+      float shoreN = D.g * k; float depth = mix(9.0, clamp(-D.b, -1.0, 4.0) * 2.1, k); depth = max(depth, 0.0) + (1.0 - shoreN) * mix(0.0, 3.0, 1.0 - smoothstep(0.0, 0.35, shoreN));
+      float deep = 1.0 - smoothstep(0.0, 0.06, shoreN);
+      // 큰 물결 + 잔물결 + 가장 작은 떨림
+      vec3 a = wv(p, 0.021, vec2(0.006, 0.0045), 0.6), b = wv(p + 3.7, 0.067, vec2(-0.011, 0.013), -0.5), c = wv(p, 0.23, vec2(0.031, -0.022), 1.3), e = wv(p, 0.61, vec2(-0.05, 0.05), 2.4);
+      float calm = mix(0.55, 1.0, deep); float gust = 0.6 + 0.8 * texture2D(uNoise, p * 0.0035 + uTime * 0.0012).r;
+      vec2 sl = (a.xy * 0.36 + b.xy * 0.42 + c.xy * 0.34 * gust + e.xy * 0.22 * gust) * calm; float var = (a.z * 0.13 + b.z * 0.18 + c.z * 0.12 + e.z * 0.05) * calm * calm * gust;
+      float fl = dot(sl, sl); float rough2 = clamp(0.0035 + max(var - fl, 0.0) * 0.42, 0.0035, 0.09);
+      vec3 N = normalize(vec3(-sl.x * 0.62, 1.0, -sl.y * 0.62)); float nv = max(dot(N, V), 0.02);
+      float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) / (1.0 + 14.0 * rough2);
+      // 물속: 바닥 모래/돌이 물빛에 먹힌다
+      float path = depth * (1.0 + 0.6 * (1.0 - V.y)); vec3 ab = exp(-vec3(0.62, 0.115, 0.095) * path);
+      vec2 cp = p * 0.34 + sl * 0.5; float ca = texture2D(uNoise, cp + vec2(uTime * 0.021, uTime * 0.013)).b, cb = texture2D(uNoise, cp * 1.31 - vec2(uTime * 0.017, -uTime * 0.02) + 0.4).b; float caus = pow(1.0 - min(ca, cb), 4.0);
+      vec4 bn = texture2D(uNoise, p * 0.11); vec3 bed = mix(vec3(0.46, 0.41, 0.29), vec3(0.17, 0.17, 0.11), smoothstep(0.42, 0.62, bn.r)) * (0.75 + 0.5 * bn.g); bed *= 0.75 + caus * 1.5;
+      vec3 scat = mix(vec3(0.008, 0.20, 0.215), vec3(0.006, 0.075, 0.145), smoothstep(1.2, 9.0, depth)); float sunlit = min(shadowS(vP, vec3(0.0, 1.0, 0.0), 0.7, gl_FragCoord.xy), 1.0);
+      vec3 body = bed * ab * (0.55 + 0.75 * sunlit) + scat * (1.0 - ab) * (0.7 + 0.55 * sunlit);
+      // 물결 등에 빛이 비쳐 초록이 도는 곳
+      body += vec3(0.01, 0.10, 0.085) * max(0.0, sl.x * uSunDir.x + sl.y * uSunDir.z) * 1.1 * (1.0 - V.y) * calm;
+      // 반사: 하늘, 그리고 물가의 절벽과 집
+      vec3 R = reflect(-V, N); R.y = abs(R.y) + 0.004; R = normalize(R); vec3 refl = skyRefl(R, clamp(sqrt(rough2) * 0.8 + 0.12, 0.0, 0.5));
+      if (k > 0.0 && L < 170.0) { vec3 q = vP; float st = 0.55 + 0.35 * hash12(gl_FragCoord.xy); for (int i = 0; i < 9; i++) { q += R * st; st *= 1.42; vec4 h = textureLod(uShore, suv(q.xz), 0.0); if (h.a > q.y && q.y < 24.0) { vec3 lc = h.rgb * (uAmbUp * 0.38 + uSunCol * 0.12); refl = mix(refl, lc, 0.86 * k); break; } } }
+      float a2 = rough2; vec3 H = normalize(V + uSunDir); float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0); float nl = max(dot(N, uSunDir), 0.0); float Fs = 0.02 + 0.98 * pow(1.0 - vh, 5.0);
+      float spec = Fs * D_GGX(a2, nh) * V_Smith(a2, nv, nl) * nl; 
+      vec3 col = body * (1.0 - F) + refl * F + uSunCol * min(spec, 7.0) * sunlit;
+      // 거품: 물가에서 밀려왔다 빠지는 띠
+      float nz = texture2D(uNoise, p * 0.055 + 0.2).r, nz2 = texture2D(uNoise, p * 0.21 + vec2(uTime * 0.01, 0.0)).g; float ph = shoreN * 13.0 - uTime * 0.42 + nz * 5.0; float band = pow(0.5 + 0.5 * sin(ph), 5.0) * smoothstep(0.02, 0.12, shoreN) * (1.0 - smoothstep(0.40, 0.62, shoreN));
+      float contact = smoothstep(0.30, 0.52, shoreN + (nz2 - 0.5) * 0.22 + 0.03 * sin(uTime * 0.9 + nz * 9.0)); vec2 fp = p * 0.55 + sl * 0.3; float cell = min(texture2D(uNoise, fp + uTime * 0.008).b, texture2D(uNoise, fp * 1.7 - uTime * 0.01).b); float lace = 1.0 - smoothstep(0.05, 0.30, cell);
+      float foam = sat(contact * (0.35 + 0.75 * nz2 + 0.35 * lace) + band * lace * 0.75) * k; 
+      float cap = smoothstep(0.62, 0.9, a.z + b.z * 0.8 + c.z * 0.4) * deep * smoothstep(0.52, 0.72, gust * 0.7) * lace; foam = max(foam, cap * 0.55);
+      col = mix(col, vec3(0.92, 0.95, 0.96) * (0.42 + 0.62 * sunlit), sat(foam) * 0.9);
+      col = fogged(col, vP);
+      // 수평선은 하늘에 녹는다
+      vec3 hz = skyRefl(normalize(vec3(-V.x, 0.012, -V.z)), 0.25); col = mix(col, hz, smoothstep(260.0, 900.0, L) * 0.92);
+      gl_FragColor = vec4(col, 1.0);
+    }` });
+  const s = new T.Mesh(g, m); s.frustumCulled = false; s.name = 'sea'; s.renderOrder = 5; return s;
+}
