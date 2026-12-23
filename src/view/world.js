@@ -9,7 +9,7 @@ import { bakeShore, makeSea } from './sea.js';
 import { BridgeView, GateView, SlotView, BoardView, PadView, CustomerView } from './props.js';
 import { CharacterView } from './character.js';
 import { CargoView } from './cargoView.js';
-import { Particles, Debris } from './fx.js';
+import { Particles, Debris, Crown } from './fx.js';
 import { buildPlants, buildCloths } from './plants.js';
 import { MAT } from './geo.js';
 import { CameraRig } from './camera.js';
@@ -27,7 +27,7 @@ export class World {
     await say(0.45); st.bakeSky(); sc.add(makeSkyDome());
     await say(0.6); this.sea = makeSea(bakeShore(st, [this.town1, this.ground])); sc.add(this.sea);
     await say(0.7); st.bakeStaticShadow(this.statics);
-    await say(0.8); this.bridge = new BridgeView(sc); this.gate = new GateView(sc); this.slot = new SlotView(sc); this.board = new BoardView(sc); this.pad = new PadView(sc); this.customer = new CustomerView(sc); this.fx = new Particles(sc); this.makeBeam(); this.debris = new Debris(sc, (x, y, z) => this.castDown(x, y, z));
+    await say(0.8); this.bridge = new BridgeView(sc); this.gate = new GateView(sc); this.slot = new SlotView(sc); this.board = new BoardView(sc); this.pad = new PadView(sc); this.customer = new CustomerView(sc); this.fx = new Particles(sc); this.crowns = [0, 1, 2].map((i) => new Crown(sc, i)); /* 물건, 사람 1, 사람 2 */ this.makeBeam(); this.debris = new Debris(sc, (x, y, z) => this.castDown(x, y, z));
   }
   makeBeam() { // 희귀 조합 금빛 조명 줄기
     const geo = new T.CylinderGeometry(0.28, 2.05, 7.2, 40, 1, true); const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { k: { value: 0 }, uTime: U.uTime },
@@ -64,7 +64,8 @@ export class World {
       case 'pad': this.fx.spark(_v.set(49.3, 9.8, -31.65), 14); break;
       case 'fail': this.mode = e.kind === 'fall' ? 'fall' : e.kind === 'ascend' ? 'ascend' : e.kind === 'break' ? 'break' : null; for (const c of this.chars) c.gasp(2.5); break;
       case 'shatter': if (cg) { const c = cg.cur[0].p.clone(), v = e.pose?.[0]?.v || [0, 0, 0]; const lo = _v.copy(c); lo.y += 0.8; this.lastCargo = lo.clone(); this.debris.burst(cg, lo.clone(), V(...v), this.stage.cam.position.clone(), (k, p) => snd?.('shard', { k, p })); this.setCargo(null); this.rig.shake(1); this.fx.dust(lo, 22, 2.2, [0.98, 0.96, 0.93]); this.chips(lo, 40, 2.4); } break;
-      case 'splash': this.fx.splash(e.pos); if (cg) cg.group.visible = false; break;
+      case 'dip': this.fx.splash(e.pos, 0.55); this.crowns[1 + (e.p % 2)].start(e.pos, 0.55); break;
+      case 'splash': this.fx.splash(e.pos); this.crowns[0].start(e.pos); if (cg) cg.group.visible = false; break;
       case 'success': this.mode = 'ok'; this.customer.start(this.game.cargo.center(V())); this.fx.confetti(V(50.6, 11.5, -31.65), 9.4); break;
       default:
     }
@@ -73,7 +74,7 @@ export class World {
   dropCol(i) { return i ? [0.35, 0.72, 1] : [1, 0.45, 0.4]; }
 
   tick(dt) { // 물리 한 틱마다
-    const g = this.game; this.time += dt; this.bridge.tick(g.bridge); this.gate.tick(g.gate); this.slot.tick(dt); this.customer.tick(dt); this.fx.step(dt); this.debris.step(dt);
+    const g = this.game; this.time += dt; this.bridge.tick(g.bridge); this.gate.tick(g.gate); this.slot.tick(dt); this.customer.tick(dt); this.fx.step(dt); for (const c of this.crowns) c.step(dt); this.debris.step(dt);
     for (const c of this.chars) { const p = g.players.find((q) => q.idx === c.idx); if (p) c.tick(p, dt, g); }
     if (this.cargo && g.cargo && g.cargo.parts.length) { this.cargo.tick(g.cargo, dt); this.lastCargo = this.cargo.cur[0].p.clone(); this.lastCargo.y += 0.7; const a = g.combo.adj.id, k = this.cargo.k; if (g.frame % 5 === 0) { const b = this.cargo.cur[0].p; if (a === 'slippery' && Math.random() < 0.5 + k) this.fx.drops(_v.set(b.x + (Math.random() - 0.5) * 0.9, b.y + 0.5 + Math.random() * 0.7, b.z + (Math.random() - 0.5) * 0.9), 1, 0.35, [0.8, 0.95, 1], 0.2); if (g.combo.rare && Math.random() < 0.6) this.fx.spark(_v.set(b.x, b.y + 0.9, b.z), 1, [1, 0.8, 0.3], 0.5); if (a === 'floaty') this.fx.add({ p: V(b.x + (Math.random() - 0.5) * 1.4, b.y, b.z + (Math.random() - 0.5) * 1.4), v: V(0, 0.7 + k, 0), drag: 0.2, life: 0.9, s0: 0.05, s1: 0.09, kind: 2, c: [0.5, 0.75, 1], a: 0.5 }); } }
     if (this.goldT && !(this.darkT > 0) && Math.random() < 0.3) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 1.7; this.fx.add({ p: V(Math.cos(a) * r, 12.3 + Math.random() * 5, 6.2 + Math.sin(a) * r), v: V(0, -0.25, 0), life: 1.6, s0: 0.045, s1: 0.02, kind: 1, c: [1.6, 1.15, 0.4], wob: 0.4, drag: 0.2 }); }

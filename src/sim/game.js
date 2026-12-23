@@ -288,11 +288,11 @@ export class Game {
     for (const p of this.players) {
       const t = p.body.translation(), v = p.body.linvel(); p.pos.set(t.x, t.y, t.z); p.vel.set(v.x, v.y, v.z);
       const pr = projectPath(t.x, t.z); p.s = pr.s;
-      if (p.state === 'gone') { if (p.stateT > 0) p.stateT += 0; p.goneT += DT; if (p.goneT > 2) { p.teleport(RESPAWN[p.checkpoint]); if (this.players.some((q) => q !== p && q.pos.distanceTo(p.pos) < 0.9)) { const s = RESPAWN[p.checkpoint]; p.teleport({ ...s, x: s.x + 0.5, z: s.z + 0.8 }); } this.emit({ t: 'respawn', p: p.idx }); } continue; }
+      if (p.state === 'gone') { if (p.stateT > 0) p.stateT += 0; p.goneT += DT; if (!p.dipped && t.y < 0.35 && p.goneWater) { p.dipped = true; this.emit({ t: 'dip', p: p.idx, pos: p.pos.clone() }); } if (p.goneT > 2) { p.teleport(RESPAWN[p.checkpoint]); if (this.players.some((q) => q !== p && q.pos.distanceTo(p.pos) < 0.9)) { const s = RESPAWN[p.checkpoint]; p.teleport({ ...s, x: s.x + 0.5, z: s.z + 0.8 }); } this.emit({ t: 'respawn', p: p.idx }); } continue; }
       if (p.grounded && pr.d < 3.4 && Math.abs(t.y - 0.9 - pr.y) < 1.6) p.checkpoint = Math.max(p.checkpoint, sectionAt(pr.s));
       if (t.y < pr.y - 2.6 || t.y < 0.2) {
         this.release(p, 'fall'); p.state = 'gone'; p.stateT = 0; p.goneT = 0; this.emit({ t: 'playerFall', p: p.idx, water: t.x > 21 && t.x < 36 });
-        p.goneY = t.y;
+        p.goneY = t.y; p.dipped = false; p.goneWater = t.x > 21 && t.x < 36;
       }
     }
     // 사라지는 동안엔 계속 떨어지게 두고 물에 닿으면 멈춘다

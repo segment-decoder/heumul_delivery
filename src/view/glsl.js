@@ -16,7 +16,7 @@ export const U = {
   uShD: { value: null }, uShDM: { value: new T.Matrix4() }, uShDTexel: { value: 1 / 1024 },
   uEye: { value: new T.Vector3() }, uFocus: { value: new T.Vector3() }, uCut: { value: 0 },
   uIndoor: { value: 0 }, // 창고 불: 1 = 켜짐
-  uGold: { value: 0 }, uSpot: { value: new T.Vector3(0, 12, 6.2) }, // 희귀 조합: 어두운 창고에 금빛 조명 하나
+  uSplash: { value: [new T.Vector4(0, 0, 99, 0), new T.Vector4(0, 0, 99, 0), new T.Vector4(0, 0, 99, 0)] }, uGold: { value: 0 }, uSpot: { value: new T.Vector3(0, 12, 6.2) }, // 희귀 조합: 어두운 창고에 금빛 조명 하나
   uRes: { value: new T.Vector2(1, 1) },
 };
 

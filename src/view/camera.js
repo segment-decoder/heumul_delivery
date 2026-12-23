@@ -19,6 +19,7 @@ export class CameraRig {
       if (inside > 0) { P.z = Math.min(P.z, 14.4); P.y = Math.min(P.y, 18.6); P.x = clamp(P.x, -5.6, 5.6); }
       // 창고 문을 지날 때는 카메라도 문틀 아래로 몸을 낮춘다 (간판을 뚫고 지나가지 않게)
       const dk = sst(10.2, 6.2, P.z) * sst(-2.6, -0.9, P.z); if (Math.abs(fo.x) < 6 && dk > 0) { P.y += (Math.min(P.y, 14.2 + clamp(P.z - 4, 0, 6) * 0.14) - P.y) * dk; P.x += (clamp(P.x, -0.7, 0.7) - P.x) * dk; A.y += (Math.max(A.y, 13.1) - A.y) * dk * 0.75; }
+      if (o.mode && o.mode !== 'ok') { this.endP ??= P.clone(); P.copy(this.endP); } else this.endP = null; // 끝난 자리에서 지켜본다
       if (o.mode === 'fall') { const c2 = o.lastCargo; A.lerp(c2, 0.8); P.y += 1.2; F = 44; }
       if (o.mode === 'ascend') { const c2 = o.lastCargo; A.lerp(c2, 0.85); F = 50; }
       if (o.mode === 'break') { A.lerp(o.lastCargo, 0.7); F = 42; }

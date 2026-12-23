@@ -43,7 +43,7 @@ export function makeSea(shore) {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix);
   const m = new T.ShaderMaterial({ uniforms, side: T.DoubleSide, vertexShader: 'varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }',
     fragmentShader: COMMON + /* glsl */`
-    varying vec3 vP; uniform sampler2D uWave, uShore, uDist; uniform vec4 uBox;
+    varying vec3 vP; uniform sampler2D uWave, uShore, uDist; uniform vec4 uBox, uSplash[3];
     vec2 suv(vec2 p){ return vec2((p.x - uBox.x) * uBox.z, 1.0 - (p.y - uBox.y) * uBox.w); }
     vec3 wv(vec2 p, float s, vec2 v, float rot){ float c = cos(rot), n = sin(rot); mat2 R = mat2(c, n, -n, c); vec4 t = texture2D(uWave, R * p * s + v * uTime); return vec3((t.xy * 2.0 - 1.0) * R, t.w); }
     void main(){
@@ -77,6 +77,7 @@ export function makeSea(shore) {
       float contact = smoothstep(0.30, 0.52, shoreN + (nz2 - 0.5) * 0.22 + 0.03 * sin(uTime * 0.9 + nz * 9.0)); vec2 fp = p * 0.55 + sl * 0.3; float cell = min(texture2D(uNoise, fp + uTime * 0.008).b, texture2D(uNoise, fp * 1.7 - uTime * 0.01).b); float lace = 1.0 - smoothstep(0.05, 0.30, cell);
       float foam = sat(contact * (0.35 + 0.75 * nz2 + 0.35 * lace) + band * lace * 0.75) * k; 
       float cap = smoothstep(0.62, 0.9, a.z + b.z * 0.8 + c.z * 0.4) * deep * smoothstep(0.52, 0.72, gust * 0.7) * lace; foam = max(foam, cap * 0.55);
+      for (int i = 0; i < 3; i++) if (uSplash[i].z < 9.0) { vec2 sd = p - uSplash[i].xy; float r = length(sd), t = uSplash[i].z, R = (0.7 + 2.3 * pow(min(t, 6.0), 0.55)) * sqrt(uSplash[i].w), n0 = texture2D(uNoise, p * 0.16 + 0.1).r - 0.5; float disc = smoothstep(R, R * 0.55, r + n0 * 1.6) * mix(0.9, 0.62, sat(t)) , ring = exp(-pow((r - R + n0 * 0.7) / 0.32, 2.0)); foam = max(foam, (disc * smoothstep(0.0 + t * 0.13, 0.35 + t * 0.13, lace * 0.8 + nz2 * 0.55) + ring * 0.75 * exp(-t * 0.8)) * smoothstep(7.0, 2.5, t)); }
       col = mix(col, vec3(0.92, 0.95, 0.96) * (0.42 + 0.62 * sunlit), sat(foam) * 0.9);
       col = fogged(col, vP);
       // 수평선은 하늘에 녹는다
