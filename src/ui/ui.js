@@ -17,7 +17,7 @@ export class UI {
     this.root = root; root.innerHTML = HTML; for (const k of ['name', 'hp', 'tags', 'stamp', 'hint', 'give', 'rcp', 'paper', 'btns', 'title', 'corner', 'pause', 'load', 'touch']) this[k] = $('#' + k, root); this.hpB = $('#hp b', root); this.hpI = $('#hp i', root); this.lag = 1; this.words = [...this.stamp.children]; this.T = [];
     const tch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches;
     if (tch) { $('#k1').innerHTML = '왼쪽 <b>동그라미</b>로 걷기<br>오른쪽 <b>점프</b> · <b>잡기</b> 단추'; $('#k2').innerHTML = '한 화면에서 같이 해요<br><b>키보드</b>나 <b>패드</b>를 연결해 주세요'; }
-    else $('#k1').innerHTML = '<b>W A S D</b> 걷기 · <b>스페이스</b> 점프<br><b>F</b>나 <b>마우스</b> 꾹 눌러 잡기', $('#k2').innerHTML = '둘째는 <b>방향키</b> · <b>.</b> 점프 · <b>/</b> 잡기<br>패드를 꽂으면 자동으로 나뉘어요';
+    else $('#k1').innerHTML = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기<br><kbd>스페이스</kbd> 점프 &nbsp;<kbd>F</kbd> 꾹 눌러 잡기', $('#k2').innerHTML = '둘째는 <kbd>방향키</kbd> 걷기<br><kbd>.</kbd> 점프 &nbsp;<kbd>/</kbd> 꾹 눌러 잡기';
   }
   $(s) { return $(s, this.root); }
   after(ms, f) { this.T.push([ms / 1000, f]); }

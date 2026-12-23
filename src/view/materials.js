@@ -149,7 +149,9 @@ void main(){
 const DEPTH_F = 'void main(){ gl_FragColor = vec4(1.0); }';
 
 const AMB = /* glsl */`
-vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92, 0.26, ins); a += ins * (0.42 + 0.58 * sat(n.y * 0.5 + 0.55)) * mix(vec3(1.05, 0.90, 0.70) * uIndoor * 1.2, goldAt(p) * 0.8, uGold); return a; }
+// 희귀 조합 조명을 받는 물건: 제 색이 읽히게 은은히 채우고, 위쪽과 테두리만 금빛으로 친다
+vec3 goldObj(vec3 p, vec3 n){ float m = smoothstep(2.9, 1.2, length(p.xz - uSpot.xz)), rim = pow(1.0 - sat(dot(n, normalize(uEye - p))), 3.0), up = sat(n.y * 0.5 + 0.5); return vec3(0.36, 0.33, 0.44) * mix(0.75, 1.15, m) + m * (vec3(1.55, 1.12, 0.56) * (0.16 + 0.62 * up * up) + vec3(2.6, 1.6, 0.42) * rim); }
+vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92, 0.26, ins); vec3 L0 = (0.42 + 0.58 * sat(n.y * 0.5 + 0.55)) * vec3(1.05, 0.90, 0.70) * uIndoor * 1.2; if (uGold > 0.001) L0 = mix(L0, goldObj(p, n), uGold); return a + ins * L0; }
 `;
 
 // ── 젤리 몸 ─────────────────────────────────────────────

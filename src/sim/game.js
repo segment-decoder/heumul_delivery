@@ -87,6 +87,13 @@ export class Game {
     this.cargo = new CargoBody(this.R, this.world, this.combo, V(DROP.x, DROP.y + 5.2, DROP.z), FACE[this.combo.noun.id] ?? 0, this.players.length === 1 ? 0.5 : 1);
     this.cargo.active = false;
   }
+  // 첫 화면 시범용: 뽑기를 건너뛰고 다리 앞에서 바로 시작한다
+  stage(combo, x, y, z) {
+    this.startRound(); this.combo = combo; this._reveal(); const cg = this.cargo, t0 = cg.root.body.translation();
+    for (const p of cg.parts) { const t = p.body.translation(); p.body.setTranslation({ x: x + t.x - t0.x, y: t.y - t0.y + y, z: z + t.z - t0.z }, true); }
+    this.players.forEach((p, i) => p.teleport({ x: x + (i ? -1.7 : 1.7), y: L.plaza.y + 0.1, z: z + (i ? 0.2 : -0.2), yaw: i ? Math.PI / 2 : -Math.PI / 2 }));
+    this.phase = 'carry'; this.phaseT = 0; cg.active = true; cg.standY = 1; this.emit({ t: 'go' });
+  }
   _clearCargo() { if (this.cargo) { this.cargo.removeFrom(this.world); this.cargo = null; } for (const p of this.players) p.grips = null; this.holders = 0; }
 
   removePlayer(i) { // 중간에 나가면 남은 사람 기준으로
