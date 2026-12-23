@@ -22,7 +22,7 @@ export class CargoView {
     if (sh.bones.length > 1) { this.mesh = new T.SkinnedMesh(sh.geo, mat); this.mesh.bindMode = 'detached'; this.mesh.bind(new T.Skeleton(this.bones, sh.bones.map((m) => m.clone().invert())), new T.Matrix4()); this.mesh.matrixAutoUpdate = false; } else { this.mesh = new T.Mesh(sh.geo, mat); this.mesh.matrixAutoUpdate = false; }
     this.mesh.frustumCulled = false; this.mesh.userData.depthMat = mat.userData.depth; this.group.add(this.mesh); this.casters = [this.mesh]; if (sh.glass) this.mesh.renderOrder = 20;
     this.doors = (sh.doors || []).map((g) => { const m = new T.Mesh(g, mat); m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.depthMat = mat.userData.depth; this.group.add(m); this.casters.push(m); return m; });
-    this.eyeMat = cargoMaterial({ eye: true }); this.eyeMat.userData.u.uDef = this.u.uDef; this.eyeMat.uniforms.uDef = this.u.uDef; this.eyeMat.uniforms.uDefO = this.u.uDefO;
+    this.eyeMat = cargoMaterial({ eye: true }); this.eyeMat.userData.u.uDef = this.u.uDef; this.eyeMat.uniforms.uDef = this.u.uDef; this.eyeMat.uniforms.uDefO = this.u.uDefO; this.eyeMat.uniforms.uOff = this.u.uOff;
     this.eyes = sh.eyes.map((e) => { const m = new T.Mesh(e.geo, this.eyeMat); m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.e = e; this.group.add(m); return m; });
     const k = clamp((combo.s - 0.5) / 2, 0, 1), a = combo.adj.id, u = this.u; this.k = k;
     if (a === 'slippery') u.uWet.value = 0.55 + 0.45 * k; if (a === 'floaty') u.uPuff.value = 0.5 + 0.7 * k; if (a === 'heavy') u.uIron.value = 0.4 + 0.6 * k; if (a === 'fragile') u.uFrag.value = 0.55 + 0.45 * k; if (a === 'bouncy') u.uJel.value = 0.4 + 0.45 * k;

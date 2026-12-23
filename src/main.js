@@ -1,0 +1,79 @@
+// 게임 전체를 묶는 곳: 입력 → 물리(고정 60Hz) → 그림·소리·글자
+import * as T from '../vendor/three.module.js';
+import RAPIER from '../vendor/rapier.js';
+import { Game, DT } from './sim/game.js';
+import { Bot } from './sim/bot.js';
+import { makeCombo } from './sim/words.js';
+import { World } from './view/world.js';
+import { UI } from './ui/ui.js';
+import { Input } from './input.js';
+import { Sound } from './audio/sound.js';
+
+const q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
+const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('hm.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('hm.' + k, JSON.stringify(v)); } catch { /* 저장 못 해도 게임은 된다 */ } } };
+const isTouch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches;
+
+class App {
+  constructor() { this.ui = new UI($('#ui')); this.input = new Input(); this.snd = new Sound(); this.world = new World($('#game'), { msaa: +(q.get('msaa') ?? 4), preserve: q.has('test'), staticShadow: +(q.get('sh') ?? (isTouch ? 2048 : 4096)) }); this.names = store.get('names', ['윤형', '관우']); this.rec = store.get('rec', { best: 0, no: 0, seen: false }); this.scene = 'load'; this.acc = 0; this.slow = 1; this.slowT = 0; this.water = 0; this.paused = false; this.fpsT = []; this.scale = 1; }
+  async start() {
+    const f = ['10px "Black Han Sans"', '10px "Do Hyeon"', '10px Galmuri11', '700 10px Galmuri11']; await Promise.race([Promise.all(f.map((x) => document.fonts.load(x, '흐물배달가나다'))), new Promise((r) => setTimeout(r, 4000))]);
+    await RAPIER.init(); this.resize(); addEventListener('resize', () => this.resize()); await this.world.build((k) => this.ui.progress(k * 0.9)); this.bind(); this.toTitle(); this.world.board.tutorial(false, ['W A S D', '스페이스', 'F']); this.ui.progress(1);
+    if (!q.has('test')) requestAnimationFrame((t) => this.loop(t)); else this.testHooks(); window.ready = true;
+  }
+  resize() { const w = innerWidth, h = innerHeight, d = +(q.get('dpr') ?? Math.min(devicePixelRatio || 1, isTouch ? 1.6 : 2)); this.world.stage.scale = this.scale; this.world.stage.resize(w, h, d); }
+  bind() {
+    const ui = this.ui, on = (s, f) => $(s).addEventListener('click', (e) => { this.snd.unlock(); this.snd.play('ui'); f(e); e.currentTarget?.blur?.(); });
+    on('#p1', () => this.begin(1)); on('#p2', () => this.begin(2)); on('#bNew', () => this.again(false)); on('#bSame', () => this.again(true)); on('#bPause', () => this.pause(!this.paused)); on('#bGo', () => this.pause(false)); on('#bGive', () => { this.pause(false); if (this.game.phase === 'carry') this.game._fail('giveup'); }); on('#bHome', () => { this.pause(false); this.toTitle(); }); on('#bSnd', () => { this.snd.toggle(); $('#bSnd').classList.toggle('off', this.snd.muted); });
+    [0, 1].forEach((i) => { const n = $('#n' + i); n.value = this.names[i]; n.addEventListener('input', () => { this.names[i] = n.value.trim() || ['윤형', '관우'][i]; store.set('names', this.names); }); n.addEventListener('keydown', (e) => { if (e.key === 'Enter') n.blur(); }); });
+    addEventListener('pointerdown', (e) => { this.snd.unlock(); this.showCorner(); if (e.pointerType === 'touch') { this.input.last = 'touch'; } }, true); addEventListener('mousemove', () => this.showCorner()); addEventListener('keydown', () => this.snd.unlock(), true); document.addEventListener('visibilitychange', () => { if (document.hidden && this.scene === 'play') this.pause(true); });
+    // 손가락 조작
+    const t = this.input.touch, st = $('#stick'), ring = $('#stick i'), knob = $('#stick b'); let id = null, c = null; const mv = (e) => { const r = ring.offsetWidth / 2; let dx = e.clientX - c.x, dy = e.clientY - c.y; const l = Math.hypot(dx, dy); if (l > r) { dx *= r / l; dy *= r / l; } t.x = dx / r; t.z = dy / r; if (Math.hypot(t.x, t.z) < 0.18) t.x = t.z = 0; knob.style.transform = `translate(${dx}px,${dy}px)`; };
+    st.addEventListener('pointerdown', (e) => { id = e.pointerId; st.setPointerCapture(id); const r = ring.offsetWidth / 2, b = st.getBoundingClientRect(); c = { x: e.clientX, y: e.clientY }; ring.style.left = `${e.clientX - b.left - r}px`; ring.style.bottom = `${b.bottom - e.clientY - r}px`; mv(e); }); st.addEventListener('pointermove', (e) => { if (e.pointerId === id) mv(e); }); const end = (e) => { if (e.pointerId !== id) return; id = null; t.x = t.z = 0; knob.style.transform = ''; ring.style.left = ring.style.bottom = ''; }; st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
+    for (const [s, k] of [['#tj', 'jump'], ['#tg', 'grab']]) { const b = $(s); b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); t[k] = true; b.classList.add('hold'); e.preventDefault(); }); const u = () => { t[k] = false; b.classList.remove('hold'); }; b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u); }
+  }
+  showCorner() { this.cornerT = 2.6; this.ui.corner.classList.add('on'); }
+  newGame(n, bots) { this.game?.world?.free?.(); this.game = new Game(RAPIER, { players: n, seed: (q.has('seed') ? +q.get('seed') : (Math.random() * 1e9) | 0) }); this.bots = bots ? [0, 1].slice(0, n).map((i) => new Bot(this.game, i, { front: 0, leverDelay: 1.2 })) : null; this.world.attach(this.game); this.game.best = this.rec.best; this.world.board.set(0, this.rec.best); this.acc = 0; this.slow = 1; this.ui.setTags(this.names, n === 1); this.ui.clearStamp(); this.ui.hideReceipt(); this.ui.setName(null); this.ui.setHp(100, false); this.ui.T.length = 0; }
+  toTitle() { this.scene = 'title'; this.newGame(2, true); this.world.board.tutorial(false); const g = this.game; g.startRound(); this.titleT = 0; this.titleCombo(); this.ui.title.classList.add('on'); this.ui.touch.classList.remove('on'); this.snd.music('title'); }
+  titleCombo() { const l = [['slightly', 'heavy', 'giraffe'], ['slightly', 'bouncy', 'sloth'], ['quite', 'slippery', 'fish'], ['slightly', 'heavy', 'giraffe']]; this.tc = ((this.tc ?? -1) + 1) % l.length; this.game.forced = makeCombo(...l[this.tc]); }
+  begin(n) { this.scene = 'play'; this.ui.title.classList.remove('on'); this.newGame(n, q.has('bots')); if (q.has('combo')) this.game.forced = makeCombo(...q.get('combo').split(',')); this.world.cine = null; this.world.rig.snap = true; this.game.startRound(); this.first = !this.rec.seen; this.world.board.tutorial(true); this.touchUI(); this.snd.music('play'); }
+  touchUI() { this.ui.touch.classList.toggle('on', this.scene === 'play' && (isTouch || this.input.last === 'touch') && this.game.nPlayers === 1); this.input.touch.on = this.ui.touch.classList.contains('on'); }
+  again(same) { if (this.game.phase !== 'receipt') return; this.ui.hideReceipt(); this.ui.clearStamp(); this.ui.setName(null); this.world.rig.snap = true; this.game.startRound(same); this.world.board.tutorial(false); this.rec.seen = true; store.set('rec', this.rec); this.snd.music('play'); this.slow = 1; this.rcpT = 0; }
+  pause(v) { if (this.scene !== 'play') return; this.paused = v; this.ui.pause.classList.toggle('on', v); this.snd.duck(v); if (v) $('#bGo').focus({ preventScroll: true }); }
+
+  events() {
+    const g = this.game, ui = this.ui, play = this.scene === 'play';
+    for (const e of g.drain()) {
+      this.world.event(e, (n, o) => play && this.snd.play(n, o)); if (this.scene === 'title') { if (e.t === 'reveal') { /* 조용히 */ } continue; }
+      this.snd.event(e, g);
+      if (e.t === 'reveal') { ui.clearStamp(); const c = e.combo, d = c.rare ? 620 : 60; [c.adv, c.adj, c.noun].forEach((w, i) => ui.after(d + i * 230, () => { ui.stampWord(i, w.ko, c.rare); this.world.rig.shake(0.3); this.snd.play('stamp', { i, rare: c.rare }); })); ui.after(d + 520, () => this.snd.announce(c)); ui.after(1700 + (c.rare ? 260 : 0), () => { ui.stampOut(); ui.setName(c); }); ui.say(''); }
+      if (e.t === 'go') this.goT = 0; if (e.t === 'grab') this.grabbed = true;
+      if (e.t === 'fail') { ui.setHp(g.hp, false); if (e.kind === 'fall' || e.kind === 'ascend') { this.slow = 0.32; this.slowT = 1.0; } if (e.kind === 'break') { this.slow = 0.45; this.slowT = 0.35; } }
+      if (e.t === 'success') { ui.setHp(g.hp, false); this.rec.best = Math.max(this.rec.best, g.best); store.set('rec', this.rec); this.world.board.set(g.streak, g.best); }
+      if (e.t === 'receipt') { this.rec.no++; this.rec.seen = true; store.set('rec', this.rec); this.rcpT = 0; const pad = this.input.last === 'pad', tch = this.input.touch.on; let r = this.rec.no * 7919 + 13; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647; ui.setName(null); ui.receipt(e.result, this.names, this.rec.no, rnd, (k) => this.snd.play(k > 1 ? 'seal' : 'print', { k }), tch ? ['', ''] : pad ? ['A', 'Y'] : ['점프', '잡기']); }
+    }
+  }
+  hints() { const g = this.game, ui = this.ui, tch = this.input.touch.on, pad = this.input.last === 'pad'; let h = ''; if (this.first && g.phase === 'ready' && g.phaseT > 1.2) { const p = g.players[g.puller], k = tch ? '잡기 단추' : pad ? 'X 단추' : p.idx ? '/ 키' : 'F 키'; h = p.nearLever ? `${k}로 레버를 당겨요` : `${g.nPlayers > 1 ? this.names[p.idx] + ', ' : ''}오른쪽 레버로 가요`; } else if (this.first && g.phase === 'carry' && !this.grabbed && g.phaseT > 1.5) h = tch ? '물건에 다가가 잡기를 꾹 눌러요' : '물건에 다가가 잡기 키를 꾹 눌러요'; ui.say(h); ui.giving(g.phase === 'carry' ? (g.giveUp / 2 || (g.players.some((p) => p.input.giveup) ? 0.03 : 0)) : 0, g.players.every((p) => p.input.giveup)); }
+
+  frame(rdt) {
+    const g = this.game, inp = this.input, ui = this.ui; if (inp.hit('Escape')) { if (this.scene === 'play') this.pause(!this.paused); } if (inp.hit('KeyM')) { this.snd.toggle(); $('#bSnd').classList.toggle('off', this.snd.muted); }
+    if (this.paused) { inp.end(); return; }
+    this.cornerT = (this.cornerT ?? 0) - rdt; if (this.cornerT < 0) ui.corner.classList.remove('on'); ui.update(rdt); this.water += rdt * (0.35 + 0.65 * this.slow);
+    if (this.slowT > 0) { this.slowT -= rdt; if (this.slowT <= 0) this.slowBack = 1; } if (this.slowT <= 0 && this.slow < 1) this.slow = Math.min(1, this.slow + rdt * 3.2);
+    const padHit = inp.padHit(); if (g.phase === 'receipt' && this.scene === 'play') { this.rcpT += rdt; if (this.rcpT > 0.9) { if (inp.hit('Space', 'Period', 'KeyN', 'KeyK') || padHit) this.again(false); else if (inp.hit('KeyF', 'KeyE', 'Slash', 'KeyL', 'KeyB') || inp.padAlt) this.again(true); } }
+    this.acc = Math.min(this.acc + rdt * this.slow, 0.1); let n = 0;
+    while (this.acc >= DT && n++ < 6) { this.acc -= DT; g.step(this.controls()); this.events(); this.world.tick(DT); if (this.game !== g) return; }
+    if (this.scene === 'title') this.titleTick(rdt);
+    this.world.render(this.acc / DT, rdt, rdt * this.slow, this.water); this.hud(); this.snd.update(rdt, g, this.world, this.slow); if (this.scene === 'play') this.hints(); inp.end();
+  }
+  controls() { const g = this.game; if (this.bots) return this.bots.map((b) => b.think()); const raw = this.input.read(g.players.length), d = this.world.rig.dir, cut = g.phase === 'ready' || g.phase === 'spin' || g.phase === 'reveal'; const fx = cut ? 0 : d.x, fz = cut ? -1 : d.z; for (const o of raw) { let l = Math.hypot(o.x, o.z); if (l > 1) { o.x /= l; o.z /= l; } const x = -fz * o.x - fx * o.z, z = fx * o.x - fz * o.z; o.x = x; o.z = z; } if (this.input.any(['Backspace'])) for (const o of raw) o.giveup = true; return raw; }
+  hud() { const g = this.game, ui = this.ui, w = this.world, a = this._a ||= {}; if (this.scene !== 'play') { ui.setHp(100, false); ui.tagEls.forEach((t) => ui.place(t, 0, 0, false)); return; }
+    const cg = w.cargo, on = !!cg && g.phase === 'carry'; if (cg) { const p = cg.prev[0].p.clone().lerp(cg.cur[0].p, this.acc / DT); p.y += { giraffe: 2.4, cake: 2.35, sloth: 2.35, fridge: 2.55, fish: 1.6, glass: 2.45 }[cg.id]; w.project(p, a); const m = w.stage.h * 0.115; a.y = Math.max(a.y, m); ui.hp.style.transform = `translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px) translate(-50%,-100%)`; } ui.setHp(g.hp, on);
+    g.players.forEach((p) => { const el = ui.tagEls[p.idx], show = g.players.length > 1 && p.state !== 'gone' && (g.phase === 'carry' || g.phase === 'ready' || g.phase === 'reveal'); if (show) { w.project(w.char(p.idx).headPos(this.acc / DT, new T.Vector3()), a); ui.place(el, a.x, a.y, a.on); } else ui.place(el, 0, 0, false); }); }
+  titleTick(dt) { const g = this.game; this.titleT += dt; const t = this.titleT; if (g.phase === 'receipt' || t > 75) { this.titleCombo(); this.titleT = 0; g.startRound(); }
+    const w = this.world, c = w.lastCargo && w.cargo ? w.lastCargo : null; const hero = { P: new T.Vector3(4 + Math.sin(t * 0.05) * 5, 17.5 + Math.sin(t * 0.07), -62 - Math.cos(t * 0.05) * 3), A: new T.Vector3(17, 11.0, -24), F: 46 }; if (!c || g.phase !== 'carry' || g.cargoS < 14) { w.cine = hero; return; } const s = Math.min(1, 1); void s; const A = c.clone(); A.y += 0.2; const P = g.cargoS < 44 ? new T.Vector3(A.x - 6.2, A.y + 3.2, A.z - 8.5) : new T.Vector3(A.x + 5.5, A.y + 3.0, A.z - 9.5); w.cine = { P, A: A.clone().add(new T.Vector3(1.4, 1.0, 2)), F: 44 }; }
+  loop(t) { requestAnimationFrame((x) => this.loop(x)); const d = Math.min(0.1, (t - (this.lt ?? t)) / 1000); this.lt = t; this.frame(d); this.perf(d); }
+  perf(d) { // 느린 기기면 해상도를 조금씩 낮춘다
+    if (document.hidden || d >= 0.1) return; const L = this.fpsT; L.push(d); if (L.length < 50) return; const m = L.sort((a, b) => a - b)[30]; L.length = 0; const old = this.scale; if (m > 1 / 47 && this.scale > 0.5) this.scale = Math.max(0.5, this.scale * (m > 1 / 32 ? 0.8 : 0.9)); else if (m < 1 / 58 && this.scale < 1 && (this.up = (this.up || 0) + 1) > 8) { this.scale = Math.min(1, this.scale * 1.08); this.up = 0; } if (old !== this.scale) this.resize(); }
+  testHooks() { window.app = this; window.adv = (sec, fps = 60, draw = true) => { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) { if (!draw && i < n - 1) { const r = this.world.stage.render; this.world.stage.render = () => {}; this.frame(1 / fps); this.world.stage.render = r; } else this.frame(1 / fps); } return this.game.phase; }; window.adv(1 / 60); }
+}
+const app = new App(); app.start().catch((e) => { console.error(e); $('#load').innerHTML = `<div class="blob"></div><div>이 기기에서는 화면을 열 수 없었어요.</div><div style="font-size:.7em;max-width:80vw;text-align:center">최신 크롬, 엣지, 사파리에서 다시 열어 보세요.</div>`; window.ready = 'err'; });

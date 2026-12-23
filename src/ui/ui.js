@@ -1,0 +1,43 @@
+// 화면 글자: 평소엔 셋만(이름, 체력, 동료 이름). 나머지는 필요할 때만 나온다.
+import { oneLiner, culpritText, mmss } from './lines.js';
+const $ = (s, r = document) => r.querySelector(s), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const HTML = `
+<div id="name" class="disp out" aria-live="polite"></div><div id="hp"><i></i><b></b></div><div id="tags"></div>
+<div id="stamp" class="disp"><span class="out"></span><span class="out"></span><span class="out"></span></div>
+<div id="hint"></div><div id="give" class="out"><span>포기하는 중</span><div><b></b></div></div>
+<div id="touch"><div id="stick"><i><b></b></i></div><button class="tb" id="tj">점프</button><button class="tb" id="tg">잡기</button></div>
+<div id="rcp"><div id="paper" class="ui-block"></div><div id="btns"><button class="btn pri" id="bNew">새 물건 뽑기 <kbd></kbd></button><button class="btn" id="bSame">같은 물건 다시 <kbd></kbd></button></div></div>
+<div id="title"><div><div id="logo" class="disp out" role="heading" aria-label="흐물 배달"><span>흐</span><span>물</span><i></i><span>배</span><span>달</span></div><div id="tag" class="out">딱 봐도 어려워 보이는 물건을 흐물흐물 나르는 게임</div></div>
+<div id="menu"><div class="row"><button class="pick" id="p1"><div class="t">혼자 하기</div><div class="k" id="k1"></div></button><button class="pick" id="p2"><div class="t">둘이 하기</div><div class="k" id="k2"></div></button></div><div id="names"><span>배달원</span><input id="n0" maxlength="6" aria-label="첫째 배달원 이름" autocomplete="off" spellcheck="false"><input id="n1" maxlength="6" aria-label="둘째 배달원 이름" autocomplete="off" spellcheck="false"></div></div></div>
+<div id="corner"><button id="bSnd" aria-label="소리 켜고 끄기"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/><path class="x" d="M17 9l5 6M22 9l-5 6"/></svg></button><button id="bPause" aria-label="잠깐 멈추기"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
+<div id="pause"><div class="box"><h2>잠깐 쉬는 중</h2><table><tr><th></th><th>왼쪽 배달원</th><th>오른쪽 배달원</th></tr><tr><th>걷기</th><td>W A S D</td><td>방향키</td></tr><tr><th>점프</th><td>스페이스</td><td>. 또는 K</td></tr><tr><th>잡기</th><td>F 또는 마우스</td><td>/ 또는 L</td></tr><tr><th>포기</th><td>R 2초</td><td>P 2초</td></tr></table><button class="btn pri" id="bGo">계속하기</button><button class="btn" id="bGive">이번 판 포기하기</button><button class="btn" id="bHome">첫 화면으로</button></div></div>
+<div id="load"><div class="blob"></div><div>창고 문 여는 중</div><div class="bar"><b></b></div></div>`;
+export class UI {
+  constructor(root) {
+    this.root = root; root.innerHTML = HTML; for (const k of ['name', 'hp', 'tags', 'stamp', 'hint', 'give', 'rcp', 'paper', 'btns', 'title', 'corner', 'pause', 'load', 'touch']) this[k] = $('#' + k, root); this.hpB = $('#hp b', root); this.hpI = $('#hp i', root); this.lag = 1; this.words = [...this.stamp.children]; this.T = [];
+    $('#k1').innerHTML = '<b>W A S D</b> 걷기 · <b>스페이스</b> 점프<br><b>F</b>나 <b>마우스</b> 꾹 눌러 잡기'; $('#k2').innerHTML = '둘째는 <b>방향키</b> · <b>.</b> 점프 · <b>/</b> 잡기<br>패드를 꽂으면 자동으로 나뉘어요';
+  }
+  $(s) { return $(s, this.root); }
+  after(ms, f) { this.T.push([ms / 1000, f]); }
+  update(dt) { const L = this.T; this.T = []; for (const e of L) { e[0] -= dt; if (e[0] <= 0) e[1](); else this.T.push(e); } }
+  progress(k) { $('#load .bar b').style.width = `${Math.round(k * 100)}%`; if (k >= 1) this.load.classList.add('off'); }
+  setTags(names, solo) { this.tags.innerHTML = names.map((n, i) => `<div class="tag out p${i}">${esc(n)}</div>`).join(''); this.tagEls = [...this.tags.children]; this.solo = solo; }
+  place(el, x, y, on) { el.style.opacity = on ? '' : 0; if (on) el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; }
+  setHp(hp, on) { this.hp.classList.toggle('on', on); const k = Math.max(0, hp / 100); this.lag += (k - this.lag) * 0.08; if (this.lag < k) this.lag = k; this.hpB.style.transform = `scaleX(${k})`; this.hpI.style.transform = `scaleX(${this.lag})`; this.hp.classList.toggle('mid', hp < 70 && hp >= 35); this.hp.classList.toggle('low', hp < 35); }
+  setName(c) { this.name.textContent = c ? c.name : ''; this.name.classList.toggle('on', !!c); this.name.classList.toggle('rare', !!c?.rare); }
+  clearStamp() { this.stamp.classList.remove('out2', 'rare'); this.words.forEach((w) => { w.className = 'out'; w.textContent = ''; }); }
+  stampWord(i, text, rare) { this.stamp.classList.toggle('rare', !!rare); const w = this.words[i]; w.textContent = text; void w.offsetWidth; w.classList.add('on'); }
+  stampOut() { this.stamp.classList.add('out2'); }
+  say(t) { if (t === this._h) return; this._h = t; if (t) this.hint.textContent = t; this.hint.classList.toggle('on', !!t); }
+  giving(k, both) { this.give.classList.toggle('on', k > 0.02); this.give.firstChild.textContent = both ? '포기하는 중' : '둘 다 눌러야 포기돼요'; $('b', this.give).style.transform = `scaleX(${Math.min(1, k)})`; }
+  receipt(res, names, no, rnd, onPrint, keys) {
+    const [who, why] = res.ok ? [null, ''] : culpritText(res, names), nm = (l) => l.map((i) => names[i]).join(', '); const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    const row = (a, b) => `<dt>${a}</dt><dd>${esc(b)}</dd>`; const most = res.most ? `${res.solo ? '너' : nm(res.most.who)}, ${res.most.n}번` : '아무도 안 놓침';
+    this.paper.innerHTML = `<h1>배달 영수증</h1><div class="sub"><span>흐물택배 언덕마을점</span><span>제 ${no}호 · ${z(d.getHours())}:${z(d.getMinutes())}</span></div><hr><dl>${row('품명', res.combo.name)}${row('상태', res.state)}${row('버틴 시간', mmss(res.time))}${row('어디서', res.ok ? '고객님 댁 앞' : res.section)}${row('뽑은 사람', res.solo ? '너' : names[res.puller])}${row('제일 많이 놓친 손', most)}</dl><hr>${res.ok ? `<div class="stars" aria-label="별 ${res.stars}개">${[1, 2, 3].map((i) => (i <= res.stars ? '<b>★</b>' : '★')).join('')}</div><div class="big"><span>제일 오래 든 사람</span><strong class="${nm(res.longest).length > 5 ? 'long' : ''}">${esc(res.solo ? '너' : nm(res.longest))}</strong></div>` : `<div class="big"><span>범인</span><strong class="${who.length > 5 ? 'long' : ''}">${esc(who)}</strong></div>${why ? `<div class="why">(${why})</div>` : ''}`}<hr><div class="say">"${esc(oneLiner(res, rnd))}"</div><div id="bar"></div><div id="seal" class="${res.ok ? 'ok' : ''}">${res.ok ? '배달 완료' : res.state}</div>`;
+    const c = document.createElement('canvas'); c.width = 190; c.height = 1; const g = c.getContext('2d'); g.fillStyle = '#26221f'; let x = 0; while (x < 190) { const w = 1 + Math.floor(rnd() * 3); g.fillRect(x, 0, w, 1); x += w + 1 + Math.floor(rnd() * 3); } $('#bar').style.backgroundImage = `url(${c.toDataURL()})`;
+    $('#bNew kbd').textContent = keys[0]; $('#bSame kbd').textContent = keys[1]; $('#bNew kbd').hidden = !keys[0]; $('#bSame kbd').hidden = !keys[1];
+    { const n = 25, a = []; for (let i = 0; i <= n * 2; i++) a.push(`${(i / (n * 2) * 100).toFixed(2)}% ${i % 2 ? '0px' : 'calc(var(--u)*1.1)'}`); for (let i = n * 2; i >= 0; i--) a.push(`${(i / (n * 2) * 100).toFixed(2)}% calc(100% - ${i % 2 ? '0px' : 'calc(var(--u)*1.1)'})`); this.paper.style.setProperty('--zig', `polygon(${a.join(',')})`); }
+    this.rcp.classList.add('on'); this.btns.classList.remove('on'); const P = this.paper, N = 13; P.style.transition = 'none'; P.style.transform = 'translateY(120%)'; for (let i = 1; i <= N; i++) this.after(70 * i + (i > 9 ? 40 : 0), () => { P.style.transition = 'transform .055s linear'; P.style.transform = `translateY(${120 * (1 - i / N)}%)`; onPrint?.(i / N); }); this.after(70 * N + 260, () => { $('#seal').classList.add('on'); onPrint?.(2); this.btns.classList.add('on'); });
+  }
+  hideReceipt() { this.rcp.classList.remove('on'); this.btns.classList.remove('on'); }
+}

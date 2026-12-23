@@ -1,0 +1,24 @@
+// 이동, 점프, 잡기. 키보드 두 명, 게임패드, 손가락.
+const K = { 1: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], jump: ['Space'], grab: ['KeyF', 'KeyE', 'KeyG', 'KeyJ'], give: ['KeyR', 'Backspace'] }, 2: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], jump: ['Period', 'KeyK', 'Numpad0', 'NumpadDecimal'], grab: ['Slash', 'KeyL', 'Enter', 'NumpadEnter', 'Numpad1'], give: ['KeyP', 'Backspace'] } };
+export class Input {
+  constructor() {
+    this.down = new Set(); this.pressed = new Set(); this.mouse = false; this.touch = { x: 0, z: 0, jump: false, grab: false, give: false, on: false }; this.padUsed = [false, false]; this.last = 'key';
+    addEventListener('keydown', (e) => { if (e.target?.tagName === 'INPUT') return; if (!e.repeat) this.pressed.add(e.code); this.down.add(e.code); this.last = 'key'; if (/^(Arrow|Space|Slash|Period|Tab|Backspace|Enter)/.test(e.code) && !(e.target?.tagName === 'BUTTON' && /Enter|Space/.test(e.code))) e.preventDefault(); });
+    addEventListener('keyup', (e) => this.down.delete(e.code)); addEventListener('blur', () => { this.down.clear(); this.mouse = false; });
+    addEventListener('mousedown', (e) => { if (e.button === 0 && !e.target.closest?.('button,input,a,.ui-block')) this.mouse = true; }); addEventListener('mouseup', () => { this.mouse = false; });
+  }
+  any(l) { return l.some((k) => this.down.has(k)); }
+  hit(...c) { return c.some((k) => this.pressed.has(k)); }
+  pads() { const g = [...(navigator.getGamepads?.() || [])].filter((p) => p && p.connected && p.mapping === 'standard'); return g; }
+  // solo: 두 벌의 키를 한 명이 다 쓸 수 있다
+  read(n) {
+    const out = [], g = this.pads();
+    for (let i = 0; i < n; i++) { const o = { x: 0, z: 0, jump: false, grab: false, giveup: false }; const maps = n === 1 ? [K[1], K[2]] : [K[i + 1]]; for (const m of maps) { o.x += (this.any(m.right) ? 1 : 0) - (this.any(m.left) ? 1 : 0); o.z += (this.any(m.down) ? 1 : 0) - (this.any(m.up) ? 1 : 0); o.jump ||= this.any(m.jump); o.grab ||= this.any(m.grab); o.giveup ||= this.any(m.give); } if (i === 0 && this.mouse) o.grab = true;
+      const p = n === 1 ? g[0] : g.length > 1 ? g[i] : i === 1 ? g[0] : null; if (p) { const ax = p.axes[0] || 0, ay = p.axes[1] || 0, l = Math.hypot(ax, ay); if (l > 0.2) { o.x += ax; o.z += ay; } const b = (k) => p.buttons[k]?.pressed; o.x += (b(15) ? 1 : 0) - (b(14) ? 1 : 0); o.z += (b(13) ? 1 : 0) - (b(12) ? 1 : 0); o.jump ||= b(0); o.grab ||= b(2) || b(1) || b(5) || b(7) || b(4) || b(6); o.giveup ||= b(8) || b(3); if (l > 0.3 || p.buttons.some((q) => q.pressed)) this.last = 'pad'; }
+      if (i === 0 && this.touch.on) { o.x += this.touch.x; o.z += this.touch.z; o.jump ||= this.touch.jump; o.grab ||= this.touch.grab; o.giveup ||= this.touch.give; }
+      out.push(o); }
+    return out;
+  }
+  padHit() { let r = false; const g = this.pads(); this._pb ||= {}; for (const p of g) { const b = p.buttons[0]?.pressed || p.buttons[9]?.pressed; if (b && !this._pb[p.index]) r = true; this._pb[p.index] = b; const x = p.buttons[3]?.pressed; if (x && !this._px) this.padAlt = true; this._px = x; } return r; }
+  end() { this.pressed.clear(); this.padAlt = false; }
+}

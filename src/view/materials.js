@@ -97,11 +97,17 @@ const DYN_V = /* glsl */`
 #include <common>
 #include <skinning_pars_vertex>
 attribute vec3 color; attribute float mid; varying vec3 vP, vN, vC, vO; varying float vM; 
+#ifdef SHARD
+attribute vec3 bind;
+#endif
 #ifdef WOB
-uniform mat3 uDef; uniform vec3 uDefO; uniform float uRip, uRipT;
+uniform mat3 uDef; uniform vec3 uDefO, uOff; uniform float uRip, uRipT;
 #endif
 void main(){
   vec3 transformed = position; vec3 objectNormal = normal; vO = position; vC = color; vM = mid;
+#ifdef SHARD
+  vO = bind;
+#endif
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
   #include <skinning_vertex>
@@ -109,6 +115,7 @@ void main(){
 #ifdef WOB
   vec3 d = w.xyz - uDefO; w.xyz = uDefO + uDef * d; n = normalize(transpose(inverse(uDef)) * n);
   if (uRip > 0.001) { float a = sin(position.y * 5.0 - uRipT * 11.0) + 0.7 * sin(position.x * 6.0 + position.z * 5.0 + uRipT * 13.0); w.xyz += n * a * uRip; }
+  w.xyz += uOff;
 #endif
   vP = w.xyz; vN = n; gl_Position = projectionMatrix * viewMatrix * w;
 }`;
@@ -194,7 +201,7 @@ void paintKind(vec3 q, float m, vec3 N, inout vec3 alb, inout float rough){
 `;
 export function cargoMaterial(o = {}) {
   const uniforms = {
-    uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 },
+    uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 },
     uSeed: { value: Array.from({ length: NSEED }, () => new T.Vector3(0, -99, 0)) }, uCrack: { value: 0 }, uGone: { value: new Float32Array(NSEED) },
     uWet: { value: 0 }, uGlow: { value: 0 }, uTint: { value: new T.Color(1, 1, 1) }, uIron: { value: 0 }, uFrag: { value: 0 }, uPuff: { value: 0 }, uJel: { value: 0 }, uFlash: { value: 0 }, uFlashP: { value: new T.Vector3() }, uInner: { value: new T.Color(o.inner || '#f4efe6') },
   };
@@ -238,7 +245,7 @@ export function cargoMaterial(o = {}) {
 
 // 유리: 뒤 장면을 꺾어서 비춘다
 export function glassMaterial(refrTex) {
-  const uniforms = { uRefr: { value: refrTex }, uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 }, uSeed: { value: Array.from({ length: NSEED }, () => new T.Vector3(0, -99, 0)) }, uCrack: { value: 0 }, uGone: { value: new Float32Array(NSEED) },
+  const uniforms = { uRefr: { value: refrTex }, uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 }, uSeed: { value: Array.from({ length: NSEED }, () => new T.Vector3(0, -99, 0)) }, uCrack: { value: 0 }, uGone: { value: new Float32Array(NSEED) },
     uWet: { value: 0 }, uGlow: { value: 0 }, uTint: { value: new T.Color(1, 1, 1) }, uIron: { value: 0 }, uFrag: { value: 0 }, uPuff: { value: 0 }, uJel: { value: 0 }, uFlash: { value: 0 }, uFlashP: { value: new T.Vector3() } };
   const m = mk({ defines: { WOB: 1, NS: NSEED }, uniforms, side: T.DoubleSide, transparent: true, depthWrite: true, vertexShader: DYN_V, fragmentShader: COMMON + AMB + /* glsl */`
     varying vec3 vP, vN, vC, vO; varying float vM; uniform sampler2D uRefr; uniform vec3 uSeed[NS]; uniform float uGone[NS]; uniform float uCrack, uWet, uGlow, uIron, uFrag, uPuff, uJel, uFlash; uniform vec3 uTint, uFlashP;
@@ -269,16 +276,22 @@ export function glassMaterial(refrTex) {
 
 // 단순한 움직이는 소품 (발판, 대문, 조각, 문짝)
 export function propMaterial(o = {}) {
-  const uniforms = { uAdd: { value: new T.Color(0, 0, 0) }, uFade: { value: 1 } };
-  const m = mk({ uniforms, side: o.double ? T.DoubleSide : T.FrontSide, defines: o.wood ? { WOOD: 1 } : {}, vertexShader: DYN_V.replace('#include <skinning_pars_vertex>', o.inst ? 'attribute vec3 icol;' : '#include <skinning_pars_vertex>').replace('vec4 w = modelMatrix * vec4(transformed, 1.0); vec3 n = normalize(mat3(modelMatrix) * objectNormal);', o.inst ? 'mat4 mm = modelMatrix * instanceMatrix; vec4 w = mm * vec4(transformed, 1.0); vec3 n = normalize(mat3(mm) * objectNormal); vC *= icol;' : 'vec4 w = modelMatrix * vec4(transformed, 1.0); vec3 n = normalize(mat3(modelMatrix) * objectNormal);'), fragmentShader: COMMON + AMB + CUTAWAY + /* glsl */`
-    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uAdd; uniform float uFade;
-    void main(){ if (uFade < 0.999 && hash12(floor(gl_FragCoord.xy)) > uFade) discard; vec3 N = normalize(vN), V = normalize(uEye - vP); if (!gl_FrontFacing) N = -N; vec3 alb = vC; float rough = vM, f0 = 0.04;
+  const uniforms = { uAdd: { value: new T.Color(0, 0, 0) }, uFade: { value: 1 }, uMap: { value: o.map || null }, uUV: { value: new T.Vector4(1, 1, 0, 0) }, uLit: { value: o.lit ?? 0 } };
+  const m = mk({ uniforms, side: o.double ? T.DoubleSide : T.FrontSide, transparent: !!o.transparent, depthWrite: !o.transparent, polygonOffset: !!o.decal, polygonOffsetFactor: -2, polygonOffsetUnits: -2, defines: { ...(o.wood ? { WOOD: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.haz ? { HAZ: 1 } : {}) }, vertexShader: 'varying vec2 vU;\n' + DYN_V.replace('void main(){', 'void main(){ vU = uv;').replace('#include <skinning_pars_vertex>', o.inst ? 'attribute vec3 icol;' : '#include <skinning_pars_vertex>').replace('vec4 w = modelMatrix * vec4(transformed, 1.0); vec3 n = normalize(mat3(modelMatrix) * objectNormal);', o.inst ? 'mat4 mm = modelMatrix * instanceMatrix; vec4 w = mm * vec4(transformed, 1.0); vec3 n = normalize(mat3(mm) * objectNormal); vC *= icol;' : 'vec4 w = modelMatrix * vec4(transformed, 1.0); vec3 n = normalize(mat3(modelMatrix) * objectNormal);'), fragmentShader: COMMON + AMB + CUTAWAY + /* glsl */`
+    varying vec3 vP, vN, vC, vO; varying float vM; varying vec2 vU; uniform vec3 uAdd; uniform float uFade, uLit; uniform sampler2D uMap; uniform vec4 uUV;
+    void main(){ float alpha = uFade; vec3 N = normalize(vN), V = normalize(uEye - vP); if (!gl_FrontFacing) N = -N; vec3 alb = vC; float rough = vM, f0 = 0.04;
+#ifdef MAP
+      vec4 tx = texture2D(uMap, vU * uUV.xy + uUV.zw); alb *= pow(tx.rgb, vec3(2.2)); alpha *= tx.a; if (alpha < 0.01) discard;
+#endif
+#ifdef HAZ
+      if (rough > 1.5) { rough = 0.55; float hs = fract((vO.y + vO.x) * 1.9); float hk = smoothstep(0.0, 0.03, hs) * (1.0 - smoothstep(0.5, 0.53, hs)); alb = mix(vec3(0.045, 0.045, 0.05), vec3(0.93, 0.60, 0.045), hk); }
+#endif
 #ifdef WOOD
       float gr = texture2D(uNoise, vec2(vO.x * 3.4, vO.z * 0.33) + vO.y).g; float g2 = texture2D(uNoise, vec2(vO.x * 0.8, vO.z * 0.12)).r; alb *= 0.55 + 0.62 * gr + 0.3 * (g2 - 0.5);
 #endif
       float nl = sat(dot(N, uSunDir)), nv = max(dot(N, V), 1e-3); float sh = nl > 0.0 ? min(shadowS(vP, N, nl, gl_FragCoord.xy), shadowD(vP, N, nl, gl_FragCoord.xy, 0.02)) : 0.0;
       vec3 c = alb * (ambAt(vP, N) + uSunCol * nl * sh * 0.55) + sunSpec(N, V, max(rough, 0.09), vec3(f0)) * uSunCol * sh; if (rough < 0.6) c += skyRefl(reflect(-V, N), rough) * envBRDF(vec3(f0), rough, nv) * (0.35 + 0.65 * sat(N.y * 0.5 + 0.6));
-      gl_FragColor = vec4(fogged(c + uAdd, vP), 1.0); }` });
+      gl_FragColor = vec4(fogged(c + uAdd + alb * uLit, vP), alpha); }` });
   m.userData.u = uniforms; return m;
 }
 export { mk, DYN_V, AMB };
