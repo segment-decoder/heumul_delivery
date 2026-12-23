@@ -180,9 +180,11 @@ export class CargoBody {
     // 둥둥
     if (this.adj === 'floaty') {
       const v = this.root.body.linvel(), drag = this.lift > 0 ? 1.1 : 0.35;
+      // 팔이나 꼬리를 잡힌 채 몸통이 머리 위로 떠오르면 풍선처럼 그 높이에 머문다 (손이 빠지지 않게)
+      const ease = nHeld && this.lift > 0 && this.limbs.length ? 1 - 1.3 * clamp((this.root.body.worldCom().y - (this.handY ?? 1e9) - 0.35) / 0.6, 0, 1) : 1;
       for (const p of this.parts) {
         const pv = p.body.linvel();
-        let up = this.tied ? (Math.abs(pv.y) < 9 ? -p.m * GRAV * 0.8 : 0) : this.lift > 0 ? this.liftForce(nHeld) * p.frac : 0;
+        let up = this.tied ? (Math.abs(pv.y) < 9 ? -p.m * GRAV * 0.8 : 0) : this.lift > 0 ? this.liftForce(nHeld) * p.frac * ease : 0;
         p.body.applyImpulse({ x: -pv.x * p.m * 0.25 * dt, y: up * dt - pv.y * p.m * drag * dt, z: -pv.z * p.m * 0.25 * dt }, true);
       }
       // 뜬 물건은 천천히 똑바로 서려고 한다
