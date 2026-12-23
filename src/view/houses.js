@@ -75,6 +75,7 @@ export function house(g, o, R, ctx) {
     } else {
       const ph = o.parapet ?? 0.5, pt = 0.16;
       g.box(0, H + 0.02, 0, w - 0.05, 0.12, d - 0.05, roof, MAT.roof, { r: 0, skip: '-y+x-x+z-z' });
+      g.box(0, H, 0, w - 0.05, 0.24, d - 0.05, wall, MAT.plaster, { r: 0, skip: '-y+y' }); // 벽과 난간 이음매 뒤를 막는다
       const pc = tint(wall, 0.3); for (const s of [-1, 1]) { g.box(0, H + ph / 2, s * (d / 2 - pt / 2), w, ph, pt, wall, MAT.plaster, { r: 0.02, skip: '-y' }); g.box(s * (w / 2 - pt / 2), H + ph / 2, 0, pt, ph, d - pt * 2, wall, MAT.plaster, { r: 0.02, skip: '-y+z-z' }); g.box(0, H + ph + 0.03, s * (d / 2 - pt / 2), w + 0.1, 0.07, pt + 0.1, pc, MAT.concrete, { r: 0.015 }); g.box(s * (w / 2 - pt / 2), H + ph + 0.03, 0, pt + 0.1, 0.07, d - pt * 2 - 0.1, pc, MAT.concrete, { r: 0.015, skip: '+z-z' }); }
       const ry = H + 0.08; let used = 0;
       if (R() < 0.62) { waterTank(g, (R() < 0.5 ? -1 : 1) * (w / 2 - 1.1), ry, (R() < 0.5 ? -1 : 1) * (d / 2 - 1.15), R, det); used = 1; }

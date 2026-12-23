@@ -18,7 +18,7 @@ class App {
   async start() {
     const f = ['10px "Black Han Sans"', '10px "Do Hyeon"', '10px Galmuri11', '700 10px Galmuri11']; await Promise.race([Promise.all(f.map((x) => document.fonts.load(x, '흐물배달가나다'))), new Promise((r) => setTimeout(r, 4000))]);
     await RAPIER.init(); this.resize(); addEventListener('resize', () => this.resize()); await this.world.build((k) => this.ui.progress(k * 0.9)); this.bind(); this.toTitle(); this.world.board.tutorial(false, ['W A S D', '스페이스', 'F']); this.ui.progress(1);
-    if (!q.has('test')) requestAnimationFrame((t) => this.loop(t)); else this.testHooks(); window.ready = true;
+    if (!q.has('test')) requestAnimationFrame((t) => this.loop(t)); else this.testHooks(); if (q.has('peek')) window.app = this; window.ready = true;
   }
   resize() { const w = innerWidth, h = innerHeight, d = +(q.get('dpr') ?? Math.min(devicePixelRatio || 1, isTouch ? 1.6 : 2)); this.world.stage.scale = this.scale; this.world.stage.resize(w, h, d); }
   bind() {
