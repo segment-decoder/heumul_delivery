@@ -95,6 +95,9 @@ void main(){
 #endif
 
   float ndl = dot(N, uSunDir), nl = wrp > 0.0 ? pow(sat((ndl + wrp) / (1.0 + wrp)), 1.0 + wrp) : sat(ndl); float shS = nl > 0.0 ? shadowS(vP, Ng, sat(dot(Ng, uSunDir)), gl_FragCoord.xy) : 0.0, shD = nl > 0.0 ? shadowD(vP, Ng, nl, gl_FragCoord.xy, 0.0) : 1.0, sh = min(shS, shD);
+#ifdef TSH
+  { vec2 d = vP.xz - uTBox.xy, a = d * uTBox.z + 0.5, b = d * uTBox.w + 0.5; float e = max(abs(a.x - 0.5), abs(a.y - 0.5)), m = mix(texture2D(uTSh, a).r, texture2D(uTSh, b).g, smoothstep(0.44, 0.49, e)); m *= smoothstep(0.5, 0.47, max(abs(b.x - 0.5), abs(b.y - 0.5))); shS *= 1.0 - 0.92 * m; sh *= 1.0 - 0.92 * m; }
+#endif
 #ifdef BAKED
   vec3 amb = vB.rgb * (1.0 + 0.0 * N.y); amb *= mix(0.86, 1.14, sat(dot(N, Ng) * 0.5 + 0.5 * N.y + 0.2)); float lamp = vB.a;
 #else
