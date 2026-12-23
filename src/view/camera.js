@@ -8,7 +8,7 @@ export class CameraRig {
   shake(k) { this.trauma = Math.min(1, this.trauma + k); }
   _aim(o) { // 상황별 목표
     const { phase, cargo, players, aspect } = o, tall = aspect < 1 ? 1 : 0; let P = V(), A = V(), F = 44;
-    if (phase === 'ready' && o.tut) { P.set(0.4, 17.3, 14.3); A.set(0.4, 13.0, 3.9); F = tall ? 78 : 60; }
+    if (phase === 'ready' && o.tut) { P.set(0.3, 17.9, 14.4); A.set(0.3, 12.7, 4.9); F = tall ? 80 : 64; }
     else if (phase === 'ready' || phase === 'spin') { P.set(0.5, 15.6, 14.0 + tall * 0.6); A.set(0.5, 14.35, 2.0); F = tall ? 74 : 50; if (phase === 'spin') { P.set(0.1, 16.0, 11.6 + tall * 3); A.set(0.05, 15.45, 1.0); F = tall ? 74 : 46; } }
     else if (phase === 'reveal') { P.set(0.2, 14.9, 14.3); A.set(0, 13.75, 5.6); F = tall ? 66 : 50; }
     else {

@@ -12,13 +12,18 @@ export class Bridge {
       const pl = { i, x: b.x0 + (i + 0.5) * this.pitch, rest, y: rest, vy: 0, z: 0, vz: 0, roll: 0, vr: 0, load: 0, rl: 0, gone: i === b.missing };
       if (!pl.gone) {
         pl.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pl.x, rest - 0.06, b.z));
-        pl.col = world.createCollider(R.ColliderDesc.cuboid(this.pitch / 2 - 0.015, 0.06, b.hw).setFriction(0.7).setCollisionGroups(GR.bridge), pl.body);
+        pl.col = world.createCollider(R.ColliderDesc.roundCuboid(this.pitch / 2 - 0.06, 0.015, b.hw - 0.045, 0.045).setFriction(0.7).setCollisionGroups(GR.bridge), pl.body);
         plankOf.set(pl.col.handle, i);
       } else { // 발판이 빠진 자리엔 밧줄 세 줄만 남았다. 넓적한 물건은 걸치고 지나가지만 발은 쑥 빠진다.
         pl.body = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pl.x, rest - 0.06, b.z));
-        for (const z of [-0.36, 0, 0.36]) world.createCollider(R.ColliderDesc.cuboid(this.pitch / 2 + 0.02, 0.05, 0.05).setTranslation(0, -0.02, z).setFriction(0.3).setCollisionGroups(GR.rope), pl.body);
+        for (const z of [-0.36, 0, 0.36]) world.createCollider(R.ColliderDesc.roundCuboid(this.pitch / 2 + 0.02, 0.01, 0.01, 0.04).setTranslation(0, -0.0, z).setFriction(0.3).setCollisionGroups(GR.rope), pl.body);
       }
       this.planks.push(pl);
+    }
+    // 땅과 만나는 턱은 비스듬히 깎는다
+    for (const d of [-1, 1]) {
+      const xe = d < 0 ? b.x0 : b.x1, x1 = xe + d * 0.02, x0 = xe - d * 2, y1 = b.y, y0 = b.y - 0.65, a = Math.atan2((y1 - y0) * d, 2.02), len = Math.hypot(2.02, y1 - y0);
+      world.createCollider(R.ColliderDesc.cuboid(len / 2, 0.05, b.hw).setTranslation((x0 + x1) / 2 + Math.sin(a) * 0.05, (y0 + y1) / 2 - Math.cos(a) * 0.05, b.z).setRotation({ x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) }).setFriction(0.5).setCollisionGroups(GR.bridge));
     }
   }
   load(i, z, k) { const p = this.planks[i]; p.load += k; p.rl += k * (z - L.bridge.z - p.z); }
@@ -42,7 +47,8 @@ export class Bridge {
     for (const p of P) {
       p.vy = clamp(p.vy + p.ay * dt, -4, 4); p.vz = clamp(p.vz + p.az * dt, -1.2, 1.2); p.vr += p.ar * dt;
       p.y += p.vy * dt; p.z += p.vz * dt; p.roll = clamp(p.roll + p.vr * dt, -0.22, 0.22);
-      p.y = Math.max(p.y, p.rest - 1.1); p.load = 0; p.rl = 0;
+      { const s = Math.sin(Math.PI * (p.i + 0.5) / n), lo = p.rest - 0.02 - 1.08 * s * s; if (p.y < lo) { p.y = lo; p.vy = Math.max(0, p.vy); } } // 끝은 기둥에 묶여 있어 덜 처진다
+      p.load = 0; p.rl = 0;
     }
     for (let i = 0; i < n; i++) {
       const p = P[i];

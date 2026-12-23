@@ -142,6 +142,7 @@ export class Game {
         }
         for (const p of this.players) if (p.grips) p.applyGrips(dt, this);
         cg.substep(dt, this.holders, (e) => this.emit(e));
+        if (cg.flopKick) { cg.flopKick = 0; for (const p of this.players) if (p.grips) p.loose += 0.2 * cg.s * Math.min(1, Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / 2); }
         this.bridge.loadCargo(cg, this.holders > 0);
       }
       this._ropeRails(dt); if (cg) this._ropeNet(dt, cg);
@@ -264,7 +265,7 @@ export class Game {
     const t = this.phaseT;
     if (this.phase === 'ready') {
       const p = this.players[this.puller]; if (!p) return;
-      const d = Math.hypot(p.pos.x - LEVER.x, p.pos.z - LEVER.z); p.nearLever = d < 1.9;
+      const d = Math.hypot(p.pos.x - LEVER.x, p.pos.z - LEVER.z); p.nearLever = d < 2.5;
       if (p.nearLever && p.input.grab && t > 0.25) { p.leverHold = true; this.pullLever(this.forced); }
     } else if (this.phase === 'spin') {
       for (let i = 0; i < 3; i++) if (this._reel === i && t >= 1.15 + i * 0.75) { this._reel++; this.emit({ t: 'reel', i, combo: this.combo }); }

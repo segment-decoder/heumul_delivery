@@ -10,7 +10,7 @@ const GAP0 = L.bridge.x0 + L.bridge.missing * (L.bridge.x1 - L.bridge.x0) / L.br
 const cs0 = (g) => g.cargoS ?? 0;
 export class Bot {
   constructor(game, idx, o = {}) { this.g = game; this.idx = idx; this.o = o; this.reset(); }
-  reset() { this.angle = 0; this.stuckT = 0; this.bestS = -1; this.wait = 0; this.regrip = 0; this.jumpT = 0; this.tries = 0; this.t = 0; }
+  reset() { this.angle = 0; this.stuckT = 0; this.bestS = -1; this.wait = 0; this.regrip = 0; this.settle = 0; this.jumpT = 0; this.tries = 0; this.t = 0; }
   get me() { return this.g.players.find((p) => p.idx === this.idx); }
 
   think() {
@@ -76,7 +76,7 @@ export class Bot {
     if (!g.dragging || p.pos.z < -15) { const w = 0.35; dx += (at.x - c.x) * w * Math.abs(at.tz); dz += (at.z - c.z) * w * Math.abs(at.tx); }
     let sp = (delicate ? 0.72 : 0.95) * (this.o.speed ?? 1);
     if (cg.adj === 'slippery') sp *= cg.s > 1.6 ? 0.55 : 0.75;
-    if (cg.adj === 'flopping') sp *= 0.9;
+    if (cg.adj === 'flopping') { sp *= 0.9; if (p.loose > 0.55) this.settle = 0.5; if ((this.settle -= 1 / 60) > 0 || (cg.s > 1.2 && cg._winding && cg.flopT - cg.flopClock < 0.12)) return out; }
     if (p.stretch > 0.35) { // 팔이 늘어나면 물건 쪽으로
       const gx = p.gripCenter.x - p.pos.x, gz = p.gripCenter.z - p.pos.z, gd = Math.hypot(gx, gz) || 1, k = clamp((p.stretch - 0.35) * 1.8, 0, 1.4); dx = dx * (1 - 0.6 * Math.min(1, k)) + gx / gd * k; dz = dz * (1 - 0.6 * Math.min(1, k)) + gz / gd * k;
     }
