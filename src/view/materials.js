@@ -45,7 +45,7 @@ float dss(float a, float b, float x){ float t = clamp((x - a) / (b - a), 0.0, 1.
 void main(){
   cutaway(vP, gl_FragCoord.xy);
 #ifdef NEARF
-  { float b = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (smoothstep(float(NEARF) * 0.45, float(NEARF), length(uEye - vP)) < b * 0.98 + 0.01) discard; } // 카메라 코앞의 줄과 기둥은 녹아 없어진다
+  { float b = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (smoothstep(float(NEARF) - 0.9, float(NEARF), length(uEye - vP)) < b * 0.98 + 0.01) discard; } // 카메라 코앞의 줄과 기둥은 녹아 없어진다
 #endif
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; vec3 V = normalize(uEye - vP); float dist = length(uEye - vP), fade = (1.0 - smoothstep(18.0, 60.0, dist)) * smoothstep(0.5, 3.0, dist);
   vec3 alb = vC; float rough = 0.82, f0 = 0.035, spec = 1.0; vec3 emit = vec3(0.0); float wrp = 0.0, mid = floor(vM + 0.5); float wallU = abs(N.x) > abs(N.z) ? vP.z : vP.x;
@@ -172,7 +172,7 @@ const DEPTH_F = 'void main(){ gl_FragColor = vec4(1.0); }';
 const AMB = /* glsl */`
 // 희귀 조합 조명을 받는 물건: 제 색이 읽히게 은은히 채우고, 위쪽과 테두리만 금빛으로 친다
 vec3 goldObj(vec3 p, vec3 n){ float m = smoothstep(2.9, 1.2, length(p.xz - uSpot.xz)), rim = pow(1.0 - sat(dot(n, normalize(uEye - p))), 3.0), up = sat(n.y * 0.5 + 0.5); return vec3(0.36, 0.33, 0.44) * mix(0.75, 1.15, m) + m * (vec3(1.55, 1.12, 0.56) * (0.16 + 0.62 * up * up) + vec3(2.6, 1.6, 0.42) * rim); }
-vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92, 0.26, ins); vec3 L0 = (0.42 + 0.58 * sat(n.y * 0.5 + 0.55)) * vec3(1.05, 0.90, 0.70) * uIndoor * 1.2; if (uGold > 0.001) L0 = mix(L0, goldObj(p, n), uGold); vec3 lv = lvol(p, n) * 1.3; if (uLv > 0.5) { vec3 vd = normalize(uEye - p); lv += vec3(0.30, 0.27, 0.30) * (0.45 + 0.55 * sat(dot(n, vd))) + vec3(0.42, 0.34, 0.50) * pow(1.0 - sat(dot(n, vd)), 3.0) * sat(n.y + 0.5); } return a + ins * L0 + lv * (1.0 - ins); }
+vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92, 0.26, ins); vec3 L0 = (0.42 + 0.58 * sat(n.y * 0.5 + 0.55)) * vec3(1.05, 0.90, 0.70) * uIndoor * 1.2; if (uGold > 0.001) L0 = mix(L0, goldObj(p, n), uGold); vec3 lv = lvol(p, n) * 1.25; { float lm = dot(lv, vec3(0.30, 0.55, 0.15)); lv *= 1.0 / (1.0 + max(0.0, lm - 0.30) * 1.5); } if (uLv > 0.5) { vec3 vd = normalize(uEye - p); lv += vec3(0.30, 0.27, 0.30) * (0.45 + 0.55 * sat(dot(n, vd))) + vec3(0.42, 0.34, 0.50) * pow(1.0 - sat(dot(n, vd)), 3.0) * sat(n.y + 0.5); } return a + ins * L0 + lv * (1.0 - ins); }
 `;
 
 // ── 젤리 몸 ─────────────────────────────────────────────
@@ -217,6 +217,12 @@ export function jellyMaterial(color, o = {}) {
       gl_FragColor = vec4(fogged(c, vP), 1.0);
     }` });
   m.userData.u = uniforms; m.userData.depth = mk({ defines: { WOB: 1 }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: DEPTH_F, colorWrite: false }); return m;
+}
+
+// 다른 것에 가려진 몸을 그 사람 색으로 비춰 준다. 먼저 그려진 것보다 뒤에 있는 부분만 그린다 (젤리 몸은 이보다 나중에 그린다)
+export function ghostMaterial(jm) {
+  const m = mk({ uniforms: jm.userData.u, defines: { WOB: 1 }, vertexShader: DYN_V.replace('gl_Position = projectionMatrix * viewMatrix * w;', 'w.xyz += normalize(cameraPosition - w.xyz) * 0.22; gl_Position = projectionMatrix * viewMatrix * w;'), fragmentShader: COMMON + 'varying vec3 vP, vN; uniform vec3 uCol; uniform float uGhost; void main(){ if (uGhost < 0.01) discard; float nv = abs(dot(normalize(vN), normalize(uEye - vP))), rim = smoothstep(0.30, 0.85, 1.0 - nv); vec3 c = mix(uCol * 0.80, uCol * 0.6 + vec3(0.72), rim); gl_FragColor = vec4(c, (0.42 + 0.48 * rim) * uGhost); }' });
+  m.depthFunc = T.GreaterDepth; m.depthWrite = false; m.blending = T.CustomBlending; m.blendSrc = T.SrcAlphaFactor; m.blendDst = T.OneMinusSrcAlphaFactor; m.blendSrcAlpha = T.ZeroFactor; m.blendDstAlpha = T.OneFactor; return m;
 }
 
 // ── 배달 물건 ───────────────────────────────────────────
@@ -265,7 +271,7 @@ export function cargoMaterial(o = {}) {
     uSeed: { value: Array.from({ length: NSEED }, () => new T.Vector3(0, -99, 0)) }, uCrack: { value: 0 }, uGone: { value: new Float32Array(NSEED) },
     uWet: { value: 0 }, uGlow: { value: 0 }, uTint: { value: new T.Color(1, 1, 1) }, uIron: { value: 0 }, uFrag: { value: 0 }, uPuff: { value: 0 }, uJel: { value: 0 }, uFlash: { value: 0 }, uFlashP: { value: new T.Vector3() }, uInner: { value: new T.Color(o.inner || '#f4efe6') },
   };
-  const m = mk({ defines: { WOB: 1, DQ: 1, NS: NSEED, ...(o.kind ? { ['K_' + o.kind]: 1 } : {}), ...(o.shard ? { SHARD: 1 } : {}), ...(o.fur ? { FUR: o.fur, FURF: (o.furF || 46).toFixed(1) } : {}), ...(o.eye ? { EYE: 1 } : {}) }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: COMMON + AMB + PAINT + /* glsl */`
+  const m = mk({ defines: { WOB: 1, DQ: 1, NS: NSEED, PUFF: o.fur ? '0.16' : '0.55', ...(o.kind ? { ['K_' + o.kind]: 1 } : {}), ...(o.shard ? { SHARD: 1 } : {}), ...(o.fur ? { FUR: o.fur, FURF: (o.furF || 46).toFixed(1) } : {}), ...(o.eye ? { EYE: 1 } : {}) }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: COMMON + AMB + PAINT + /* glsl */`
     varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uSeed[NS]; uniform float uGone[NS]; uniform float uCrack, uWet, uGlow, uIron, uFrag, uPuff, uJel, uFlash; uniform vec3 uTint, uFlashP, uInner;
     float h2(float a, float b){ return fract(sin(min(a, b) * 12.99 + max(a, b) * 78.23) * 4375.85); }
 #ifdef FUR
@@ -303,7 +309,7 @@ export function cargoMaterial(o = {}) {
       float ao = 0.35 + 0.65 * sat(N.y * 0.5 + 0.62);
       c += skyRefl(reflect(-V, N), rough) * envBRDF(vec3(f0), rough, nv) * ao * mix(1.0, 0.45, insideWh(vP)) * (backf ? 0.2 : 1.0); c += sunSpec(N, V, max(rough, 0.09), vec3(f0)) * uSunCol * sh;
       if (!backf) c += lampSpec(vP, N, V, max(rough, 0.12), f0);
-      if (uPuff > 0.0) c += pow(1.0 - nv, 2.5) * vec3(0.55, 0.78, 1.0) * uPuff * 0.55;
+      if (uPuff > 0.0) c += pow(1.0 - nv, 2.5) * vec3(0.55, 0.78, 1.0) * uPuff * PUFF;
       c = mix(c, c * 0.55, dark); c = mix(c, vec3(0.035, 0.026, 0.022), line * (backf ? 0.5 : 0.94));
       c += vec3(1.5, 1.2, 0.9) * uFlash * exp(-dot(vP - uFlashP, vP - uFlashP) * 3.0);
       c += vec3(1.0, 0.72, 0.2) * uGlow * (pow(1.0 - nv, 2.0) * 1.4 + 0.08);
@@ -357,9 +363,9 @@ export function propMaterial(o = {}) {
   const uniforms = { uAdd: { value: new T.Color(0, 0, 0) }, uFade: { value: 1 }, uMap: { value: o.map || null }, uUV: { value: new T.Vector4(1, 1, 0, 0) }, uLit: { value: o.lit ?? 0 } };
   const m = mk({ uniforms, side: o.double ? T.DoubleSide : T.FrontSide, transparent: !!o.transparent, depthWrite: !o.transparent, polygonOffset: !!o.decal, polygonOffsetFactor: -2, polygonOffsetUnits: -2, defines: { ...(o.wood ? { WOOD: 1 } : {}), ...(o.rope ? { ROPE: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.haz ? { HAZ: 1 } : {}), ...(o.def || {}) }, vertexShader: 'varying vec2 vU;\n' + DYN_V.replace('void main(){', 'void main(){ vU = uv;').replace('#include <skinning_pars_vertex>', o.inst ? 'attribute vec3 icol;' : '#include <skinning_pars_vertex>').replace('vec4 w = modelMatrix * vec4(transformed, 1.0); vec3 n = normalize(mat3(modelMatrix) * objectNormal);', o.inst ? 'mat4 mm = modelMatrix * instanceMatrix; vU.y *= length(instanceMatrix[1].xyz); vec4 w = mm * vec4(transformed, 1.0); vec3 n = normalize(mat3(mm) * objectNormal); vC *= icol;' : 'vec4 w = modelMatrix * vec4(transformed, 1.0); vec3 n = normalize(mat3(modelMatrix) * objectNormal);'), fragmentShader: COMMON + AMB + CUTAWAY + (o.lib || '') + /* glsl */`
     varying vec3 vP, vN, vC, vO; varying float vM; varying vec2 vU; uniform vec3 uAdd; uniform float uFade, uLit; uniform sampler2D uMap; uniform vec4 uUV;
-    void main(){ float alpha = uFade;
+    void main(){ float alpha = uFade; if (uMirPass > 0.5 && vP.y < uMirY + 0.03) discard;
 #ifdef NEARF
-  { float b = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (uMirPass < 0.5 && smoothstep(float(NEARF) * 0.5, float(NEARF), length(uEye - vP)) < b * 0.98 + 0.01) discard; }
+  { float b = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (uMirPass < 0.5 && smoothstep(float(NEARF) - 0.9, float(NEARF), length(uEye - vP)) < b * 0.98 + 0.01) discard; }
 #endif
 #ifdef DITHER
     { float b = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (uFade < b * 0.98 + 0.01) discard; alpha = 1.0; }

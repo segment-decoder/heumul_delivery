@@ -14,7 +14,7 @@ export const U = {
   uFogK: { value: 0.0036 }, uFogSun: { value: new T.Color(1.12, 0.95, 0.76) }, uFogH: { value: 0.55 }, uSunDisc: { value: new T.Color(9.0, 7.4, 5.2) },
   uWinA: { value: new T.Color(0.24, 0.36, 0.20) }, uWinB: { value: new T.Color(0.52, 0.68, 0.50) }, uWinC: { value: new T.Color(0.93, 0.97, 0.90) }, // 창고 창문 너머로 보이는 색
   uLv: { value: 0 }, uLvA: { value: vol0() }, uLvB: { value: vol0() }, uLvBox: { value: new T.Vector3() }, uLvInv: { value: new T.Vector3(1, 1, 1) }, // 밤 맵: 간판 불빛을 공간에 구워 둔 상자
-  uMir: { value: null }, uMirY: { value: 0 }, uMirOn: { value: 0 }, uMirM: { value: new T.Matrix4() }, uMirPass: { value: 0 }, uCove: { value: 0 }, // 젖은 바닥 거울, 쌓인 눈
+  uMir: { value: null }, uMirY: { value: 0 }, uMirOn: { value: 0 }, uMirM: { value: new T.Matrix4() }, uMirPass: { value: 0 }, uGhost: { value: 0 }, uCove: { value: 0 }, // 젖은 바닥 거울, 쌓인 눈
   uSky: { value: null }, uSkyMip: { value: 7 },
   uNoise: { value: null }, uGrad: { value: null },
   uShS: { value: null }, uShSM: { value: new T.Matrix4() }, uShSTexel: { value: 1 / 4096 },
@@ -36,7 +36,7 @@ vec3 goldAt(vec3 p) { float d = length(p.xz - uSpot.xz), h = clamp((p.y - 12.0) 
 uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uFogCol, uEye, uFocus;
 uniform vec2 uRes; uniform float uAoOn; uniform sampler2D uAo; uniform vec4 uOc[5]; uniform vec4 uJA[2]; uniform vec3 uJB[2], uJC[2];
 uniform sampler2D uSky, uNoise, uGrad;
-uniform float uFogK, uFogH, uLv, uMirPass; uniform vec3 uFogSun, uWinA, uWinB, uWinC, uLvBox, uLvInv; uniform highp sampler3D uLvA, uLvB;
+uniform float uFogK, uFogH, uLv, uMirPass, uMirY; uniform vec3 uFogSun, uWinA, uWinB, uWinC, uLvBox, uLvInv; uniform highp sampler3D uLvA, uLvB;
 uniform highp sampler2DShadow uShS, uShD;
 uniform mat4 uShSM, uShDM;
 
@@ -105,6 +105,7 @@ vec3 fogged(vec3 c, vec3 wp){
 // 대문 지붕은 지나갈 때 통째로 사라진다. 그 밖에 물건을 정통으로 가리는 것만 화면에서 같은 크기로 작게 비운다.
 export const CUTAWAY = /* glsl */`
 void cutaway(vec3 wp, vec2 px){
+  if (uMirPass > 0.5 && wp.y < uMirY + 0.03) discard;
   float bayer = fract(52.9829189 * fract(dot(floor(px), vec2(0.06711056, 0.00583715))));
   if (uGateCut > 0.0 && wp.y > uGateBox.y && abs(wp.x - uGateBox.x) < 1.7 && abs(wp.z - uGateBox.z) < uGateBox.w && uGateCut > bayer * 0.98 + 0.01) discard;
   if (uCut < 0.01) return;

@@ -1,7 +1,7 @@
 // 흐물이의 몸: 젤리 배 모양 몸통, 짧고 믿음직한 다리, 고무줄 팔.
 import * as T from '../../vendor/three.module.js';
 import { meshSDF, skinGeo, smin, ell, cone } from './sdf.js';
-import { jellyMaterial } from './materials.js';
+import { jellyMaterial, ghostMaterial } from './materials.js';
 
 export const COLORS = ['#ff4b3e', '#1f9bff', '#ffb800', '#7c4dff'];
 const BONES = { hip: 0, chest: 1, head: 2, legL: 3, footL: 4, legR: 5, footR: 6 }, PARENT = [-1, 0, 1, 0, 3, 0, 5];
@@ -47,6 +47,7 @@ export class CharacterView {
     this.mesh = new T.SkinnedMesh(bodyGeo, this.mat); this.mesh.frustumCulled = false; this.mesh.bind(new T.Skeleton(this.bones, inv), new T.Matrix4()); this.mesh.matrixAutoUpdate = false; this.mesh.bindMode = 'detached';
     this.group = new T.Group(); this.group.add(this.mesh); this.bones.forEach((b) => this.group.add(b));
     this.arms = [1, -1].map((side) => { const geo = makeArmGeo(), m = new T.Mesh(geo, this.armMat); m.frustumCulled = false; this.group.add(m); return { side, geo, mesh: m, n: Array.from({ length: NODES }, () => V()), o: Array.from({ length: NODES }, () => V()), pn: Array.from({ length: NODES }, () => V()), slap: 0, press: 0, pp: 0, thick: 1, pThick: 1, sh: V(), psh: V() }; });
+    { const gm = [ghostMaterial(this.mat), ghostMaterial(this.armMat)], b = new T.SkinnedMesh(bodyGeo, gm[0]); b.bind(this.mesh.skeleton, new T.Matrix4()); b.matrixAutoUpdate = false; b.bindMode = 'detached'; const L = [b, ...this.arms.map((a) => new T.Mesh(a.geo, gm[1]))]; for (const m of L) { m.frustumCulled = false; m.renderOrder = 2; this.group.add(m); } this.ghosts = L; for (const m of [this.mesh, ...this.arms.map((a) => a.mesh)]) m.renderOrder = 3; }
     scene.add(this.group);
     this.st = { chest: V(), chestV: V(), head: V(), headV: V(), sq: 0, sqV: 0, yaw: 0, hyaw: 0, hyawV: 0, feet: [V(), V()], from: [V(), V()], swing: [1, 1], lift: 0 };
     this.prev = REST.map(() => ({ p: V(), q: new T.Quaternion(), s: V(1, 1, 1) })); this.cur = REST.map(() => ({ p: V(), q: new T.Quaternion(), s: V(1, 1, 1) }));

@@ -112,16 +112,15 @@ export class Stage {
   // 젖은 바닥 거울: 바닥 아래에서 거꾸로 올려다본 장면을 반 크기로 한 번 더 그린다
   _mirror() {
     const r = this.r, m = this.mirror, rt = this.rtM ||= new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, format: T.RGBAFormat, colorSpace: T.NoColorSpace, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, depthBuffer: true }), W = Math.max(1, this.rt.width >> 1), H = Math.max(1, this.rt.height >> 1); if (rt.width !== W || rt.height !== H) rt.setSize(W, H);
-    const c = this.cam, k = this.camM ||= new T.PerspectiveCamera(), n = new T.Vector3(0, 1, 0), P = c.position, f = new T.Vector3(0, 0, -1).applyQuaternion(c.quaternion), u = new T.Vector3(0, 1, 0).applyQuaternion(c.quaternion);
-    k.position.set(P.x, 2 * m.y - P.y, P.z); k.up.set(u.x, -u.y, u.z); k.lookAt(P.x + f.x, 2 * m.y - (P.y + f.y), P.z + f.z); k.updateMatrixWorld(); k.matrixWorldInverse.copy(k.matrixWorld).invert(); k.projectionMatrix.copy(c.projectionMatrix);
+    const c = this.cam, k = this.camM ||= new T.PerspectiveCamera(), P = c.position, f = new T.Vector3(0, 0, -1).applyQuaternion(c.quaternion), u = new T.Vector3(0, 1, 0).applyQuaternion(c.quaternion);
+    k.position.set(P.x, 2 * m.y - P.y, P.z); k.up.set(u.x, -u.y, u.z); k.lookAt(P.x + f.x, 2 * m.y - (P.y + f.y), P.z + f.z); k.updateMatrixWorld(); k.matrixWorldInverse.copy(k.matrixWorld).invert(); k.projectionMatrix.copy(c.projectionMatrix); k.projectionMatrixInverse.copy(c.projectionMatrixInverse);
     U.uMirM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(k.projectionMatrix).multiply(k.matrixWorldInverse);
-    // 바닥 아래쪽은 잘라 낸다 (비스듬한 앞면 자르기)
-    const pl = new T.Plane(n, -(m.y + 0.03)).applyMatrix4(k.matrixWorldInverse), q = new T.Vector4(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant), e = k.projectionMatrix.elements, w = new T.Vector4((Math.sign(q.x) + e[8]) / e[0], (Math.sign(q.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); q.multiplyScalar(2 / q.dot(w)); e[2] = q.x; e[6] = q.y; e[10] = q.z + 1; e[14] = q.w; k.projectionMatrixInverse.copy(k.projectionMatrix).invert();
-    const res = U.uRes.value.clone(), cut = U.uCut.value, hid = (m.hide || []).map((o) => { const v = o.visible; o.visible = false; return [o, v]; }); U.uRes.value.set(W, H); U.uEye.value.copy(k.position); U.uCut.value = 0; U.uMirOn.value = 0; U.uMirPass.value = 1; U.uMir.value = null; r.setRenderTarget(rt); r.clear(); r.render(this.scene, k); r.setRenderTarget(null);
+    // 바닥 아래쪽은 셰이더에서 버린다 (비스듬한 앞면 자르기는 깊이 정밀도를 망가뜨려 간판 앞뒤판이 깜빡였다)
+    const res = U.uRes.value.clone(), cut = U.uCut.value, hid = (m.hide || []).map((o) => { const v = o.visible; o.visible = false; return [o, v]; }); U.uRes.value.set(W, H); U.uEye.value.copy(k.position); U.uCut.value = 0; U.uMirOn.value = 0; U.uMirPass.value = 1; U.uMirY.value = m.y; U.uMir.value = null; r.setRenderTarget(rt); r.clear(); r.render(this.scene, k); r.setRenderTarget(null);
     for (const [o, v] of hid) o.visible = v; U.uRes.value.copy(res); U.uEye.value.copy(P); U.uCut.value = cut; U.uMir.value = rt.texture; U.uMirPass.value = 0; U.uMirY.value = m.y; U.uMirOn.value = m.on ?? 1;
   }
   render(dynCasters, focus, refractors, jelly) {
-    const r = this.r; r.info.reset(); U.uEye.value.copy(this.cam.position); this.scene.updateMatrixWorld();
+    const r = this.r; r.info.reset(); U.uGhost.value = 0; U.uEye.value.copy(this.cam.position); this.scene.updateMatrixWorld();
     this.scene.matrixWorldAutoUpdate = false;
     this._aim(this.camD, focus, 45, U.uShDM, 1 / 1536); this._shadowPass(dynCasters, this.camD, this.rtD);
     // 투명한 것 뒤의 풍경을 반 크기로 먼저 그린다. 젤리는 젤리 없는 풍경을, 유리는 젤리까지 있는 풍경을 비춘다.
@@ -134,7 +133,7 @@ export class Stage {
         const S = new Set(jel), rest = []; this.scene.traverseVisible((o) => { if ((o.isMesh || o.isPoints) && !S.has(o)) rest.push(o); }); const lay = rest.map((o) => o.layers.mask); rest.forEach((o) => o.layers.set(5)); r.setRenderTarget(this.refr); r.render(this.scene, this.cam); rest.forEach((o, i) => { o.layers.mask = lay[i]; }); }
       g0?.(); U.uRes.value.copy(res);
     }
-    r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.cam); this.scene.matrixWorldAutoUpdate = true;
+    U.uGhost.value = this.ghost || 0; r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.cam); this.scene.matrixWorldAutoUpdate = true;
     // 번짐
     let src = this.rt.texture, sw = this.rt.width, sh = this.rt.height;
     this.bl.forEach((t, i) => { const u = this.mDown.uniforms; u.t.value = src; u.px.value.set(1 / sw, 1 / sh); u.thr.value = i ? 0 : 1.05; this._fs(this.mDown, t); src = t.texture; sw = t.width; sh = t.height; });

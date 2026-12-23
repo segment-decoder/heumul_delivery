@@ -264,6 +264,8 @@ export class Game {
     const mx = Math.max(...this.players.map((p) => p.holdTime)); const lead = this.players.filter((p) => p.holdTime > mx - 0.25).map((p) => p.idx);
     this._finish({ ok: true, kind: 'ok', state: g.label, stars: g.stars, longest: lead, holdTime: mx });
     this.emit({ t: 'success', stars: g.stars });
+    // 길에서 떨어졌거나 한참 뒤처진 친구도 축하 자리에는 하늘에서 떨어져 끼어든다
+    if (this.players.length > 1) { const D = this.pad, [fx, fz] = this.lv.face, far = (p) => p.state === 'gone' || Math.hypot(p.pos.x - D.x, p.pos.z - D.z) > 5 || Math.abs(p.pos.y - 0.9 - D.y) > 2.5, [a, b] = this.players; if (far(a) || far(b)) { const q = far(a) ? b : a; q.spot = fx ? (q.pos.z - D.z) * fx < 0 ? -1 : 1 : (q.pos.x - D.x) * -fz < 0 ? -1 : 1; (q === a ? b : a).spot = -q.spot; for (const p of this.players) if (far(p)) { this.release(p, 'fall'); p.teleport({ x: D.x - fx * 0.75 - fz * p.spot * 1.95, y: D.y + 4.2, z: D.z - fz * 0.75 + fx * p.spot * 1.95, yaw: Math.atan2(-fx, -fz) }); p.late = true; this.emit({ t: 'late', p: p.idx, pos: p.pos.clone() }); } } }
   }
   // 배달 성공: 물건 양옆으로 비켜서서 화면을 보고 폴짝폴짝 뛴다
   _cheer() {

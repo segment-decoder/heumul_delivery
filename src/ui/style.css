@@ -14,7 +14,8 @@ button:focus-visible,input:focus-visible{outline:calc(var(--u)*.45) solid var(--
 .out{-webkit-text-stroke:calc(var(--sw,.9)*var(--u)) var(--ink);paint-order:stroke fill;color:#fff}
 
 /* 늘 떠 있는 것 세 가지: 이름, 체력, 동료 이름 */
-#name{position:absolute;top:calc(var(--u)*2.6);left:50%;transform:translateX(-50%);font-size:calc(var(--u)*4.9);white-space:nowrap;line-height:1;letter-spacing:.01em;opacity:0;transition:opacity .25s;text-align:center}
+#name{position:absolute;top:calc(var(--u)*2.6);left:50%;transform:translateX(-50%);font-size:calc(var(--u)*4.9);white-space:nowrap;line-height:1;letter-spacing:.01em;opacity:0;transition:opacity .25s,transform .45s cubic-bezier(.3,1.3,.5,1);transform-origin:50% 0;text-align:center}
+#name.sm{transform:translate(-50%,calc(var(--u)*-1.5)) scale(.6)}
 #name.on{opacity:1}
 #name{color:var(--ink);background:var(--cream);border:.085em solid var(--ink);border-radius:.32em;padding:.2em .62em .16em;box-shadow:0 .1em 0 var(--ink)}
 #name.rare{color:#4a2600;background:linear-gradient(180deg,#fff0a8,#ffc931 46%,#f0a516);box-shadow:0 .1em 0 var(--ink),0 0 1.1em rgba(255,200,60,.85)}
@@ -25,7 +26,7 @@ button:focus-visible,input:focus-visible{outline:calc(var(--u)*.45) solid var(--
 #hp.mid b{background:#ffc02e}#hp.low b{background:#ff4a36}
 #hp.low{animation:shk .16s infinite}
 @keyframes shk{50%{margin-left:calc(var(--u)*.25)}}
-.tag{position:absolute;left:0;top:0;font-size:calc(var(--u)*2.5);--sw:.62;line-height:1;white-space:nowrap;will-change:transform;transition:opacity .2s}
+.tag{position:absolute;left:0;top:0;font-size:calc(var(--u)*3.1);--sw:.62;line-height:1;white-space:nowrap;will-change:transform}
 .tag.p0{color:#ffb1a8}.tag.p1{color:#aadcff}
 
 /* 이름 도장 */
