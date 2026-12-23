@@ -69,7 +69,7 @@ export class Stage {
     this.rt = new T.WebGLRenderTarget(4, 4, { ...O, samples: this.o.msaa ?? 4, depthBuffer: true });
     this.bl = Array.from({ length: 5 }, () => new T.WebGLRenderTarget(4, 4, { ...O, depthBuffer: false }));
     this.refr = new T.WebGLRenderTarget(4, 4, { ...O, depthBuffer: true, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
-    this.jr = this.refr.clone(); for (const t of [this.refr, this.jr]) { t.depthBuffer = true; t.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType); } U.uJr.value = this.jr.texture; this.fancy = this.o.fancy ?? true;
+    this.jr = this.refr.clone(); for (const t of [this.refr, this.jr]) { t.depthBuffer = true; t.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType); } U.uJr.value = this.jr.texture; this.fancy = this.o.fancy ?? true; this.furN = this.fancy ? 16 : 10;
     const sm = (f, u) => new T.ShaderMaterial({ uniforms: u, vertexShader: FSQ_V, fragmentShader: f, depthTest: false, depthWrite: false });
     // 구석 그늘(SSAO): 반 크기 깊이로 셈하고 깊이를 보며 흐린다
     const A = { type: T.UnsignedByteType, format: T.RGBAFormat, colorSpace: T.NoColorSpace, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false }; this.ao = [new T.WebGLRenderTarget(4, 4, A), new T.WebGLRenderTarget(4, 4, A)]; U.uAo.value = this.ao[0].texture;

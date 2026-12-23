@@ -14,7 +14,7 @@ const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('h
 const isTouch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches;
 
 class App {
-  constructor() { this.ui = new UI($('#ui')); this.input = new Input(); this.snd = new Sound(); this.world = new World($('#game'), { msaa: +(q.get('msaa') ?? 4), preserve: q.has('test'), staticShadow: +(q.get('sh') ?? (isTouch ? 2048 : 4096)) }); this.names = store.get('names', ['윤형', '관우']); this.rec = store.get('rec', { best: 0, no: 0, seen: false }); this.scene = 'load'; this.acc = 0; this.slow = 1; this.slowT = 0; this.water = 0; this.paused = false; this.fpsT = []; this.scale = 1; }
+  constructor() { this.ui = new UI($('#ui')); this.input = new Input(); this.snd = new Sound(); this.world = new World($('#game'), { msaa: +(q.get('msaa') ?? 4), preserve: q.has('test'), fancy: q.has('fancy') ? q.get('fancy') !== '0' : !isTouch, staticShadow: +(q.get('sh') ?? (isTouch ? 2048 : 4096)) }); this.names = store.get('names', ['윤형', '관우']); this.rec = store.get('rec', { best: 0, no: 0, seen: false }); this.scene = 'load'; this.acc = 0; this.slow = 1; this.slowT = 0; this.water = 0; this.paused = false; this.fpsT = []; this.scale = 1; }
   async start() {
     const f = ['10px "Black Han Sans"', '10px "Do Hyeon"', '10px Galmuri11', '700 10px Galmuri11']; await Promise.race([Promise.all(f.map((x) => document.fonts.load(x, '흐물배달가나다'))), new Promise((r) => setTimeout(r, 4000))]);
     await RAPIER.init(); this.resize(); addEventListener('resize', () => this.resize()); await this.world.build((k) => this.ui.progress(k * 0.9)); this.bind(); this.toTitle(); this.world.board.tutorial(false, ['W A S D', '스페이스', 'F']); this.ui.progress(1);
@@ -73,11 +73,17 @@ class App {
   titleTick(dt) {
     const g = this.game, w = this.world; this.titleT += dt; const c = g.cargo && g.phase === 'carry' ? w.lastCargo : null, tall = innerWidth < innerHeight; if (c) (this.tcam ??= new T.Vector3()).copy(c);
     if (g.phase !== 'carry' || this.titleT > 60 || (c && c.x > 36.4)) this.titleEnd += dt; if (this.titleEnd > (g.phase === 'carry' ? 0 : 1.6)) return this.titleNext();
-    const A = this.tcam || new T.Vector3(22, 8.4, -31.65), x = Math.min(32.5, Math.max(25.6, A.x)), k = tall ? 0 : 1; w.cine = { P: new T.Vector3(x - 1.2 * k + 0.6, 9.0 + (tall ? 1.6 : 0), -31.65 + (tall ? 12.5 : 8.3)), A: new T.Vector3(x - 1.95 * k, 8.75 - (tall ? 0.2 : 0), -31.65), F: tall ? 58 : 42 };
+    const A = this.tcam || new T.Vector3(22, 8.4, -31.65), x = Math.min(32.5, Math.max(25.6, A.x)), k = tall ? 0 : 1; w.cine = { P: new T.Vector3(x - 1.2 * k + 0.6, 9.0 + (tall ? 1.6 : 0), -31.65 + (tall ? 12.5 : 8.3)), A: new T.Vector3(x - 1.95 * k, 8.75 - (tall ? 1.5 : 0), -31.65), F: tall ? 58 : 42 };
   }
   loop(t) { requestAnimationFrame((x) => this.loop(x)); const d = Math.min(0.1, (t - (this.lt ?? t)) / 1000); this.lt = t; this.frame(d); this.perf(d); }
-  perf(d) { // 느린 기기면 해상도를 조금씩 낮춘다
-    if (document.hidden || d >= 0.1) return; const L = this.fpsT; L.push(d); if (L.length < 50) return; const m = L.sort((a, b) => a - b)[30]; L.length = 0; const old = this.scale; if (m > 1 / 47 && this.scale > 0.5) this.scale = Math.max(0.5, this.scale * (m > 1 / 32 ? 0.8 : 0.9)); else if (m < 1 / 58 && this.scale < 1 && (this.up = (this.up || 0) + 1) > 8) { this.scale = Math.min(1, this.scale * 1.08); this.up = 0; } if (old !== this.scale) this.resize(); }
+  // 느린 기기면 먼저 젤리 굴절·구석 그늘을 끄고 털을 솎은 다음, 그래도 느리면 해상도를 조금씩 낮춘다
+  perf(d) {
+    if (document.hidden) return; const L = this.fpsT; L.push(d); this.fpsS = (this.fpsS || 0) + d; if (L.length < 50 && (this.fpsS < 2 || L.length < 12)) return;
+    const m = L.sort((a, b) => a - b)[Math.floor(L.length * 0.6)], st = this.world.stage, old = this.scale; L.length = 0; this.fpsS = 0;
+    if (m > 1 / 47) { this.up = 0; if (st.fancy) { st.fancy = false; st.furN = 9; if (m > 1 / 28) this.scale = Math.max(0.5, this.scale * 0.8); } else if (this.scale > 0.5) this.scale = Math.max(0.5, this.scale * (m > 1 / 32 ? 0.8 : 0.9)); }
+    else if (m < 1 / 58 && this.scale < 1 && (this.up = (this.up || 0) + 1) > 8) { this.scale = Math.min(1, this.scale * 1.08); this.up = 0; }
+    if (old !== this.scale) this.resize();
+  }
   testHooks() { window.app = this; window.adv = (sec, fps = 60, draw = true) => { const n = Math.round(sec * fps); for (let i = 0; i < n; i++) { if (!draw && i < n - 1) { const r = this.world.stage.render; this.world.stage.render = () => {}; this.frame(1 / fps); this.world.stage.render = r; } else this.frame(1 / fps); } return this.game.phase; }; window.until = (f, max = 240) => { const r = this.world.stage.render; this.world.stage.render = () => {}; let n = 0; try { while (!f(this.game, this) && n++ < max * 60) this.frame(1 / 60); } finally { this.world.stage.render = r; } this.frame(1e-4); return [this.game.phase, +(n / 60).toFixed(1)]; }; window.adv(1 / 60); }
 }
 const app = new App(); app.start().catch((e) => { console.error(e); $('#load').innerHTML = `<div class="blob"></div><div>이 기기에서는 화면을 열 수 없었어요.</div><div style="font-size:.7em;max-width:80vw;text-align:center">최신 크롬, 엣지, 사파리에서 다시 열어 보세요.</div>`; window.ready = 'err'; });
