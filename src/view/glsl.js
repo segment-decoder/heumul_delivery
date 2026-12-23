@@ -48,13 +48,16 @@ vec3 skyRefl(vec3 d, float rough){
 }
 
 const vec2 PD[8] = vec2[8](vec2(-0.7071,0.7071), vec2(0.0,-0.875), vec2(0.5303,0.5303), vec2(-0.625,0.0), vec2(0.3536,-0.3536), vec2(0.0,0.375), vec2(-0.1768,-0.1768), vec2(0.125,0.0));
+float insideWh(vec3 p){ return smoothstep(-0.2, 0.4, p.z) * step(p.z, 15.3) * step(abs(p.x), 6.8) * step(11.5, p.y) * step(p.y, 19.6); }
+// 창고 왼쪽 벽 창문 셋으로 들어오는 볕: 벽에 진짜 구멍을 뚫는 대신 햇살이 창틀 안을 지나는지 셈한다
+float winSun(vec3 p){ if (p.z < 0.3 || p.z > 15.2 || p.x < -6.45 || p.x > 6.6 || p.y > 17.4 || p.y < 11.5) return 0.0; float t = (-6.5 - p.x) / uSunDir.x; float y = p.y + uSunDir.y * t - 16.4, z = p.z + uSunDir.z * t, e = 0.018 + t * 0.006; float zc = z < 5.4 ? z - 3.2 : z < 9.8 ? z - 7.6 : z - 12.0; float w = smoothstep(1.08 + e, 1.08 - e, abs(zc)) * smoothstep(0.03 - e, 0.03 + e, abs(zc)) * smoothstep(0.68 + e, 0.68 - e, abs(y)); return w * mix(0.12, 0.85, uIndoor) * (1.0 - uGold); }
 float shadowS(vec3 wp, vec3 n, float ndl, vec2 px){
   vec3 p = wp + n * (0.045 + 0.05 * (1.0 - ndl));
   vec4 c = uShSM * vec4(p, 1.0); vec3 q = c.xyz * 0.5 + 0.5;
   if (any(lessThan(q.xy, vec2(0.002))) || any(greaterThan(q.xy, vec2(0.998))) || q.z > 0.999) return 1.0;
   float a = hash12(floor(px)) * 6.2831, s = sin(a), co = cos(a); mat2 R = mat2(co, s, -s, co);
   float v = 0.0; for (int i = 0; i < 8; i++) v += texture(uShS, vec3(q.xy + R * PD[i] * uShSTexel * 1.7, q.z - 0.00022));
-  return v * 0.125;
+  return max(v * 0.125, winSun(wp));
 }
 float shadowD(vec3 wp, vec3 n, float ndl, vec2 px, float bias){
   vec3 p = wp + n * (0.02 + bias);
@@ -64,7 +67,6 @@ float shadowD(vec3 wp, vec3 n, float ndl, vec2 px, float bias){
   float v = 0.0; for (int i = 0; i < 8; i++) v += texture(uShD, vec3(q.xy + R * PD[i] * uShDTexel * 1.8, q.z - 0.0009));
   return v * 0.125;
 }
-float insideWh(vec3 p){ return smoothstep(-0.2, 0.4, p.z) * step(p.z, 15.3) * step(abs(p.x), 6.8) * step(11.5, p.y) * step(p.y, 19.6); }
 // 구석 그늘 × 움직이는 것들이 드리우는 발밑 그늘. x: 하늘빛, y: 천장 등(위에서 곧장 내려오는 빛)
 float ssao(){ return uAoOn > 0.5 ? textureLod(uAo, gl_FragCoord.xy / uRes, 0.0).r : 1.0; }
 vec2 blobs(vec3 p, vec3 n){ vec2 o = vec2(1.0); for (int i = 0; i < 5; i++) if (uOc[i].w > 0.0) { vec3 d = uOc[i].xyz - p; float r = uOc[i].w, l2 = max(dot(d, d), r * r * 0.5), l = sqrt(l2); if (l > r * 5.0) continue; o.x *= 1.0 - 0.80 * sat(dot(n, d) / l * 0.75 + 0.25) * min(r * r / l2, 1.0); o.y *= 1.0 - 0.72 * smoothstep(r * 1.35, r * 0.25, length(d.xz)) * step(0.0, d.y) / (1.0 + 0.5 * d.y * d.y); } return o; }
