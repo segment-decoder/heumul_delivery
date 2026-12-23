@@ -75,6 +75,14 @@ export class Geo {
     for (let j = 0; j < N - 1; j++) for (let i = 0; i < seg; i++) { const a = base + j * (seg + 1) + i, b = a + 1, e = a + seg + 1, f = e + 1; this.i.push(a, e, f, a, f, b); }
     return this;
   }
+  // 바위: 여러 평면으로 깎고 모서리를 둥글린 덩어리
+  rock(cx, cy, cz, rx, ry, rz, col, mat, R, seg = 18) {
+    this.begin(); const c = _c.set(col).clone(), P = []; for (let i = 0; i < 13; i++) { const z = R() * 2 - 1, a = R() * 6.283, k = Math.sqrt(1 - z * z); P.push([Math.cos(a) * k, z, Math.sin(a) * k, 0.62 + R() * 0.3]); } P.push([0, 1, 0.12, 0.72]);
+    const ph = R() * 9, f = (x, y, z) => { let s = 0; for (const q of P) { const d = (x * q[0] + y * q[1] + z * q[2]) / q[3]; if (d > 0) s += d ** 14; } s += 0.9 ** 14; return s ** (-1 / 14) * (1 + 0.035 * Math.sin(x * 7 + ph) * Math.sin(y * 8 + ph * 2) + 0.02 * Math.sin(z * 15 + x * 11 + ph)); };
+    const at = (u, v) => { const a = u * 6.28318, e = v * Math.PI, x = Math.sin(e) * Math.cos(a), y = Math.cos(e), z = Math.sin(e) * Math.sin(a), r = f(x, y, z); return new T.Vector3(x * r * rx, y * r * ry, z * r * rz); }, sv = Math.max(6, Math.round(seg * 0.6)), base = this.p.length / 3, h = 0.012;
+    for (let j = 0; j <= sv; j++) for (let i = 0; i <= seg; i++) { const u = i / seg, v = j / sv, p = at(u, v), vv = Math.min(0.985, Math.max(0.015, v)), n = at(u, vv + h).sub(at(u, vv - h)).cross(at(u + h, vv).sub(at(u - h, vv))).normalize(); if (n.dot(p) < 0) n.negate(); this.vert(cx + p.x, cy + p.y, cz + p.z, n.x, n.y, n.z, c, mat); }
+    for (let j = 0; j < sv; j++) for (let i = 0; i < seg; i++) { const a = base + j * (seg + 1) + i, b = a + 1, e = a + seg + 1, g = e + 1; this.i.push(a, b, g, a, g, e); } return this;
+  }
   // 네 점 판 (반시계). n칸으로 나눈다
   quad(a, b, c2, d, col, mat = 0, nu = 1, nv = 1, col2 = null) {
     this.begin(); const c = _c.set(col).clone(), cc = col2 ? new T.Color(col2) : null, A = new T.Vector3(...a), B = new T.Vector3(...b), C = new T.Vector3(...c2), D = new T.Vector3(...d);

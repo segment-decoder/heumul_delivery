@@ -76,10 +76,12 @@ export function makeSea(shore) {
       float a2 = rough2; vec3 H = normalize(V + uSunDir); float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0); float nl = max(dot(N, uSunDir), 0.0); float Fs = 0.02 + 0.98 * pow(1.0 - vh, 5.0);
       float spec = Fs * D_GGX(a2, nh) * V_Smith(a2, nv, nl) * nl; 
       vec3 col = body * (1.0 - F) + refl * F + uSunCol * min(spec, 7.0) * sunlit;
+      // 물이 끝나는 곳: 얇아져서 젖은 땅이 비친다 (흰 종이띠로 끝나지 않게)
+      vec4 LD = texture2D(uShore, uv); float film = k * smoothstep(0.34, 0.02, -LD.a + 0.10 * sin(uTime * 0.8 + p.x * 0.7 + p.y * 0.5) * 0.6); col = mix(col, LD.rgb * vec3(0.62, 0.56, 0.50) * (uAmbUp * 0.45 + uSunCol * 0.42 * sunlit) + refl * F * 0.6, film * 0.78);
       // 거품: 물가에서 밀려왔다 빠지는 띠
       float nz = texture2D(uNoise, p * 0.055 + 0.2).r, nz2 = texture2D(uNoise, p * 0.21 + vec2(uTime * 0.01, 0.0)).g; float ph = shoreN * 13.0 - uTime * 0.42 + nz * 5.0; float band = pow(0.5 + 0.5 * sin(ph), 5.0) * smoothstep(0.02, 0.12, shoreN) * (1.0 - smoothstep(0.40, 0.62, shoreN));
       float contact = smoothstep(0.27, 0.56, shoreN + (nz2 - 0.5) * 0.22 + 0.03 * sin(uTime * 0.9 + nz * 9.0)); float pat = L < 90.0 ? web(p + sl * 0.25) : 0.62;
-      float cap = smoothstep(0.62, 0.9, a.z + b.z * 0.8 + c.z * 0.4) * deep * smoothstep(0.52, 0.72, gust * 0.7); float den = max(max(contact * (0.62 + 0.36 * smoothstep(0.45, 0.62, shoreN)), band * 0.52), cap * 0.40) * k;
+      float cap = smoothstep(0.62, 0.9, a.z + b.z * 0.8 + c.z * 0.4) * deep * smoothstep(0.52, 0.72, gust * 0.7); float den = max(max(contact * (0.62 + 0.36 * smoothstep(0.45, 0.62, shoreN)), band * 0.52), cap * 0.40) * k; { float lee = smoothstep(16.0, 20.0, p.x) * (1.0 - smoothstep(37.0, 41.0, p.x)) * smoothstep(-39.0, -33.0, p.y); den *= 1.0 - 0.34 * lee; den -= film * (0.10 + 0.95 * smoothstep(0.35, 0.68, texture2D(uNoise, p * 0.17 + 0.3).r + 0.12 * sin(uTime * 0.5 + p.x))); den = max(den, 0.0); }
       for (int i = 0; i < 3; i++) if (uSplash[i].z < 9.0) { vec2 sd = p - uSplash[i].xy; float t = uSplash[i].z, R = (0.7 + 1.35 * pow(min(t, 6.0), 0.5)) * sqrt(uSplash[i].w), n0 = texture2D(uNoise, p * 0.13 + 0.1).r - 0.5, n1 = texture2D(uNoise, p * 0.31 + 0.6).r - 0.5; float r = length(sd) + n0 * 2.6 + n1 * 1.1; float disc = smoothstep(R, R * 0.35, r) * mix(0.96, 0.50, sat(t * 0.28)), ring = exp(-pow((r - R * 1.25) / 0.30, 2.0)) * 0.55 * exp(-t * 0.7); den = max(den, max(disc, ring) * smoothstep(7.5, 2.0, t)); }
       float fw = 0.10 + min(fwidth(pat) * 1.5, 0.3); float foam = smoothstep(1.0 - den - fw, 1.0 - den + fw + 0.06, pat) * smoothstep(0.03, 0.22, den);
       col = mix(col, vec3(0.95, 0.98, 1.0) * (0.60 + 0.52 * sunlit), sat(foam) * 0.93);
