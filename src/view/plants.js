@@ -29,8 +29,11 @@ function paintAtlas() {
   });
   // 풀포기
   cell(1, 1, () => { for (let i = 0; i < 140; i++) { const x0 = rr(-90, 90), a = -Math.PI / 2 + x0 / 170 + rr(-0.28, 0.28), l = rr(210, 440), ex = clamp(x0 + Math.cos(a) * l * 0.8, -238, 238), ey = Math.max(-238, 250 + Math.sin(a) * l), w = rr(4.5, 8.5), k = i / 140; g.fillStyle = hsl(rr(70, 98), rr(24, 38), 15 + 22 * k + rr(-3, 4)); g.beginPath(); g.moveTo(x0 - w, 256); g.quadraticCurveTo(x0 + (ex - x0) * 0.25 - w, 256 - l * 0.55, ex, ey); g.quadraticCurveTo(x0 + (ex - x0) * 0.25 + w, 256 - l * 0.5, x0 + w, 256); g.fill(); } });
-  // 밉맵을 손수 만든다: 투명한 곳은 이웃 색으로 채우고, 멀어져도 잎의 넓이(알파)가 줄지 않게
-  const N = CELL * 2, base = g.getImageData(0, 0, N, N).data; const avg = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([ci, cj]) => { let r = 0, gg = 0, b = 0, w = 0; for (let y = cj * CELL; y < (cj + 1) * CELL; y += 4) for (let x = ci * CELL; x < (ci + 1) * CELL; x += 4) { const k = (y * N + x) * 4, a = base[k + 3]; r += base[k] * a; gg += base[k + 1] * a; b += base[k + 2] * a; w += a; } return [r / w, gg / w, b / w]; });
+  return alphaMips(g, CELL * 2);
+}
+// 밉맵을 손수 만든다: 투명한 곳은 이웃 색으로 채우고, 멀어져도 잎의 넓이(알파)가 줄지 않게 (그림은 2×2칸)
+export function alphaMips(g, N) {
+  const CELL = N / 2, base = g.getImageData(0, 0, N, N).data; const avg = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([ci, cj]) => { let r = 0, gg = 0, b = 0, w = 0; for (let y = cj * CELL; y < (cj + 1) * CELL; y += 4) for (let x = ci * CELL; x < (ci + 1) * CELL; x += 4) { const k = (y * N + x) * 4, a = base[k + 3]; r += base[k] * a; gg += base[k + 1] * a; b += base[k + 2] * a; w += a; } return [r / w, gg / w, b / w]; });
   let cur = new Float32Array(N * N * 4); for (let i = 0; i < N * N; i++) { const a = base[i * 4 + 3] / 255; for (let k = 0; k < 3; k++) cur[i * 4 + k] = (base[i * 4 + k] / 255) ** 2.2 * a; cur[i * 4 + 3] = a; }
   const cov = (d, n, ci, cj, s) => { const h = n / 2; let c0 = 0; for (let y = cj * h; y < (cj + 1) * h; y++) for (let x = ci * h; x < (ci + 1) * h; x++) if (d[(y * n + x) * 4 + 3] * s > 0.5) c0++; return c0 / (h * h); };
   const mips = []; let n = N; const target = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => cov(cur, N, i, j, 1));
@@ -43,7 +46,7 @@ function paintAtlas() {
 }
 
 // ── 재질 ────────────────────────────────────────
-const LEAF_V = /* glsl */`
+export const LEAF_V = /* glsl */`
 attribute vec4 tint; attribute vec2 wd;
 varying vec3 vP, vN; varying vec4 vT; varying vec2 vU; varying float vK;
 uniform float uTime;
@@ -58,7 +61,7 @@ void main(){
 #endif
   vU = uv; gl_Position = projectionMatrix * viewMatrix * w;
 }`;
-const LEAF_F = /* glsl */`
+export const LEAF_F = /* glsl */`
 varying vec3 vP, vN; varying vec4 vT; varying vec2 vU; varying float vK; uniform sampler2D uAtlas;
 float bark(vec2 u){ return texture2D(uNoise, vec2(u.x * 0.9, u.y * 0.16)).b + texture2D(uNoise, u * vec2(1.5, 0.6)).g * 0.5; }
 void main(){
@@ -77,11 +80,11 @@ void main(){
   gl_FragColor = vec4(fogged(c, vP), a);
 }`;
 let ATLAS = null;
-function leafMaterial(msaa) { ATLAS ||= paintAtlas(); const m = mk({ uniforms: { uAtlas: { value: ATLAS } }, defines: msaa ? { A2C: 1 } : {}, vertexShader: LEAF_V, fragmentShader: COMMON + CUTAWAY + LEAF_F, side: T.DoubleSide }); m.alphaToCoverage = !!msaa; return m; }
-function leafDepth() { return mk({ uniforms: { uAtlas: { value: ATLAS } }, vertexShader: LEAF_V, fragmentShader: 'varying vec3 vP, vN; varying vec4 vT; varying vec2 vU; varying float vK; uniform sampler2D uAtlas; void main(){ if (vK >= 0.0 && texture2D(uAtlas, vU).a < 0.42) discard; gl_FragColor = vec4(1.0); }', side: T.DoubleSide, colorWrite: false }); }
+export function leafMaterial(msaa) { ATLAS ||= paintAtlas(); const m = mk({ uniforms: { uAtlas: { value: ATLAS } }, defines: msaa ? { A2C: 1 } : {}, vertexShader: LEAF_V, fragmentShader: COMMON + CUTAWAY + LEAF_F, side: T.DoubleSide }); m.alphaToCoverage = !!msaa; return m; }
+export function leafDepth() { return mk({ uniforms: { uAtlas: { value: ATLAS } }, vertexShader: LEAF_V, fragmentShader: 'varying vec3 vP, vN; varying vec4 vT; varying vec2 vU; varying float vK; uniform sampler2D uAtlas; void main(){ if (vK >= 0.0 && texture2D(uAtlas, vU).a < 0.42) discard; gl_FragColor = vec4(1.0); }', side: T.DoubleSide, colorWrite: false }); }
 
 // ── 기르기 ───────────────────────────────────────
-class Buf { constructor() { this.p = []; this.n = []; this.u = []; this.t = []; this.w = []; this.i = []; } v(p, n, u, v, t, w) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.u.push(u, v); this.t.push(...t); this.w.push(...w); return this.p.length / 3 - 1; }
+export class Buf { constructor() { this.p = []; this.n = []; this.u = []; this.t = []; this.w = []; this.i = []; } v(p, n, u, v, t, w) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.u.push(u, v); this.t.push(...t); this.w.push(...w); return this.p.length / 3 - 1; }
   geo() { const g = new T.BufferGeometry(), f = (a, k) => new T.Float32BufferAttribute(a, k); g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('uv', f(this.u, 2)); g.setAttribute('tint', f(this.t, 4)); g.setAttribute('wd', f(this.w, 2)); g.setIndex(this.i); return g; } }
 
 const KIND = {
@@ -119,7 +122,7 @@ function grow(kind, seed, lod) {
     const br = rr(0.84, 1.16), hue = rr(-0.07, 0.07), sw = clamp((p.y - 0.6) / 3, 0, 1.6) + 0.35, ph = R(); col.set(K.tint[0] * br * (1 + hue), K.tint[1] * br, K.tint[2] * br * (1 - hue)); if (kind === 'broad' && R() < 0.16) col.multiply(V(1.25, 1.18, 0.8)); const pq = K.flat ? p.clone().addScaledVector(up, sz * 0.32) : p; const id = []; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = pq.clone().addScaledVector(side, a * sz / 2).addScaledVector(up, b * sz / 2); const nn = (K.flat ? nrm.clone().multiplyScalar(0.55).add(V(0, 0.42, 0)) : nrm.clone()).multiplyScalar(0.86).addScaledVector(side, a * 0.24).addScaledVector(up, b * 0.24).addScaledVector(fn, 0.12).normalize(); id.push(B.v(q, nn, (cu + 0.5 + a * 0.49) / 2, (cv + 0.5 - b * 0.49) / 2, [col.x, col.y, col.z, ao], [sw, ph])); } B.i.push(id[0], id[1], id[2], id[0], id[2], id[3]); }
   return B.geo();
 }
-function bush(seed, cell, o) { const R = mulberry32(seed), rr = (a, b) => a + (b - a) * R(), B = new Buf(), [cu, cv] = cell; for (let c = 0; c < o.n; c++) { const a = R() * 6.28, q = Math.sqrt(R()), e = Math.acos(R() * 0.95), d = V(Math.sin(e) * Math.cos(a), Math.cos(e), Math.sin(e) * Math.sin(a)); let p, up, nrm = d.clone().add(V(0, 0.45, 0)).normalize(), sz = o.s * rr(0.75, 1.25), ao; if (o.grass) { p = V(Math.cos(a) * q * o.r, sz * 0.42, Math.sin(a) * q * o.r); up = V(Math.cos(a) * q * 0.4 + rr(-0.15, 0.15), 1, Math.sin(a) * q * 0.4 + rr(-0.15, 0.15)).normalize(); } else { const k = 0.62 + 0.38 * R(); p = V(d.x * o.r * k, d.y * o.h * k + 0.05, d.z * o.r * k); up = d.clone().add(V(rr(-0.8, 0.8), rr(-0.2, 0.9), rr(-0.8, 0.8))).normalize(); } ao = o.grass ? 0.75 : clamp(0.38 + 0.62 * (p.y / o.h), 0.35, 1); const side = V(R() - 0.5, (R() - 0.5) * (o.grass ? 0.1 : 0.7), R() - 0.5).cross(up).normalize(); const br = rr(0.82, 1.18), ph = R(), id = []; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) id.push(B.v(p.clone().addScaledVector(side, x * sz / 2).addScaledVector(up, y * sz / 2), nrm.clone().addScaledVector(side, x * 0.25).normalize(), (cu + 0.5 + x * 0.49) / 2, (cv + 0.5 - y * 0.49) / 2, [br * 1.05, br * 1.08, br * 0.9, ao * (y < 0 ? 0.6 : 1)], [clamp(p.y + y * sz * 0.4, 0, 1) * (o.grass ? 1.8 : 0.7), ph])); B.i.push(id[0], id[1], id[2], id[0], id[2], id[3]); } return B.geo(); }
+export function bush(seed, cell, o) { const R = mulberry32(seed), rr = (a, b) => a + (b - a) * R(), B = new Buf(), [cu, cv] = cell; for (let c = 0; c < o.n; c++) { const a = R() * 6.28, q = Math.sqrt(R()), e = Math.acos(R() * 0.95), d = V(Math.sin(e) * Math.cos(a), Math.cos(e), Math.sin(e) * Math.sin(a)); let p, up, nrm = d.clone().add(V(0, 0.45, 0)).normalize(), sz = o.s * rr(0.75, 1.25), ao; if (o.grass) { p = V(Math.cos(a) * q * o.r, sz * 0.42, Math.sin(a) * q * o.r); up = V(Math.cos(a) * q * 0.4 + rr(-0.15, 0.15), 1, Math.sin(a) * q * 0.4 + rr(-0.15, 0.15)).normalize(); } else { const k = 0.62 + 0.38 * R(); p = V(d.x * o.r * k, d.y * o.h * k + 0.05, d.z * o.r * k); up = d.clone().add(V(rr(-0.8, 0.8), rr(-0.2, 0.9), rr(-0.8, 0.8))).normalize(); } ao = o.grass ? 0.75 : clamp(0.38 + 0.62 * (p.y / o.h), 0.35, 1); const side = V(R() - 0.5, (R() - 0.5) * (o.grass ? 0.1 : 0.7), R() - 0.5).cross(up).normalize(); const br = rr(0.82, 1.18), ph = R(), id = []; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) id.push(B.v(p.clone().addScaledVector(side, x * sz / 2).addScaledVector(up, y * sz / 2), nrm.clone().addScaledVector(side, x * 0.25).normalize(), (cu + 0.5 + x * 0.49) / 2, (cv + 0.5 - y * 0.49) / 2, [br * 1.05, br * 1.08, br * 0.9, ao * (y < 0 ? 0.6 : 1)], [clamp(p.y + y * sz * 0.4, 0, 1) * (o.grass ? 1.8 : 0.7), ph])); B.i.push(id[0], id[1], id[2], id[0], id[2], id[3]); } return B.geo(); }
 
 const HILL_NEAR = [[0, 0], [0, -20], [8, -32], [21, -32], [36, -32], [50, -32]];
 export function buildPlants(town, msaa) {
