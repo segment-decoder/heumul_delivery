@@ -68,7 +68,7 @@ export class Game {
     if (!retry && this.round > 0) this.puller = (this.puller + 1) % this.players.length;
     this.round++;
     this.players.forEach((p, i) => {
-      this.grips = null; p.grips = null; p.slips = 0; p.holdTime = 0; p.maxSection = 0;
+      this.grips = null; p.grips = null; p.slips = 0; p.holdTime = 0; p.maxSection = 0; p.checkpoint = 0;
       const sp = retry ? { x: i ? -2.4 : 2.4, y: 12, z: 7, yaw: Math.PI + (i ? -0.6 : 0.6) } : SPAWN[this.players.length === 1 ? 0 : i === this.puller ? 0 : 1];
       p.teleport(sp); p.col.setFriction(0);
     });
@@ -317,12 +317,25 @@ export class Game {
     }
   }
 
+  // 떨어진 사람이 다시 나올 자리: 물건이 있는 구간의 시작점. 앞질러 갔어도 물건을 지나치지 않고, 뒤처졌어도 물건 근처로 돌아온다
+  _backSpot(p) {
+    const cg = this.cargo, S = this.lv.respawn[cg ? this.lv.section(this.cargoS) : p.checkpoint], a = this.lv.at(this.lv.project(S.x, S.z).s, {});
+    const busy = [...this.players.filter((q) => q !== p && q.state !== 'gone').map((q) => [q.pos, 0.9]), ...(cg ? [[cg.center(V()), 1.9]] : [])];
+    const open = (x, z) => busy.every(([q, r]) => Math.abs(q.y - S.y) > 4 || Math.hypot(q.x - x, q.z - z) > r);
+    const floor = (x, z) => { const h = this.world.castRay(new this.R.Ray({ x, y: S.y + 1.6, z }, { x: 0, y: -1, z: 0 }), 2.4, true, undefined, GR.viewRay); return h && Math.abs(1.6 - h.timeOfImpact) < 0.7; };
+    // 비어 있으면 제자리, 아니면 조금씩 뒤·옆·앞으로 비켜서
+    for (const d of [0, 1.0, 2.0, 2.8]) for (const [f, l] of d ? [[-1, 0], [0, 1], [0, -1], [-0.7, 0.7], [-0.7, -0.7], [1, 0]] : [[0, 0]]) { const x = S.x + (a.tx * f - a.tz * l) * d, z = S.z + (a.tz * f + a.tx * l) * d; if (open(x, z) && (!d || floor(x, z))) return { ...S, x, z }; }
+    return S;
+  }
+
   _after() {
     const cg = this.cargo;
     for (const p of this.players) {
       const t = p.body.translation(), v = p.body.linvel(); p.pos.set(t.x, t.y, t.z); p.vel.set(v.x, v.y, v.z);
       const pr = this.lv.project(t.x, t.z), wet = this.lv.water(t.x, t.z); p.s = pr.s;
-      if (p.float) continue; /* 물에 둥둥 떠서 연기 중 (blame.js) */ if (p.state === 'gone') { if (p.stateT > 0) p.stateT += 0; p.goneT += DT; if (!p.dipped && t.y < 0.35 && p.goneWater) { p.dipped = true; this.emit({ t: 'dip', p: p.idx, pos: p.pos.clone() }); } if (p.goneT > 2) { p.teleport(this.lv.respawn[p.checkpoint]); if (this.players.some((q) => q !== p && q.pos.distanceTo(p.pos) < 0.9)) { const s = this.lv.respawn[p.checkpoint]; p.teleport({ ...s, x: s.x + 0.5, z: s.z + 0.8 }); } this.emit({ t: 'respawn', p: p.idx }); } continue; }
+      if (p.float) continue; /* 물에 둥둥 떠서 연기 중 (blame.js) */ if (p.state === 'gone') { if (p.stateT > 0) p.stateT += 0; p.goneT += DT; if (!p.dipped && t.y < 0.35 && p.goneWater) { p.dipped = true; this.emit({ t: 'dip', p: p.idx, pos: p.pos.clone() }); } if (p.goneT > 2) {
+        p.teleport(this._backSpot(p));
+        this.emit({ t: 'respawn', p: p.idx }); } continue; }
       if (p.grounded && pr.d < 3.4 && Math.abs(t.y - 0.9 - pr.y) < 1.6) p.checkpoint = Math.max(p.checkpoint, this.lv.section(pr.s));
       if (t.y < pr.y - 2.6 || t.y < this.lv.killY) {
         this.release(p, 'fall', 'fell'); p.state = 'gone'; p.stateT = 0; p.goneT = 0; this.emit({ t: 'playerFall', p: p.idx, water: wet !== null });

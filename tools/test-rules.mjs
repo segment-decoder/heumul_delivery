@@ -71,6 +71,16 @@ function levelHole() { const g = new Game(RAPIER, { players: 1, seed: 1, map: 'h
   { const { g, acts } = act((g) => { g.release(g.players[1], 'slip', 'arm'); off(g, 1); step(g, { ...NONE, grab: true }, 0.2); g._damage(500, g.cargo.center(V3()), null); }); const [a, b] = g.players; ok(acts === 'point,sorry' && a.pos.distanceTo(b.pos) < 3.2, '떨어진 범인도 옆자리로 끼어든다', acts + ' ' + a.pos.distanceTo(b.pos).toFixed(1)); g.world.free(); }
   { const { g, ev, acts } = act((g) => { g.release(g.players[0], 'slip', 'arm'); off(g, 0); off(g, 1); step(g, NONE, 0.2); g.slips.length = 1; for (const p of g.cargo.parts) { const t = p.body.translation(); p.body.setTranslation({ x: t.x, y: t.y - 2.5, z: t.z + 3 }, true); } }, 3.2); ok(acts === 'sorry,point' && g.players.every((p) => p.float) && ev.filter((e) => e.t === 'surface').length === 2, '다 같이 떨어지면 떨어진 자리에서 머리를 내민다', acts); g.world.free(); } }
 
+// 떨어진 사람은 물건이 있는 구간에서 되살아난다 (앞질러 갔어도, 뒤처졌어도, 새 판이어도)
+{ const back = (map, cargoAt, fallAt, before) => { const g = new Game(RAPIER, { players: 2, seed: 5, map, diff: 1 }); before?.(g); g.stage(makeCombo('slightly', 'heavy', 'sloth')); step(g, NONE, 0.3);
+    const lv = g.lv, put = (s) => lv.at(s, {}), c = put(cargoAt), t0 = g.cargo.root.body.translation(); for (const p of g.cargo.parts) { const t = p.body.translation(); p.body.setTranslation({ x: t.x - t0.x + c.x, y: t.y - t0.y + c.y + 1.4, z: t.z - t0.z + c.z }, true); }
+    const p = g.players[0], f = put(fallAt); p.teleport({ x: f.x, y: f.y + 0.1, z: f.z, yaw: 0 }); step(g, NONE, 0.5); p.body.setTranslation({ x: f.x - f.tz * 7, y: f.y - 6, z: f.z + f.tx * 7 }, true); const ev = step(g, NONE, 4, (q, e) => e.some((k) => k.t === 'respawn')); const r = { ok: ev.some((e) => e.t === 'respawn'), at: lv.section(lv.project(p.pos.x, p.pos.z).s), cargo: lv.section(g.cargoS), gap: +Math.hypot(p.pos.x - g.cargo.root.body.translation().x, p.pos.z - g.cargo.root.body.translation().z).toFixed(2), high: +(p.pos.y - 0.9 - lv.project(p.pos.x, p.pos.z).y).toFixed(2) }; g.world.free(); return r; };
+  const L = new Game(RAPIER, { players: 1, seed: 1, map: 'hill', diff: 1 }).lv, mid = (i) => (L.secS[i] + (L.secS[i + 1] ?? L.len)) / 2;
+  const a = back('hill', mid(1), mid(4)); ok(a.ok && a.at === 1 && a.cargo === 1, '앞질러 가다 떨어지면 물건이 있는 구간으로 돌아온다', JSON.stringify(a));
+  const b = back('hill', mid(4), mid(2)); ok(b.ok && b.at === 4 && b.cargo === 4, '뒤처져 떨어지면 물건이 있는 구간에서 만난다', JSON.stringify(b));
+  const c = back('hill', mid(1), mid(1), (g) => { for (const p of g.players) p.checkpoint = 4; }); ok(c.ok && c.at === 1, '지난 판에 멀리 갔어도 새 판에서는 물건 곁으로 돌아온다', JSON.stringify(c));
+  for (const map of ['hill', 'snow', 'neon', 'canyon']) { const lv = new Game(RAPIER, { players: 1, seed: 1, map, diff: 1 }).lv, L2 = lv.respawn.map((r) => lv.project(r.x, r.z).s); const R = L2.slice(1).map((s) => back(map, s + 0.2, s + 0.2)); ok(R.every((r) => r.ok && r.gap > 0.9 && r.high < 1.2), `${map}: 되살아날 자리에 물건이 있으면 비켜서 나온다`, JSON.stringify(R)); } }
+
 // 맵과 난이도
 { const { MAPS, levelOf, DIFFS } = await import('../src/sim/level.js'); const ids = MAPS.map((m) => m.id); ok(ids.length === 4 && DIFFS.length === 4, '맵 넷, 난이도 넷');
   for (const id of ids) { const L = levelOf(id); ok(L.sections.length >= 5 && new Set(L.sections).size === L.sections.length, id + ': 구간 이름이 서로 다르다');
