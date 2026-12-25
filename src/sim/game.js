@@ -108,11 +108,12 @@ export class Game {
   }
 
   // ── 손 ───────────────────────────────────
-  release(p, why) {
+  // why: 왜 놓았나 (slip 놓침, release 스스로, fall 넘어지거나 떨어짐). how: 영수증에 쓸 자세한 까닭
+  release(p, why, how) {
     if (!p.grips) return false;
     p.grips = null; p.grabCd = why === 'slip' ? 0.55 : 0.16; p.stretchT = 0; p.wet = 0; p.lastSlip = this.time;
     this.holders = this.players.filter((q) => q.grips).length;
-    if (why !== 'leave' && why !== 'end' && this.phase === 'carry') { this.slips.push({ t: this.time, p: p.idx, why }); p.slips++; }
+    if (why !== 'leave' && why !== 'end' && this.phase === 'carry') { this.slips.push({ t: this.time, p: p.idx, why, how: how || why }); p.slips++; }
     this.emit({ t: 'release', p: p.idx, why, stretch: p.stretch, pos: p.gripCenter.clone() });
     return true;
   }
@@ -172,7 +173,7 @@ export class Game {
   // 사람을 툭 쳐서 넘어뜨린다
   bop(p, vx, vy, vz) { if (p.state !== 'walk' || this.time - (p.lastKnock ?? -9) < 1.4) return false; p.lastKnock = this.time; if (!p.knock(vx, vy, vz, this)) return false; this.emit({ t: 'bonk', p: p.idx, v: Math.hypot(vx, vy, vz) }); return true; }
   // 사람을 납작하게 만든다
-  flatten(p, dur) { if (p.state === 'gone' || p.state === 'flat') return; this.release(p, 'fall'); p.flatten(dur); this.emit({ t: 'flat', p: p.idx, pos: p.pos.clone() }); }
+  flatten(p, dur) { if (p.state === 'gone' || p.state === 'flat') return; this.release(p, 'fall', 'flat'); p.flatten(dur); this.emit({ t: 'flat', p: p.idx, pos: p.pos.clone() }); }
   // 공 모양 자리(at, r)에 물건이 닿아 있으면 dir 쪽으로 kc만큼 밀치고 dv만큼의 충격을 준다
   smack(at, r, dir, kc, dv, up, slab) {
     const cg = this.cargo; if (!cg || this.phase !== 'carry' || !cg.touched) return false; let near = null, nd = r;
@@ -322,7 +323,7 @@ export class Game {
       if (p.state === 'gone') { if (p.stateT > 0) p.stateT += 0; p.goneT += DT; if (!p.dipped && t.y < 0.35 && p.goneWater) { p.dipped = true; this.emit({ t: 'dip', p: p.idx, pos: p.pos.clone() }); } if (p.goneT > 2) { p.teleport(this.lv.respawn[p.checkpoint]); if (this.players.some((q) => q !== p && q.pos.distanceTo(p.pos) < 0.9)) { const s = this.lv.respawn[p.checkpoint]; p.teleport({ ...s, x: s.x + 0.5, z: s.z + 0.8 }); } this.emit({ t: 'respawn', p: p.idx }); } continue; }
       if (p.grounded && pr.d < 3.4 && Math.abs(t.y - 0.9 - pr.y) < 1.6) p.checkpoint = Math.max(p.checkpoint, this.lv.section(pr.s));
       if (t.y < pr.y - 2.6 || t.y < this.lv.killY) {
-        this.release(p, 'fall'); p.state = 'gone'; p.stateT = 0; p.goneT = 0; this.emit({ t: 'playerFall', p: p.idx, water: wet !== null });
+        this.release(p, 'fall', 'fell'); p.state = 'gone'; p.stateT = 0; p.goneT = 0; this.emit({ t: 'playerFall', p: p.idx, water: wet !== null });
         p.goneY = t.y; p.dipped = false; p.goneWater = wet !== null;
       }
     }

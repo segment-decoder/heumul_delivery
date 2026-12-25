@@ -4,6 +4,7 @@ import { Game } from '../src/sim/game.js';
 import { Bot } from '../src/sim/bot.js';
 import { allCombos, drawCombo, makeCombo, ADVERBS, ADJECTIVES, NOUNS } from '../src/sim/words.js';
 import { findCulprit, GRADE } from '../src/sim/culprit.js';
+import { culpritText } from '../src/ui/lines.js';
 await RAPIER.init(); let bad = 0, n = 0; const ok = (c, m, x = '') => { n++; if (!c) { bad++; console.log('  ✗', m, x); } else if (process.env.V) console.log('  ✓', m); };
 const rng = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const NONE = { x: 0, z: 0, jump: false, grab: false };
@@ -36,6 +37,25 @@ const bots = (g) => { const b = g.players.map((p, i) => new Bot(g, i, { front: 0
 { const one = () => { const g = new Game(RAPIER, { players: 2, seed: 11 }); g.forced = makeCombo('very', 'bouncy', 'sloth'); g.startRound(); step(g, bots(g), 45); const c = g.cargo?.root?.body.translation(); const r = [g.phase, g.hp.toFixed(6), c && [c.x, c.y, c.z].map((x) => x.toFixed(6)).join(), g.players.map((p) => p.pos.x.toFixed(6)).join()].join('|'); g.world.free(); return r; }; const a = one(), b = one(); ok(a === b, '같은 입력이면 끝까지 똑같이 움직인다', a + ' / ' + b); }
 // 가만히 둔 물건은 저절로 떨거나 깨지지 않는다 (팔딱·둥둥 제외)
 for (const j of ['fragile', 'slippery', 'heavy', 'bouncy']) for (const no of NOUNS) { const g = new Game(RAPIER, { players: 1, seed: 2 }); g.forced = makeCombo('crazy', j, no.id); g.startRound(); step(g, bots(g), 20, (q) => q.phase === 'spin'); step(g, NONE, 12, (q) => q.phase === 'carry'); step(g, NONE, 3); if (!g.cargo) { ok(false, `가만히 두면 얌전하다: ${j} ${no.id}`, '혼자 ' + g.result?.kind); g.world.free(); continue; } const q0 = g.cargo.root.body.translation(), x0 = q0.x, y0 = q0.y, z0 = q0.z; let mx = 0; step(g, NONE, 3, (q) => { mx = Math.max(mx, Math.hypot(...['x', 'y', 'z'].map((k) => q.cargo.root.body.linvel()[k]))); }); ok(g.hp === 100 && mx < 0.12, `가만히 두면 얌전하다: ${j} ${no.id}`, `hp ${g.hp} v ${mx.toFixed(3)} ${x0.toFixed(1)},${y0.toFixed(1)},${z0.toFixed(1)}`); g.world.free(); }
+// 흔들다리의 빠진 발판: 뛰면 건너고, 안 뛰면 빠져서 매달리고, 매달린 채 뛰면 올라온다
+{ const hole = levelHole(), cross = (plan, combo = ['quite', 'heavy', 'sloth']) => { // plan(p, 매달린 뒤 지난 틱) → 지금 점프를 누를까
+    const g = new Game(RAPIER, { players: 1, seed: 7, map: 'hill', diff: 1 }); g.stage(makeCombo(...combo)); let hung = -1, over = false; const log = [];
+    for (let i = 0; i < 60 * 8 && !over; i++) {
+      const p = g.players[0]; if (hung >= 0) hung++;
+      g.step([{ ...NONE, grab: true, x: p.grips ? 1 : 0, jump: plan(p, hung) }]);
+      for (const e of g.drain()) { if (e.t === 'hole') { hung = 0; log.push('빠짐'); } if (e.t === 'release' && e.why === 'slip') log.push('놓침:' + g.slips.at(-1).how); if (e.t === 'playerFall') { log.push('떨어짐'); over = true; } }
+      if (p.grounded && p.pos.x > hole.x1 + 0.1) { log.push(p.grips ? '건넘' : '빈손으로 건넘'); over = true; }
+    } g.world.free(); return log.join(' '); };
+  const edge = (p) => p.grounded && p.pos.x > hole.x0 - 0.35 && p.pos.x < hole.x0 + 0.1;
+  ok(cross(() => false) === '빠짐 놓침:hole 떨어짐', '안 뛰면 구멍에 빠져 매달리다 떨어진다', cross(() => false));
+  ok(cross(edge) === '건넘', '구멍 앞에서 뛰면 건넌다', cross(edge));
+  for (const wait of [6, 45, 85]) { const r = cross((p, h) => h === wait); ok(r === '빠짐 건넘', `매달린 지 ${(wait / 60).toFixed(1)}초에 뛰면 올라온다`, r); } }
+function levelHole() { const g = new Game(RAPIER, { players: 1, seed: 1, map: 'hill', diff: 1 }), b = g.bridge, q = b.planks.find((k) => k.gone); const r = { x0: q.x - b.pitch / 2, x1: q.x + b.pitch / 2 }; g.world.free(); return r; }
+// 영수증: 어떻게 놓쳤는지 한마디로 적힌다
+{ const names = ['가', '나'], T = (how, solo) => culpritText({ solo, kind: 'break', culprit: C({ slips: [{ t: 9, p: 1, how }] }) }, names).join('/');
+  ok(T('hole', false) === '나/구멍에서 안 뛰었어', '구멍 때문이면 그렇게 적는다', T('hole', false)); ok(T('release', true) === '너/그냥 손을 놨어', '스스로 놓았으면 그렇게 적는다', T('release', true));
+  const all = ['hole', 'arm', 'wet', 'flop', 'release', 'knock', 'fell', 'flat'].map((h) => T(h, true)); ok(new Set(all).size === 8, '까닭마다 말이 다르다', all.join(' ')); }
+
 // 맵과 난이도
 { const { MAPS, levelOf, DIFFS } = await import('../src/sim/level.js'); const ids = MAPS.map((m) => m.id); ok(ids.length === 4 && DIFFS.length === 4, '맵 넷, 난이도 넷');
   for (const id of ids) { const L = levelOf(id); ok(L.sections.length >= 5 && new Set(L.sections).size === L.sections.length, id + ': 구간 이름이 서로 다르다');

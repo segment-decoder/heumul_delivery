@@ -59,7 +59,23 @@ class App {
       if (e.t === 'receipt') { this.rec.no++; this.rec.seen = true; store.set('rec', this.rec); this.rcpT = 0; const pad = this.input.last === 'pad', tch = this.input.touch.on; const rnd = Math.random; ui.setName(null); this.nameC = null; ui.receipt(e.result, this.names, this.rec.no, rnd, (k) => this.snd.play(k > 1 ? 'seal' : 'print', { k }), tch ? ['', '', ''] : pad ? ['A', 'Y', 'B'] : ['점프', '잡기', 'Esc']); }
     }
   }
-  hints() { this.touchUI(); const g = this.game, ui = this.ui, tch = this.input.touch.on, pad = this.input.last === 'pad'; let h = ''; if (this.first && g.phase === 'ready' && g.phaseT > 1.2) { const p = g.players[g.puller], k = tch ? '잡기 단추' : pad ? 'X 단추' : p.idx ? '/ 키' : 'F 키'; h = p.nearLever ? `${k}로 레버를 당겨요` : `${g.nPlayers > 1 ? this.names[p.idx] + ', ' : ''}오른쪽 레버로 가요`; } else if (this.first && g.phase === 'carry' && !this.grabbed && g.phaseT > 1.5) h = tch ? '물건에 다가가 잡기를 꾹 눌러요' : '물건에 다가가 잡기 키를 꾹 눌러요'; ui.say(h); ui.giving(g.phase === 'carry' ? (g.giveUp / 2 || (g.players.some((p) => p.input.giveup) ? 0.03 : 0)) : 0, g.players.every((p) => p.input.giveup)); }
+  // 화면 아래 한 줄 안내. 첫 판에만 나오고, 다리 구멍에 걸렸을 때만 언제나 나온다
+  hints() {
+    this.touchUI(); const g = this.game, ui = this.ui; let h = '';
+    const stuck = g.phase === 'carry' ? g.players.filter((p) => p.wedge) : [];
+    if (stuck.length) h = `${stuck.map((p) => this.callName(p) + this.keyName('jump', p)).join(' / ')}로 뛰어 올라와요!`;
+    else if (this.first && g.phase === 'ready' && g.phaseT > 1.2) { const p = g.players[g.puller]; h = p.nearLever ? `${this.keyName('grab', p)}로 레버를 당겨요` : `${this.callName(p)}오른쪽 레버로 가요`; }
+    else if (this.first && g.phase === 'carry' && !this.grabbed && g.phaseT > 1.5) h = `물건에 다가가 ${this.keyName('grab', g.players[0])}를 꾹 눌러요`;
+    ui.say(h);
+    ui.giving(g.phase === 'carry' ? (g.giveUp / 2 || (g.players.some((p) => p.input.giveup) ? 0.03 : 0)) : 0, g.players.every((p) => p.input.giveup));
+  }
+  callName(p) { return this.game.nPlayers > 1 ? `${this.names[p.idx]}, ` : ''; }
+  // 지금 쓰는 조작으로 단추 이름을 부른다
+  keyName(what, p) {
+    if (this.input.touch.on) return what === 'jump' ? '점프 단추' : '잡기 단추';
+    if (this.input.last === 'pad') return what === 'jump' ? 'A 단추' : 'X 단추';
+    return what === 'jump' ? (p.idx ? '마침표(.) 키' : '스페이스 키') : p.idx ? '/ 키' : 'F 키';
+  }
 
   frame(rdt) {
     const g = this.game, inp = this.input, ui = this.ui; if (this.loading) { inp.end(); return; } if (this.scene === 'title' && !this.swapping) { const p = inp.padNav(rdt); if (p === 'ok') { const a = document.activeElement; if (a?.closest?.('.nav') && !a.classList.contains('stamp') && !a.classList.contains('heat')) a.click(); else ui.nav(0, 1); } else if (p) ui.nav(...p); } if (inp.hit('Escape')) { if (this.scene === 'play') { if (g.phase === 'receipt') { if (this.rcpT > 0.9) this.toTitle(); } else this.pause(!this.paused); } } if (inp.hit('KeyM')) { this.snd.toggle(); $('#bSnd').classList.toggle('off', this.snd.muted); }

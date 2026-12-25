@@ -85,7 +85,7 @@ export class CharacterView {
     const right = V(1, 0, 0).applyQuaternion(body), fwd = V(0, 0, 1).applyQuaternion(body), free = !p.grounded || down || gone;
     for (let i = 0; i < 2; i++) {
       const side = i ? -1 : 1, f = s.feet[i];
-      if (free) { const k = down || gone ? 1 : 0.5, sw = Math.sin(this.t * (gone ? 17 : 11) + i * Math.PI) * 0.16 * k; const t = W(side * (0.17 + (down ? 0.06 : 0)), 0.09 + (p.grounded ? 0 : -0.05), 0.02 + sw); f.lerp(t, fresh ? 1 : 0.38); s.swing[i] = 1; s.from[i].copy(f); continue; }
+      if (free) { const k = down || gone ? 1 : p.wedge ? 1.7 : 0.5, sw = Math.sin(this.t * (gone || p.wedge ? 17 : 11) + i * Math.PI) * 0.16 * k; const t = W(side * (0.17 + (down ? 0.06 : 0)), 0.09 + (p.grounded ? 0 : -0.05), 0.02 + sw); f.lerp(t, fresh ? 1 : 0.38); s.swing[i] = 1; s.from[i].copy(f); continue; }
       const home = V(p.pos.x, 0, p.pos.z).addScaledVector(right, side * 0.165).addScaledVector(fwd, 0.03), moving = hv > 0.35, stepping = moving && (Math.floor(p.stepPhase) & 1) === i;
       if (stepping && s.last !== Math.floor(p.stepPhase) * 2 + i) { s.last = Math.floor(p.stepPhase) * 2 + i; s.from[i].copy(f); s.swing[i] = 0; }
       if (s.swing[i] < 1) {
@@ -122,7 +122,7 @@ export class CharacterView {
     if (fresh) { this.prev.forEach((b, i) => { b.p.copy(c[i].p); b.q.copy(c[i].q); b.s.copy(c[i].s); }); for (const a of this.arms) { a.psh.copy(a.sh); a.pn.forEach((n, i) => n.copy(a.n[i])); } }
     // 표정
     const F = this.face; this.blinkT -= dt; if (this.blinkT < 0) this.blinkT = 1.6 + ((this.t * 7.3) % 1) * 3; const bl = this.blinkT < 0.13 ? 1 : 0; F.blink += (bl - F.blink) * 0.6; this.shock = Math.max(0, this.shock - dt);
-    const sq = p.state === 'flat' ? 1 : p.cheer ? (Math.sin(this.t * 2.6 + this.idx) > -0.35 ? 1 : 0) : holding ? clamp((p.stretch - 0.35) * 1.7, 0, 1) : down ? 1 : this.arms[0].slap > 0 ? 1 : 0; F.squint += (sq - F.squint) * 0.3; F.gasp += ((this.shock > 0 || gone ? 1 : 0) - F.gasp) * 0.4;
+    const sq = p.state === 'flat' ? 1 : p.cheer ? (Math.sin(this.t * 2.6 + this.idx) > -0.35 ? 1 : 0) : holding ? (p.wedge?.t > 0.6 ? 1 : clamp((p.stretch - 0.35) * 1.7, 0, 1)) : down ? 1 : this.arms[0].slap > 0 ? 1 : 0; F.squint += (sq - F.squint) * 0.3; F.gasp += ((this.shock > 0 || gone ? 1 : 0) - F.gasp) * 0.4;
   }
 
   render(al, dt) {

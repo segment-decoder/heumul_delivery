@@ -55,6 +55,8 @@ export class World {
       case 'reveal': this.debris.clear(); this.mode = null; this.customer.reset(); this.setCargo(g.cargo); this.slot.show(e.combo); this.goldT = e.combo.rare ? 1 : 0; this.darkT = e.combo.rare ? 0.55 : 0; this.board.set(g.streak, g.best); break;
       case 'step': { const p = g.players.find((q) => q.idx === e.p); if (p) this.fx.drops(_v.set(p.pos.x, p.pos.y - 0.86, p.pos.z), 2, 0.55, this.dropCol(e.p)); break; }
       case 'jump': this.char(e.p)?.squashHit(-3.2); break;
+      case 'hole': this.char(e.p)?.squashHit(4.5); this.char(e.p)?.gasp(0.6); this.fx.dust(_v.set(e.pos.x, e.pos.y, e.pos.z), 7, 0.8, [0.85, 0.7, 0.5]); this.rig.shake(0.2); break;
+      case 'holeSlip': this.char(e.p)?.squashHit(-3.4); this.char(e.p)?.gasp(0.35); this.fx.drops(_v.set(e.pos.x, e.pos.y + 0.7, e.pos.z), 5, 0.8, this.dropCol(e.p)); break;
       case 'land': { const p = g.players.find((q) => q.idx === e.p); this.char(e.p)?.squashHit(clamp(e.v * 0.75, 0.8, 7)); if (e.v > 2 && p) this.fx.dust(_v.set(p.pos.x, p.pos.y - 0.88, p.pos.z), 5, clamp(e.v / 6, 0.5, 1.3)); break; }
       case 'grab': this.fx.drops(e.pos, 4, 0.6, this.dropCol(e.p)); break;
       case 'release': if (e.why === 'slip') { this.char(e.p)?.recoil(); this.fx.drops(e.pos, 12, 1.1, this.dropCol(e.p)); } break;
