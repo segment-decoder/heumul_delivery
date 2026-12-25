@@ -1,4 +1,4 @@
-// 180가지 조합이 전부 배달 가능한지 봇으로 확인한다. 봇은 사람처럼 여러 번 다시 도전할 수 있다.
+// 모든 조합이 배달 가능한지 봇으로 확인한다. 봇은 사람처럼 여러 번 다시 도전할 수 있다.
 // node tools/test-delivery.mjs [1,2명] [도전 횟수=6] [필터: fragile glass ...] [map=hill,snow] [diff=0,1,2,3] [each=1: n개마다 하나만]
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'; import { cpus } from 'node:os'; import { allCombos } from '../src/sim/words.js';
 if (isMainThread) {

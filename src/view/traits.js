@@ -6,13 +6,12 @@ import * as T from '../../vendor/three.module.js';
 import { Geo } from './geo.js';
 import { propMaterial } from './materials.js';
 import { canvasTex, withUv } from './props.js';
-import { ADVERBS } from '../sim/words.js';
 
 const V = (...a) => new T.Vector3(...a), UP = V(0, 1, 0), ONE = V(1, 1, 1);
 const _v = V(), _w = V(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _m = new T.Matrix4(), _m2 = new T.Matrix4(), _s = V();
 const D = '"Black Han Sans", sans-serif';
 
-// 부사(살짝, 꽤, 힘차게, 엄청, 미친 듯이)마다 얼마나
+// 부사의 세기(살짝, 꽤, 버릇 부사, 엄청, 미친 듯이)마다 얼마나
 const LEVEL = {
   fragile: { n: [4, 7, 10, 13, 16], size: [0.5, 0.51, 0.52, 0.54, 0.56] },
   slippery: { n: [4, 7, 10, 14, 20], bar: [1, 1.05, 1.1, 1.2, 1.4], bubbles: [0.12, 0.25, 0.4, 0.55, 0.9] },
@@ -32,20 +31,20 @@ const MOUNT = {
 };
 
 export function makeTrait(view, combo) {
-  const lv = ADVERBS.findIndex((a) => a.id === combo.adv.id), Kind = { fragile: Stickers, slippery: Soap, flopping: Key, floaty: Balloons, heavy: Weight, bouncy: Jelly }[combo.adj.id];
+  const lv = combo.adv.lv, Kind = { fragile: Stickers, slippery: Soap, flopping: Key, floaty: Balloons, heavy: Weight, bouncy: Jelly }[combo.adj.id];
   return new Kind(view, LEVEL[combo.adj.id], lv, MOUNT[combo.noun.id]);
 }
 
-const mesh = (geo, mat) => { const m = new T.Mesh(withUv(geo), mat); m.frustumCulled = false; m.matrixAutoUpdate = false; return m; };
+export const mesh = (geo, mat) => { const m = new T.Mesh(withUv(geo), mat); m.frustumCulled = false; m.matrixAutoUpdate = false; return m; };
 // 같은 모양 여러 개를 한 번에 그린다
-function many(geo, n, colors, o = {}) {
+export function many(geo, n, colors, o = {}) {
   const g = withUv(geo); g.setAttribute('icol', new T.InstancedBufferAttribute(new Float32Array(colors.flat()), 3));
   const m = new T.InstancedMesh(g, propMaterial({ inst: true, ...o }), n); m.frustumCulled = false; m.matrixAutoUpdate = false; return m;
 }
 const free = (m) => { m.geometry.dispose(); m.material.uniforms?.uMap?.value?.dispose(); m.material.dispose(); m.dispose?.(); };
-const rgb = (h) => { const c = new T.Color(h); return [c.r, c.g, c.b]; };
+export const rgb = (h) => { const c = new T.Color(h); return [c.r, c.g, c.b]; };
 
-class Trait {
+export class Trait {
   constructor(view, L, lv, at) { this.view = view; this.L = L; this.lv = lv; this.at = at; this.casters = []; this.parts = []; this.time = 0; this.k = this.pk = 1; }
   put(m, shadow = true) { this.view.group.add(m); this.parts.push(m); if (shadow) this.casters.push(m); return m; }
   tick() {}

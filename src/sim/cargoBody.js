@@ -37,7 +37,7 @@ export class CargoBody {
     }
     this.bounceV = adj === 'bouncy' ? 2.2 + 2.6 * s : 0; this.bounceLeft = 1;
     this.parts = []; this.colOwner = new Map();
-    this.held = 0; this.calm = 0; this.tied = this.lift > 0; // 뜨는 물건은 처음 잡을 때까지 추에 묶여 있다
+    this.held = 0; this.calm = 0; this.flyT = 0; this.rest = false; this.sit = 0; /* 부사 버릇 (manner.js) */ this.tied = this.lift > 0; // 뜨는 물건은 처음 잡을 때까지 추에 묶여 있다
     this.squash = 0;
     this._build(pos, yaw);
   }
@@ -194,7 +194,7 @@ export class CargoBody {
       this.root.body.applyTorqueImpulse(_v, true);
     }
     // 팔딱
-    if (this.adj === 'flopping' && this.active) {
+    if (this.adj === 'flopping' && this.active && !this.rest) {
       this.flopClock += dt;
       const t = this.flopClock, T = this.flopT, wind = this.flopWind;
       this.squash = t > T - wind ? (t - (T - wind)) / wind : Math.max(0, this.squash - dt * 9);
@@ -210,7 +210,7 @@ export class CargoBody {
         emit({ t: 'flop', v });
       }
     }
-    this.calm = Math.max(0, this.calm - dt);
+    this.calm = Math.max(0, this.calm - dt); this.flyT = Math.max(0, this.flyT - dt); this.sit = clamp(this.sit + (this.rest ? dt / 0.9 : -dt / 0.4), 0, 1);
     // 냉장고 문
     for (const d of this.doors) this._door(d, dt, emit);
     // 놓아둔 물건이 혼자 까딱거리지 않게 잔움직임만 재운다

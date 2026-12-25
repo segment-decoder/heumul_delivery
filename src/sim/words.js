@@ -1,11 +1,17 @@
-// 7번 단어표. 명사 = 모양과 무게, 형용사 = 성질 하나, 부사 = 성질의 세기.
+// 7번 단어표. 명사 = 모양과 무게, 형용사 = 성질 하나, 부사 = 성질의 세기 또는 버릇 하나.
 
 export const ADVERBS = [
-  { id: 'slightly', ko: '살짝', s: 0.5 },
-  { id: 'quite', ko: '꽤', s: 1.0 },
-  { id: 'vigorously', ko: '힘차게', s: 1.5 },
-  { id: 'very', ko: '엄청', s: 1.8 },
-  { id: 'crazy', ko: '미친 듯이', s: 2.5 },
+  // 세기: 성질이 얼마나 심한지. lv는 소품 크기 (0~4)
+  { id: 'slightly', ko: '살짝', s: 0.5, lv: 0 },
+  { id: 'quite', ko: '꽤', s: 1.0, lv: 1 },
+  { id: 'very', ko: '엄청', s: 1.8, lv: 3 },
+  { id: 'crazy', ko: '미친 듯이', s: 2.5, lv: 4 },
+  // 버릇: 언제 날뛰는지 (manner.js). 성질의 세기는 모두 같다. tip은 뽑힌 뒤 화면 아래에 나오는 한 줄 규칙
+  // odd: 이 부사와 말이 안 어울려 더 웃긴 형용사. 명사까지 안 어울리면 레어
+  { id: 'quickly', ko: '빠르게', s: 1.2, lv: 2, how: 'fast', odd: 'heavy', tip: '들면 발이 저절로 빨라져요. 미리 멈춰요!' },
+  { id: 'vigorously', ko: '힘차게', s: 1.2, lv: 2, how: 'throw', odd: 'fragile', tip: '손을 놓으면 날아가요. 꼭 잡고 있어요!' },
+  { id: 'fiercely', ko: '거세게', s: 1.2, lv: 2, how: 'punch', odd: 'bouncy', tip: '쿵 하면 주먹이 나와요. 살살 다뤄요!' },
+  { id: 'leisurely', ko: '느긋하게', s: 1.2, lv: 2, how: 'rest', odd: 'flopping', tip: '자꾸 쉬었다 가요. 급하면 뛰어서 깨워요!' },
 ];
 
 export const ADJECTIVES = [
@@ -39,7 +45,7 @@ const MISMATCH = {
 export const byId = (list, id) => list.find((w) => w.id === id);
 
 export function isRare(adv, adj, noun) {
-  return adv.id === 'crazy' && MISMATCH[adj.id].includes(noun.id);
+  return (adv.id === 'crazy' || adv.odd === adj.id) && MISMATCH[adj.id].includes(noun.id);
 }
 
 export function makeCombo(advId, adjId, nounId) {
@@ -53,11 +59,11 @@ export function allCombos() {
   return out;
 }
 
-// 모든 단어 같은 확률. 직전 판의 명사와 형용사는 바로 다음 판에 안 나온다.
+// 모든 단어 같은 확률. 직전 판의 단어는 셋 다 바로 다음 판에 안 나온다.
 export function drawCombo(rand, prev) {
   const pick = (list, ban) => {
     const pool = ban ? list.filter((w) => w.id !== ban) : list;
     return pool[Math.floor(rand() * pool.length)];
   };
-  return makeCombo(pick(ADVERBS).id, pick(ADJECTIVES, prev?.adj.id).id, pick(NOUNS, prev?.noun.id).id);
+  return makeCombo(pick(ADVERBS, prev?.adv.id).id, pick(ADJECTIVES, prev?.adj.id).id, pick(NOUNS, prev?.noun.id).id);
 }

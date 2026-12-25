@@ -24,19 +24,27 @@ const NOUN = {
   fish: { ok: ['바다를 두고 굳이 배달시키셨습니다', '물은 별도 구매입니다'], break: ['회는 주문하신 적이 없습니다'], fall: ['물고기가 별점 다섯 개를 줬습니다', '사실상 귀가입니다'], ascend: ['날치였을지도 모릅니다'] },
   glass: { ok: ['심장은 저희가 졸였습니다', '설거지는 고객님 몫입니다'], break: ['건배!', '투명해서 더 안 보이게 됐습니다'], fall: ['바다에게 한 잔 권했습니다'] },
 };
+// 부사마다 한마디
+const ADV = {
+  quickly: { ok: ['총알 배송이 이런 뜻이었군요', '물건보다 배달원이 먼저 도착했습니다'], break: ['과속 벌점은 배달원 부담입니다', '빨리 온 만큼 잘게 왔습니다'], fall: ['길이 끝났는데 발은 안 끝났습니다'] },
+  vigorously: { ok: ['끝까지 놓지 않은 손에 박수를', '로켓 배송인데 걸어왔습니다'], break: ['로켓 배송이 정말 로켓이었습니다', '힘은 좋았습니다. 방향이 문제였죠'], fall: ['궤도 진입에 실패했습니다'] },
+  fiercely: { ok: ['맞으면서 배운 배달입니다', '판정승입니다'], break: ['케이오로 끝났습니다', '물건도 배달원도 졌습니다'], fall: ['링 밖으로 떨어졌습니다'] },
+  leisurely: { ok: ['쉬엄쉬엄 왔는데 도착은 했습니다', '물건이 휴가를 마쳤습니다'], break: ['쉬는 데는 이유가 있었습니다', '오래오래 쉬게 됐습니다'], fall: ['바닥에서 계속 쉬는 중입니다'] },
+};
 const OK = { 3: ['고객님이 의심하기 시작했습니다', '이게 되네', '누가 봐도 우연입니다', '흠집 하나 없음. 사람만 빼고', '이 영수증은 액자에 넣으세요'], 2: ['고객님이 금을 디자인으로 아십니다', '약간의 사용감이 있습니다', '테이프 값은 별도입니다', '살살 다루라고 전해 주세요'], 1: ['숨 쉬면 깨집니다', '도착은 했습니다. 도착만요', '고객님, 재채기 금지입니다', '문 닫는 소리에 조심하세요'] };
 export function oneLiner(res, rnd) {
-  const own = NOUN[res.combo.noun.id]; if (res.ok) { if (res.rescued && rnd() < 0.6) return '풍선값은 배달비에 포함됐습니다'; if (res.diff === 3 && rnd() < 0.5) return pick(['불맛인데 안 매우신가 봅니다', '손에서 연기가 납니다', '이 정도면 흐물이 아니라 단단입니다'], rnd); return pick(res.stars === 3 && rnd() < 0.4 ? own.ok : OK[res.stars], rnd); }
+  const own = NOUN[res.combo.noun.id], hb = ADV[res.combo.adv.id]?.[res.ok ? 'ok' : res.kind]; if (hb && !(res.ok && res.stars < 2) && rnd() < 0.4) return pick(hb, rnd); if (res.ok) { if (res.rescued && rnd() < 0.6) return '풍선값은 배달비에 포함됐습니다'; if (res.diff === 3 && rnd() < 0.5) return pick(['불맛인데 안 매우신가 봅니다', '손에서 연기가 납니다', '이 정도면 흐물이 아니라 단단입니다'], rnd); return pick(res.stars === 3 && rnd() < 0.4 ? own.ok : OK[res.stars], rnd); }
   const sea = res.map === 'hill' && res.wet, n = (own?.[res.kind] || []).filter((x) => sea || res.kind !== 'fall' || !SEA.test(x)); if (n.length && rnd() < 0.45) return pick(n, rnd);
   if (res.kind === 'fall' && !sea) return pick(LINES.fall.filter((x) => !SEA.test(x)).concat(res.wet ? FALL.river : FALL[res.map]), rnd); return pick(LINES[res.kind], rnd);
 }
 // 어떻게 놓쳤는지: 왜 망했는지 한마디로 말할 수 있어야 한다
 const HOW = {
   hole: '구멍에서 안 뛰었어', arm: '팔이 끝까지 늘어났어', wet: '손이 미끄러졌어', flop: '팔딱이는 바람에 놓쳤어',
+  punch: '주먹에 맞고 놓쳤어', rest: '쉬는 애를 잡아끌었어',
   release: '그냥 손을 놨어', knock: '부딪혀 넘어졌어', fell: '먼저 떨어졌어', flat: '밟혀서 납작해졌어',
 };
 export function culpritText(res, names) {
-  const c = res.culprit, how = HOW[c.how] || '마지막으로 손을 놨어';
+  const c = res.culprit, how = (res.combo?.adv.how === 'throw' && c.how === 'release' ? '놓으면 날아간다니까' : HOW[c.how]) || '마지막으로 손을 놨어';
   if (c.why === 'giveup') return ['공동 포기', ''];
   if (c.why === 'gravity') return ['중력', '아무도 안 잡고 있었어'];
   if (res.solo) return ['너', c.why === 'slip' ? how : '너밖에 없었어'];

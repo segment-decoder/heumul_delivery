@@ -36,7 +36,7 @@ export async function open(o = {}) {
   if (o.store) await page.addInitScript((kv) => { for (const k in kv) if (localStorage.getItem('hm.' + k) === null) localStorage.setItem('hm.' + k, JSON.stringify(kv[k])); }, o.store);
   const Q = new URLSearchParams(); if (!o.live) Q.set('test', '1'); else Q.set('peek', '1'); Q.set('dpr', o.dpr ?? 1); Q.set('seed', o.seed ?? 7);
   for (const k of ['map', 'diff', 'combo', 'msaa', 'fancy', 'sh']) if (o[k] !== undefined) Q.set(k, o[k]); if (o.bots) Q.set('bots', '1');
-  await page.goto(`${srv.url}/?${Q}${o.url ? '&' + o.url : ''}`); await page.waitForFunction(() => window.ready, null, { timeout: 180000 });
+  await page.goto(`${srv.url}/?${Q}${o.url ? '&' + o.url : ''}`); await Promise.race([page.waitForFunction(() => window.ready, null, { timeout: 180000 }), new Promise((_, no) => { const t = setInterval(() => { if (errors.length && errors.some((e) => /SyntaxError|ReferenceError|TypeError/.test(e))) { clearInterval(t); no(new Error('게임이 안 열려요: ' + errors.join('\n'))); } }, 300); page.once('close', () => clearInterval(t)); page.waitForFunction(() => window.ready, null, { timeout: 180000 }).then(() => clearInterval(t), () => clearInterval(t)); })]);
   const G = {
     page, errors, browser, w, h,
     close: async () => { await browser.close(); srv.close(); },

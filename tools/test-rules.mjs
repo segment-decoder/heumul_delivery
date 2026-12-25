@@ -11,9 +11,10 @@ const rng = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s
 const NONE = { x: 0, z: 0, jump: false, grab: false };
 
 // 단어
-ok(allCombos().length === 180, '조합은 180가지'); ok(allCombos().filter((c) => c.rare).length === 17, '희귀 조합은 17가지');
-{ const r = rng(5), cnt = {}, N = 36000; let prev = null, rep = 0; for (let i = 0; i < N; i++) { const c = drawCombo(r, prev); if (prev && (c.adj.id === prev.adj.id || c.noun.id === prev.noun.id)) rep++; for (const w of [c.adv.id, c.adj.id, c.noun.id]) cnt[w] = (cnt[w] || 0) + 1; prev = c; }
-  ok(rep === 0, '직전 판의 형용사·명사는 바로 안 나온다', rep); for (const [L, k] of [[ADVERBS, 5], [ADJECTIVES, 6], [NOUNS, 6]]) for (const w of L) ok(Math.abs(cnt[w.id] / N - 1 / k) < 0.012, '확률이 고르다 ' + w.ko, cnt[w.id] / N); }
+ok(allCombos().length === 288, '조합은 288가지', allCombos().length); ok(allCombos().filter((c) => c.rare).length === 29, '희귀 조합은 29가지', allCombos().filter((c) => c.rare).length);
+{ const H = ADVERBS.filter((a) => a.how); ok(ADVERBS.length === 8 && H.length === 4 && new Set(H.map((a) => a.how)).size === H.length, '버릇 부사는 저마다 다른 순간을 맡는다'); ok(H.every((a) => a.tip && a.tip.length <= 26 && ADJECTIVES.some((j) => j.id === a.odd)), '버릇 부사에는 한 줄 규칙과 어긋난 짝이 있다'); ok(ADVERBS.every((a) => a.lv >= 0 && a.lv <= 4), '소품 크기는 0~4'); }
+{ const r = rng(5), cnt = {}, N = 36000; let prev = null, rep = 0; for (let i = 0; i < N; i++) { const c = drawCombo(r, prev); if (prev && (c.adv.id === prev.adv.id || c.adj.id === prev.adj.id || c.noun.id === prev.noun.id)) rep++; for (const w of [c.adv.id, c.adj.id, c.noun.id]) cnt[w] = (cnt[w] || 0) + 1; prev = c; }
+  ok(rep === 0, '직전 판의 단어는 셋 다 바로 안 나온다', rep); for (const [L, k] of [[ADVERBS, 8], [ADJECTIVES, 6], [NOUNS, 6]]) for (const w of L) ok(Math.abs(cnt[w.id] / N - 1 / k) < 0.012, '확률이 고르다 ' + w.ko, cnt[w.id] / N); }
 // 등급과 범인
 ok(GRADE(70).label === '멀쩡함' && GRADE(69.9).label === '금 감' && GRADE(35).stars === 2 && GRADE(34.9).label === '박살 직전' && GRADE(1).stars === 1 && GRADE(0).label === '박살', '체력 등급 경계');
 const C = (o) => findCulprit({ kind: 'break', failT: 10, slips: [], holding: [], ...o });
@@ -51,11 +52,34 @@ for (const j of ['fragile', 'slippery', 'heavy', 'bouncy']) for (const no of NOU
   ok(cross(() => false) === '빠짐 놓침:hole 떨어짐', '안 뛰면 구멍에 빠져 매달리다 떨어진다', cross(() => false));
   ok(cross(edge) === '건넘', '구멍 앞에서 뛰면 건넌다', cross(edge));
   for (const wait of [6, 45, 85]) { const r = cross((p, h) => h === wait); ok(r === '빠짐 건넘', `매달린 지 ${(wait / 60).toFixed(1)}초에 뛰면 올라온다`, r); } }
+// 부사의 버릇: 언제 날뛰는지가 부사마다 다르고, 예고가 있고, 제대로 다루면 피할 수 있다
+{ const run = (adv, act, sec, players = 1, adj = 'heavy', noun = 'fish') => { const g = new Game(RAPIER, { players, seed: 7, map: 'hill', diff: 1 }); g.stage(makeCombo(adv, adj, noun)); const ev = [], tr = []; let t0 = -1;
+    for (let i = 0; i < sec * 60; i++) { if (t0 < 0 && g.players.every((p) => p.grips)) t0 = g.time; const t = t0 < 0 ? -1 : g.time - t0; g.step(g.players.map((p, k) => ({ ...NONE, grab: true, ...(t >= 0 ? act(t, k, g, p) : p.grips ? {} : { x: k }) }))); for (const e of g.drain()) ev.push({ ...e, at: g.time - t0 }); const v = g.cargo?.root.body.linvel(); if (t0 >= 0 && v) tr.push({ t, x: g.players[0].pos.x, v: Math.hypot(g.players[0].vel.x, g.players[0].vel.z), c: Math.hypot(v.x, v.y, v.z) }); }
+    const slips = g.slips.map((q) => q.how); g.world.free(); return { ev, tr, slips, has: (t) => ev.filter((e) => e.t === t) }; };
+  const HABIT = ['launch', 'punch', 'yawn', 'restOn', 'skid'], hold = () => ({});
+  // 빠르게: 빨라지고, 멈출 때 더 밀린다
+  const walk = (t) => ({ x: t < 0.7 ? -1 : 0 }), q = run('quickly', walk, 3), n0 = run('quite', walk, 3), top = (r) => Math.max(...r.tr.map((o) => o.v)), slide = (r) => r.tr.find((o) => o.t >= 0.7).x - r.tr.at(-1).x;
+  ok(top(q) > top(n0) * 1.25, '빠르게: 든 사람의 발이 빨라진다', `${top(q).toFixed(2)} / ${top(n0).toFixed(2)}`); ok(slide(q) > slide(n0) + 0.35, '빠르게: 멈추려 해도 더 밀린다', `${slide(q).toFixed(2)} / ${slide(n0).toFixed(2)}`); ok(q.has('skid').length === 1 && !n0.has('skid').length, '빠르게: 밀릴 때 끼익 한 번');
+  { const g = new Game(RAPIER, { players: 1, seed: 7, map: 'snow', diff: 1 }); g.stage(makeCombo('quickly', 'heavy', 'fish')); step(g, { ...NONE, grab: true }, 2, (q) => q.players[0].grips); const p = g.players[0], push = (wind) => { p.body.setLinvel({ x: 2.4, y: 0, z: 0 }, true); for (let i = 0; i < 6; i++) { if (wind) p.blown = 0.2; g.step([{ ...NONE, grab: true }]); } return p.vel.x; }; const w = push(true); step(g, { ...NONE, grab: true }, 1); const n = push(false); ok(p.blown === 0 && w < n - 0.4, '빠르게: 바람에 밀릴 때는 더 미끄러지지 않는다', `${w.toFixed(2)} / ${n.toFixed(2)}`); g.world.free(); }
+  // 힘차게: 마지막 손이 떨어질 때만 날아간다
+  const L2 = run('vigorously', (t, k) => ({ grab: t < (k ? 1 : 2) }), 4, 2), after = (r, t, d) => Math.max(...r.tr.filter((o) => o.t > t && o.t < t + d).map((o) => o.c)); ok(L2.has('launch').length === 1 && L2.has('launch')[0].at > 1.95, '힘차게: 한 명이 잡고 있으면 안 날아가고, 마지막 손이 떨어지면 날아간다', JSON.stringify(L2.has('launch').map((e) => e.at)));
+  const L0 = run('quite', (t) => ({ grab: t < 1 }), 2); ok(after(L2, 2, 0.3) > 4 && after(L0, 1, 0.3) < 3.5, '힘차게: 놓으면 던진 것처럼 빠르다', `${after(L2, 2, 0.3).toFixed(1)} / ${after(L0, 1, 0.3).toFixed(1)}`);
+  // 거세게: 든 채 뛰었다 내려앉으면 주먹. 살살 들고 있으면 조용하다
+  const hop = (t) => ({ jump: (t > 1 && t < 1.1) }), P = run('fiercely', hop, 3), P0 = run('fiercely', hold, 3); ok(P.has('punch').length >= 1 && P.has('punch')[0].hits.length === 1, '거세게: 쿵 하면 주먹이 나와 둘레 사람을 친다', P.has('punch').length); ok(!P0.has('punch').length, '거세게: 살살 들고 있으면 주먹이 안 나온다'); ok(P.has('punch').every((e, i, l) => !i || e.at - l[i - 1].at > 0.85), '거세게: 잇달아 나와도 0.9초는 쉰다');
+  const PF = run('fiercely', hold, 14, 1, 'flopping'), gap = PF.has('punch'); ok(gap.length >= 1 && gap.length <= PF.has('flop').length / 2 + 1, '거세게: 팔딱이면 두 번에 한 번', `${gap.length}/${PF.has('flop').length}`);
+  // 느긋하게: 하품 → 1초 뒤 쉰다. 기다리면 괜찮고, 당기면 놓치고, 뛰면 깬다
+  const R = run('leisurely', hold, 9.5), y = R.has('yawn')[0], on = R.has('restOn')[0], off = R.has('restOff')[0]; ok(y && on && on.at - y.at > 0.9, '느긋하게: 쉬기 1초 전에 하품으로 알린다', on && (on.at - y.at).toFixed(2)); ok(off && !off.woke && Math.abs(off.at - on.at - 2.4) < 0.1 && !R.slips.length, '느긋하게: 기다려 주면 2.4초 뒤 다시 간다', off && (off.at - on.at).toFixed(2));
+  const D = run('leisurely', (t, k, g) => ({ x: g.manner.on > 0 ? -1 : 0 }), 9); ok(D.slips[0] === 'rest', '느긋하게: 쉬는데 당기면 손이 빠진다', D.slips.join());
+  const W = run('leisurely', (t, k, g) => ({ jump: g.manner.on > 0 && g.manner.on < 2 }), 8), wo = W.has('restOff')[0]; ok(wo?.woke && !W.slips.length, '느긋하게: 뛰면 깬다');
+  const Y = run('leisurely', (t, k, g) => ({ jump: g.manner.warn && !(g.manner.on > 0) && g.manner.sleepy > 0.9 }), 8); ok(Y.has('yawn').length && !Y.has('restOn').length && Y.has('restOff')[0]?.woke, '느긋하게: 하품할 때 뛰면 잠을 쫓는다');
+  // 서로 겹치지 않는다: 같은 행동을 해도 제 버릇만 나온다
+  const mix = (t) => ({ x: t > 0.5 && t < 1.1 ? -1 : 0, jump: t > 2.2 && t < 2.3, grab: t < 6.4 }), own = { quickly: ['skid'], vigorously: ['launch'], fiercely: ['punch'], leisurely: ['yawn', 'restOn'], quite: [], crazy: [] };
+  for (const a in own) { const r = run(a, mix, 8), got = HABIT.filter((h) => r.has(h).length); ok(got.join() === HABIT.filter((h) => own[a].includes(h)).join(), `${ADVERBS.find((w) => w.id === a).ko}: 제 버릇만 나온다`, got.join()); } }
 function levelHole() { const g = new Game(RAPIER, { players: 1, seed: 1, map: 'hill', diff: 1 }), b = g.bridge, q = b.planks.find((k) => k.gone); const r = { x0: q.x - b.pitch / 2, x1: q.x + b.pitch / 2 }; g.world.free(); return r; }
 // 영수증: 어떻게 놓쳤는지 한마디로 적힌다
 { const names = ['가', '나'], T = (how, solo) => culpritText({ solo, kind: 'break', culprit: C({ slips: [{ t: 9, p: 1, how }] }) }, names).join('/');
   ok(T('hole', false) === '나/구멍에서 안 뛰었어', '구멍 때문이면 그렇게 적는다', T('hole', false)); ok(T('release', true) === '너/그냥 손을 놨어', '스스로 놓았으면 그렇게 적는다', T('release', true));
-  const all = ['hole', 'arm', 'wet', 'flop', 'release', 'knock', 'fell', 'flat'].map((h) => T(h, true)); ok(new Set(all).size === 8, '까닭마다 말이 다르다', all.join(' ')); }
+  const all = ['hole', 'arm', 'wet', 'flop', 'release', 'knock', 'fell', 'flat', 'punch', 'rest'].map((h) => T(h, true)); ok(new Set(all).size === 10, '까닭마다 말이 다르다', all.join(' ')); }
 
 // 망한 뒤 연기: 범인은 움츠리고, 다른 사람은 범인을 콕 집는다. 떨어진 사람도 빠지지 않는다
 { const act = (setup, sec = 1.6, players = 2) => { const g = new Game(RAPIER, { players, seed: 5, map: 'hill', diff: 1 }); g.stage(makeCombo('quite', 'heavy', 'sloth')); step(g, { ...NONE, grab: true }, 0.8); setup(g); const ev = step(g, { ...NONE, x: 1, grab: true }, sec); return { g, ev, acts: g.players.map((p) => p.act).join() }; };
