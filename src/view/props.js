@@ -11,7 +11,7 @@ const WAIT = 1.15; // 손님이 물건에 손을 뻗기까지
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sst = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.NoColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.userData = { g, w, h, draw }; return t; };
 const plane = (w, h, rough = 0.6, seg = 1) => { const g = new T.PlaneGeometry(w, h, seg, seg), n = g.attributes.position.count; g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('mid', new T.Float32BufferAttribute(new Float32Array(n).fill(rough), 1)); return g; };
-const withUv = (g) => { if (!g.attributes.uv) g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; };
+export const withUv = (g) => { if (!g.attributes.uv) g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; };
 const mesh = (geo, mat) => { const m = new T.Mesh(withUv(geo), mat); return m; };
 const D = '"Black Han Sans", sans-serif', DH = '"Do Hyeon", sans-serif';
 

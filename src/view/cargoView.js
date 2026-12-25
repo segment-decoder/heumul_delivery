@@ -2,6 +2,7 @@
 import * as T from '../../vendor/three.module.js';
 import { cargoShape } from './cargoShapes.js';
 import { cargoMaterial, glassMaterial, NSEED } from './materials.js';
+import { makeTrait } from './traits.js';
 
 const V = (...a) => new T.Vector3(...a), _v = V(), _q = new T.Quaternion(), _m = new T.Matrix4(), _m2 = new T.Matrix4(), ONE = V(1, 1, 1);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -26,10 +27,11 @@ export class CargoView {
     this.eyeMat = cargoMaterial({ eye: true }); this.eyeMat.userData.u.uDef = this.u.uDef; this.eyeMat.uniforms.uDef = this.u.uDef; this.eyeMat.uniforms.uDefO = this.u.uDefO; this.eyeMat.uniforms.uOff = this.u.uOff;
     this.eyes = sh.eyes.map((e) => { const m = new T.Mesh(e.geo, this.eyeMat); m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.e = e; this.group.add(m); return m; });
     const k = clamp((combo.s - 0.5) / 2, 0, 1), a = combo.adj.id, u = this.u; this.k = k;
-    if (a === 'slippery') u.uWet.value = 0.55 + 0.45 * k; if (a === 'floaty') u.uPuff.value = 0.5 + 0.7 * k; if (a === 'heavy') u.uIron.value = 0.4 + 0.6 * k; if (a === 'fragile') u.uFrag.value = 0.55 + 0.45 * k; if (a === 'bouncy') u.uJel.value = 0.4 + 0.45 * k;
+    if (a === 'slippery') u.uWet.value = 0.55 + 0.45 * k; if (a === 'floaty') u.uPuff.value = 0.5 + 0.7 * k; if (a === 'heavy') u.uIron.value = 0.4 + 0.6 * k; if (a === 'fragile') u.uFrag.value = 0.55 + 0.45 * k; if (a === 'bouncy') u.uJel.value = 0.62 + 0.38 * k;
     this.n = body.parts.length; this.prev = []; this.cur = []; for (let i = 0; i < this.n; i++) { this.prev.push({ p: V(), q: new T.Quaternion() }); this.cur.push({ p: V(), q: new T.Quaternion() }); }
     this.pa = [0, 0]; this.ca = [0, 0]; this.jig = 0; this.jigV = 0; this.jd = V(0, 1, 0); this.sq = 0; this.psq = 0; this.pjig = 0; this.crack = 0; this.crackT = 0; this.flash = 0; this.body = body; this.fresh = true; this.rip = 0;
-    scene.add(this.group);
+    this.wave = 0; u.uRipF.value.set(sh.face.x, sh.face.y, sh.face.z, sh.eyes.length ? sh.faceR : 0);
+    this.trait = makeTrait(this, combo); this.casters.push(...this.trait.casters); scene.add(this.group);
   }
   kick(v, dir) { this.jigV -= v; if (dir) this.jd.set(dir.x, dir.y, dir.z).normalize(); this.rip = Math.min(0.05, this.rip + v * 0.004); }
   setHp(hp, pos) { this.crackT = crackOf(hp); if (pos) { this.u.uFlashP.value.copy(pos); this.flash = 1; } }
@@ -46,10 +48,10 @@ export class CargoView {
     for (const m of this.eyes) { const e = m.userData.e; m.matrix.copy(M[e.bone]).multiply(_m.compose(_v.set(...e.at), _q.identity(), e.s ? V(...e.s) : ONE)); m.matrixWorldNeedsUpdate = true; }
     // 찌부/출렁: 월드에서 바닥을 기준으로 누르고 부피만큼 옆으로 퍼진다
     const sq = this.psq + (this.sq - this.psq) * al, jg = this.pjig + (this.jig - this.pjig) * al, u = this.u; const up = _v.set(0, 1, 0).applyQuaternion(_q.copy(this.prev[0].q).slerp(this.cur[0].q, al)); const s1 = 1 - 0.2 * sq; const D = u.uDef.value.identity().elements; const ap = (n, s) => { const t = 1 / Math.sqrt(s), k = s - t, A = [t + k * n.x * n.x, k * n.x * n.y, k * n.x * n.z, k * n.y * n.x, t + k * n.y * n.y, k * n.y * n.z, k * n.z * n.x, k * n.z * n.y, t + k * n.z * n.z]; const B = D.slice(); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) D[c * 3 + r] = A[r] * B[c * 3] + A[3 + r] * B[c * 3 + 1] + A[6 + r] * B[c * 3 + 2]; }; ap(up, s1); ap(this.jd, 1 + clamp(jg, -0.28, 0.28));
-    u.uDefO.value.setFromMatrixPosition(M[0]); u.uCrack.value = this.crack; u.uFlash.value = this.flash; u.uRip.value = this.rip * (this.combo.adj.id === 'bouncy' ? 1 : 0.15); u.uRipT.value = this.t || 0;
+    u.uDefO.value.setFromMatrixPosition(M[0]); u.uCrack.value = this.crack; u.uFlash.value = this.flash; u.uRip.value = this.wave + this.rip * (this.combo.adj.id === 'bouncy' ? 1 : 0.15); u.uRipT.value = this.t || 0;
   }
   topY() { return this.cur.length ? this.cur.reduce((m, c) => Math.max(m, c.p.y), -1e9) : 0; }
-  dispose() { this.scene.remove(this.group); this.mesh.skeleton?.dispose(); this.mat.userData.depth?.dispose(); this.mat.dispose(); this.furMat?.dispose(); this.eyeMat.dispose(); }
+  dispose() { this.scene.remove(this.group); this.trait.dispose(); this.mesh.skeleton?.dispose(); this.mat.userData.depth?.dispose(); this.mat.dispose(); this.furMat?.dispose(); this.eyeMat.dispose(); }
 
   // 지금 자세 그대로 조각낸다. 조각은 안쪽이 하얀 도자기 껍데기.
   fracture() {
