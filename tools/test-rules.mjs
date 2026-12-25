@@ -5,6 +5,7 @@ import { Bot } from '../src/sim/bot.js';
 import { allCombos, drawCombo, makeCombo, ADVERBS, ADJECTIVES, NOUNS } from '../src/sim/words.js';
 import { findCulprit, GRADE } from '../src/sim/culprit.js';
 import { culpritText } from '../src/ui/lines.js';
+import { Vector3 } from '../src/sim/mathx.js';
 await RAPIER.init(); let bad = 0, n = 0; const ok = (c, m, x = '') => { n++; if (!c) { bad++; console.log('  ✗', m, x); } else if (process.env.V) console.log('  ✓', m); };
 const rng = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const NONE = { x: 0, z: 0, jump: false, grab: false };
@@ -55,6 +56,20 @@ function levelHole() { const g = new Game(RAPIER, { players: 1, seed: 1, map: 'h
 { const names = ['가', '나'], T = (how, solo) => culpritText({ solo, kind: 'break', culprit: C({ slips: [{ t: 9, p: 1, how }] }) }, names).join('/');
   ok(T('hole', false) === '나/구멍에서 안 뛰었어', '구멍 때문이면 그렇게 적는다', T('hole', false)); ok(T('release', true) === '너/그냥 손을 놨어', '스스로 놓았으면 그렇게 적는다', T('release', true));
   const all = ['hole', 'arm', 'wet', 'flop', 'release', 'knock', 'fell', 'flat'].map((h) => T(h, true)); ok(new Set(all).size === 8, '까닭마다 말이 다르다', all.join(' ')); }
+
+// 망한 뒤 연기: 범인은 움츠리고, 다른 사람은 범인을 콕 집는다. 떨어진 사람도 빠지지 않는다
+{ const act = (setup, sec = 1.6, players = 2) => { const g = new Game(RAPIER, { players, seed: 5, map: 'hill', diff: 1 }); g.stage(makeCombo('quite', 'heavy', 'sloth')); step(g, { ...NONE, grab: true }, 0.8); setup(g); const ev = step(g, { ...NONE, x: 1, grab: true }, sec); return { g, ev, acts: g.players.map((p) => p.act).join() }; };
+  const smash = (g, who) => { for (const i of who) g.release(g.players[i], 'slip', 'arm'); g._damage(500, g.cargo.center(V3()), null); }, V3 = () => new Vector3();
+  { const { g, ev, acts } = act((g) => smash(g, [1])); ok(acts === 'point,sorry', '놓친 사람은 움츠리고 다른 사람이 가리킨다', acts); ok(g.players[0].to === 1, '가리키는 쪽은 범인이다'); ok(ev.filter((e) => e.t === 'poke' && e.p === 1).length >= 1, '범인의 볼을 콕 찌른다');
+    const e2 = step(g, NONE, 3, (q) => q.phase === 'receipt'); ok(g.phase === 'receipt' && g.phaseT < 0.1, '연기가 끝나면 영수증이 나온다', g.phase); void e2; const at = g.players.map((p) => p.pos.clone()); step(g, { ...NONE, x: 1, z: 1 }, 1); ok(g.players.every((p, i) => p.pos.distanceTo(at[i]) < 0.6), '연기 중에는 조작이 먹지 않는다');
+    g.startRound(false); ok(g.players.every((p) => !p.act && !p.float) && !g.scene, '새 판이 시작되면 연기가 끝난다'); g.world.free(); }
+  { const { g, acts } = act((g) => smash(g, [0, 1])); ok(acts === 'point,point' && g.players[0].to === 1 && g.players[1].to === 0, '공동 범인은 서로를 가리킨다', acts); g.world.free(); }
+  { const { g, acts } = act((g) => { smash(g, []); }); ok(acts === 'point,point', '둘 다 들고 있었으면 서로를 가리킨다', acts); g.world.free(); }
+  { const { g, acts } = act((g) => { for (const p of g.players) g.release(p, 'release'); g.slips.length = 0; g._damage(500, g.cargo.center(V3()), null); }); ok(acts === 'shrug,shrug', '중력 탓이면 둘 다 어깨를 으쓱한다', acts); g.world.free(); }
+  { const { g, acts } = act((g) => smash(g, [0]), 1.6, 1); ok(acts === 'sorry', '혼자면 스스로 움츠린다', acts); g.world.free(); }
+  const off = (g, i) => { const b = g.players[i].body, t = b.translation(); b.setTranslation({ x: t.x, y: t.y - 3, z: t.z + 3 }, true); };
+  { const { g, acts } = act((g) => { g.release(g.players[1], 'slip', 'arm'); off(g, 1); step(g, { ...NONE, grab: true }, 0.2); g._damage(500, g.cargo.center(V3()), null); }); const [a, b] = g.players; ok(acts === 'point,sorry' && a.pos.distanceTo(b.pos) < 3.2, '떨어진 범인도 옆자리로 끼어든다', acts + ' ' + a.pos.distanceTo(b.pos).toFixed(1)); g.world.free(); }
+  { const { g, ev, acts } = act((g) => { g.release(g.players[0], 'slip', 'arm'); off(g, 0); off(g, 1); step(g, NONE, 0.2); g.slips.length = 1; for (const p of g.cargo.parts) { const t = p.body.translation(); p.body.setTranslation({ x: t.x, y: t.y - 2.5, z: t.z + 3 }, true); } }, 3.2); ok(acts === 'sorry,point' && g.players.every((p) => p.float) && ev.filter((e) => e.t === 'surface').length === 2, '다 같이 떨어지면 떨어진 자리에서 머리를 내민다', acts); g.world.free(); } }
 
 // 맵과 난이도
 { const { MAPS, levelOf, DIFFS } = await import('../src/sim/level.js'); const ids = MAPS.map((m) => m.id); ok(ids.length === 4 && DIFFS.length === 4, '맵 넷, 난이도 넷');

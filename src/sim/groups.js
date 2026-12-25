@@ -15,5 +15,6 @@ export const GR = {
   groundRayHold: groups(G.PLAYER, G.STATIC | G.OFF | G.BRIDGE | G.GATE),
   cargoRay: groups(G.PLAYER, G.CARGO),
   propRay: groups(G.DEBRIS, G.STATIC | G.OFF | G.GATE), // 물건에 달린 풍선·태엽이 천장과 문틀에 닿는지 (화면용)
+  viewRay: groups(G.DEBRIS, G.STATIC | G.OFF | G.GATE | G.BRIDGE), // 연기할 때 어느 쪽이 트여 있는지
   worldRay: groups(G.DEBRIS, G.STATIC | G.OFF | G.BRIDGE),
 };

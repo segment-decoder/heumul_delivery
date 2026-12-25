@@ -18,19 +18,43 @@ export class CameraRig {
       if (inside > 0) { P.z = Math.min(P.z, 14.4); P.y = Math.min(P.y, 18.6); P.x = clamp(P.x, -5.6, 5.6); }
       // 창고 문을 지날 때는 카메라도 문틀 아래로 몸을 낮춘다 (간판을 뚫고 지나가지 않게)
       const dk = sst(10.2, 6.2, P.z) * sst(-2.6, -0.9, P.z); if (Math.abs(fo.x) < 6 && dk > 0) { P.y += (Math.min(P.y, 14.2 + clamp(P.z - 4, 0, 6) * 0.14) - P.y) * dk; P.x += (clamp(P.x, -0.7, 0.7) - P.x) * dk; A.y += (Math.max(A.y, 13.1) - A.y) * dk * 0.75; }
-      if (o.mode && o.mode !== 'ok') { this.endP ??= P.clone(); P.copy(this.endP); } else this.endP = this.fallP = null; // 끝난 자리에서 지켜본다
-      if (o.mode === 'fall') { const c2 = o.lastCargo; this.fallP ??= V(c2.x, 0, c2.z); A.lerp(c2, 0.86); const e = this.fallP; P.x += (e.x - this.dir.x * 3.4 - P.x) * 0.8; P.z += (e.z - this.dir.z * 3.4 - P.z) * 0.8; P.y += 1.4; F = 46 + tall * 12; } else this.fallP = null; // 난간 너머로 몸을 내밀어 내려다본다
-      if (o.mode === 'ascend') { const c2 = o.lastCargo; A.lerp(c2, 0.85); F = 50; }
+      if (o.mode && o.mode !== 'ok') { this.endP ??= P.clone(); P.copy(this.endP); } else this.endP = null; // 끝난 자리에서 지켜본다
       if (o.mode === 'break') { A.lerp(o.lastCargo, 0.7); F = 42; }
+      if (o.scene) return this._scene(o, act, { P, A, F });
       if (o.mode === 'ok') { const Q = lv.pad; P.set(Q.x - 6.1 - tall * 3.0, Q.y + 2.35 + tall * 0.5, Q.z + 0.9 * (1 - tall)); A.set(Q.x + 0.9, Q.y + 1.25 + (o.tall ? 0.7 : 0) - tall * 1.2, Q.z); F = tall ? 66 : 42 + (o.tall ? 6 : 0); }
     }
     return { P, A, F };
   }
+  // 망한 뒤 연기 (sim/blame.js). 1막: 떨어지거나 날아가는 물건과 놀란 얼굴을 한 화면에. 2막: 탁 바뀌어 범인을 가운데에
+  _scene(o, act, base) {
+    const sc = o.scene, d = sc.dir, tall = o.aspect < 1 ? 1 : 0, wide = o.aspect > 1.25, key = sc.beat ? 'blame' : sc.kind, P = V(), A = V(); let F = 44;
+    const star = sc.beat ? act.filter((p) => sc.star.some((q) => q.idx === p.idx)) : []; if (this.shot !== sc) { this.shot = sc; this.shotK = this.fallP = null; }
+    if (star.length) {
+      const M = V(); for (const p of star) M.addScaledVector(p.pos, 1 / star.length); const ex = act.filter((p) => !star.includes(p) && sc.extra.some((q) => q.idx === p.idx)); let sep = 0; for (const p of [...ex, ...star]) sep = Math.max(sep, Math.hypot(p.pos.x - M.x, p.pos.z - M.z));
+      const t = sc.t - sc.t1, rx = d.z, rz = -d.x; let side = 0; for (const p of ex) side += (p.pos.x - M.x) * rx + (p.pos.z - M.z) * rz; let dy = 0; for (const p of ex) dy += p.pos.y - M.y; // 화면 오른쪽 = (d.z, -d.x)
+      let D = clamp((star.length > 1 ? 3.4 + sep * 1.5 : 3.7 + Math.max(0, sep - 1.4) * 0.75 + Math.abs(dy) * 0.8) + tall * 1.4, 3.4, 8) - 0.35 * sst(0, 1.6, t); if (!tall) D = Math.max(D, Math.abs(side) * 1.8); D = Math.min(D, Math.max(2.8, (sc.free ?? 9) * 0.92)); F = 40 + tall * 14;
+      // 영수증이 올라오면 범인은 그 옆으로 비켜선다. 찌르는 손가락은 영수증 뒤에서 튀어나온다
+      const k = wide ? sst(0.05, 0.55, o.phaseT ?? 0) * (o.paper ? 1 : 0) : 0; if (star.length > 1) D += (clamp(sep * 3.1, 3.0, D) - D) * k;
+      const W = 2 * Math.tan(F * Math.PI / 360) * D * o.aspect; let off = star.length > 1 ? 0 : (side >= 0 ? 1 : -1) * W * (0.255 * k + clamp(Math.abs(side) / W - 0.38, ex.length ? 0.03 : 0, 0.13) * (1 - k));
+      if (tall) { // 세로로 긴 화면: 두 사람의 양 끝이 폭에 꼭 들어오게 물러서고, 모자라면 화각을 넓힌다
+        const X = [...ex, ...star].map((p) => (p.pos.x - M.x) * rx + (p.pos.z - M.z) * rz), lo = Math.min(...X), hi = Math.max(...X), need = hi - lo + 1.6; off = (lo + hi) / 2;
+        D = clamp(need / (2 * Math.tan(27 * Math.PI / 180) * o.aspect), 4.2, Math.max(2.8, Math.min(7, (sc.free ?? 9) * 0.92))) - 0.35 * sst(0, 1.6, t); F = clamp(Math.atan(need / (2 * D * o.aspect)) * 114.6, 50, 84);
+      }
+      A.set(M.x + rx * off, M.y + 0.24 + clamp(dy, -1, 1) * 0.32 - tall * 0.5, M.z + rz * off); const ce = 1 / Math.hypot(1, sc.el); P.copy(A).addScaledVector(d, D * ce); P.y = M.y + 0.24 + D * ce * sc.el + tall * 0.1;
+    } else if (sc.kind !== 'break') {
+      const M = V(), I = o.lastCargo; if (act.length) for (const p of act) M.addScaledVector(p.pos, 1 / act.length); else M.set(I.x - d.x * 2.5, (this.fallY ??= I.y + 2), I.z - d.z * 2.5); if (act.length) this.fallY = M.y;
+      const up = sc.kind === 'ascend', D = Math.min((up ? 7.6 : 7.4) + tall * 1.2, Math.max(3.2, (sc.free ?? 9) * 0.92)); const ce = 1 / Math.hypot(1, sc.el); P.copy(M).addScaledVector(d, D * ce); P.y = M.y + 0.4 + D * ce * sc.el; P.copy(this.fallP ??= P.clone()); // 사람이 떨어져도 카메라는 제자리에서 고개만 돌린다 (따라 내려가면 벽에 박힌다)
+      const ang = (q, h) => Math.atan2(q.y + h - P.y, Math.max(1.2, Math.hypot(q.x - P.x, q.z - P.z))), am = ang(M, 0.45), ai = ang(I, up ? 0.9 + (o.tall ? 1.6 : 0) : 0), sp = Math.abs(am - ai) * 57.3; F = clamp(sp + 20, 46, 72 + tall * 8); const lim = (F / 2 - 9) / 57.3, c0 = clamp((am + ai) / 2, am - lim, am + lim), c = c0 + (ai - c0) * (up ? 0.85 * sst(0.4, 0.95, sc.t) : 0.45 * sst(0.1, 0.4, sc.t)); // 놀란 얼굴을 보여 준 다음에는 물건 쪽을 더 따라간다
+      const hx = I.x - P.x, hz = I.z - P.z, yaw = Math.atan2(M.x - P.x, M.z - P.z), dy = Math.atan2(Math.sin(Math.atan2(hx, hz) - yaw), Math.cos(Math.atan2(hx, hz) - yaw)), y2 = yaw + clamp(dy * 0.5, -0.4, 0.4); A.set(P.x + Math.sin(y2) * Math.cos(c) * 6, P.y + Math.sin(c) * 6, P.z + Math.cos(y2) * Math.cos(c) * 6);
+    } else return base;
+    if (this.shotK !== key) { const f = V(this.look.x - this.pos.x, 0, this.look.z - this.pos.z).normalize(); if (sc.beat || f.x * -d.x + f.z * -d.z < 0.72) { this.snap = true; } this.shotK = key; }
+    return { P, A, F };
+  }
   update(dt, o) {
-    this.t += dt; const { P, A, F } = o.cine ? o.cine : this._aim({ ...o, dt }); if (this.snap) { this.pos.copy(P); this.look.copy(A); this.fov = F; this.pv.set(0, 0, 0); this.lv.set(0, 0, 0); this.snap = false; }
+    this.t += dt; if (!o.scene) this.shot = this.fallY = this.fallP = null; const { P, A, F } = o.cine ? o.cine : this._aim({ ...o, dt }); if (this.snap) { this.pos.copy(P); this.look.copy(A); this.fov = F; this.pv.set(0, 0, 0); this.lv.set(0, 0, 0); this.snap = false; }
     const sp = (x, v, t, w) => { const e = x.clone().sub(t), n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n; for (let i = 0; i < n; i++) { v.addScaledVector(e, -w * w * h).multiplyScalar(1 / (1 + 2 * w * h)); e.addScaledVector(v, h); } x.copy(t).add(e); }; const k = o.phase === 'carry' ? 1 : 1.15;
     sp(this.pos, this.pv, P, (this.pos.z < -0.8 && this.pos.z > -9 && P.y > this.pos.y ? 5.4 : 3.6) * k); sp(this.look, this.lv, A, 5.2 * k); this.fov += (F - this.fov) * (1 - Math.exp(-dt * 3)); this.trauma = Math.max(0, this.trauma - dt * 1.5);
-    { const k = this.pos.z > 0 ? sst(3.2, 1.2, this.pos.z) : sst(-1.4, -0.6, this.pos.z); if (k > 0 && Math.abs(this.pos.x) < 4) { this.pos.y += (Math.min(this.pos.y, 14.3) - this.pos.y) * k; this.pos.x += (clamp(this.pos.x, -1.0, 1.0) - this.pos.x) * k; } }
+    if (!o.scene) { const k = this.pos.z > 0 ? sst(3.2, 1.2, this.pos.z) : sst(-1.4, -0.6, this.pos.z); if (k > 0 && Math.abs(this.pos.x) < 4) { this.pos.y += (Math.min(this.pos.y, 14.3) - this.pos.y) * k; this.pos.x += (clamp(this.pos.x, -1.0, 1.0) - this.pos.x) * k; } }
     const c = this.cam, q = this.trauma * this.trauma, n = (a, b) => Math.sin(this.t * a) * 0.6 + Math.sin(this.t * a * 1.73 + b) * 0.4; c.position.copy(this.pos); c.position.x += n(31, 1) * q * 0.22; c.position.y += n(37, 2) * q * 0.22; c.fov = this.fov; c.updateProjectionMatrix(); c.up.set(0, 1, 0); c.lookAt(this.look.x, this.look.y, this.look.z); c.rotateZ(n(27, 3) * q * 0.03); c.updateMatrixWorld();
   }
 }

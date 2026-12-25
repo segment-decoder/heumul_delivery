@@ -183,16 +183,19 @@ vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92
 
 // ── 젤리 몸 ─────────────────────────────────────────────
 export function jellyMaterial(color, o = {}) {
-  const uniforms = { uR: { value: o.arm ? 0.085 : 0.31 }, uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) }, uYaw: { value: 0 }, uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 } };
+  const uniforms = { uR: { value: o.arm ? 0.085 : 0.31 }, uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) }, uMood: { value: new T.Vector4(0, 0, 0, 0) }, uYaw: { value: 0 }, uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 } };
   const m = mk({ uniforms, defines: o.face ? { FACE: 1, WOB: 1 } : { WOB: 1 }, vertexShader: DYN_V, fragmentShader: COMMON + AMB + /* glsl */`
-    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit, uYaw, uR, uPz, uJrOn; uniform vec4 uFace; uniform sampler2D uJr;
+    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit, uYaw, uR, uPz, uJrOn; uniform vec4 uFace, uMood; uniform sampler2D uJr;
     float seg2(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * sat(dot(pa, ba) / dot(ba, ba))); }
     // 얼굴: 점 눈 두 개. 힘들면 > < , 놀라면 커지고 입이 벌어진다. 반환: x=검은 정도, y=눈빛
-    vec3 face(vec3 q){ if (q.z < 0.05) return vec3(0.0); vec2 p = vec2(abs(q.x), q.y); float aa = fwidth(q.x) + fwidth(q.y) + 1e-5; float big = 1.0 + 0.32 * uFace.z; vec2 c = vec2(0.122, 1.245);
+    vec3 face(vec3 q){ if (q.z < 0.05) return vec3(0.0); float aa = fwidth(q.x) + fwidth(q.y) + 1e-5; q.xy -= uMood.xy; vec2 p = vec2(abs(q.x), q.y); float big = 1.0 + 0.32 * uFace.z + 0.30 * uMood.w; vec2 c = vec2(0.122, 1.245);
       float h = mix(0.056, 0.006, uFace.x) * big; vec2 e = (p - c) / vec2(0.036 * big, h); float dot_ = (length(e) - 1.0) * min(0.036, h);
       float sq = min(seg2(p, c + vec2(0.045, 0.036), c + vec2(-0.032, 0.0)), seg2(p, c + vec2(0.045, -0.036), c + vec2(-0.032, 0.0))) - 0.0125; float d = mix(dot_, sq, step(0.5, uFace.y));
       float k = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d); vec2 g = vec2(q.x, q.y) - vec2(sign(q.x) * c.x - 0.012, c.y + 0.024 * big); float gl = (1.0 - smoothstep(0.009 * big, 0.009 * big + aa, length(g))) * (1.0 - step(0.5, uFace.y)) * (1.0 - uFace.x);
-      vec2 mo = (q.xy - vec2(0.0, 1.135)) / (vec2(0.03, 0.044) * max(uFace.z, 0.02)); float mk = (1.0 - smoothstep(1.0 - aa * 14.0, 1.0 + aa * 14.0, length(mo))) * smoothstep(0.1, 0.4, uFace.z); return vec3(max(k, mk), gl * k, 0.0); }
+      vec2 mo = (q.xy - vec2(0.0, 1.135)) / (vec2(0.03, 0.044) * max(uFace.z, 0.02)); float mk = (1.0 - smoothstep(1.0 - aa * 14.0, 1.0 + aa * 14.0, length(mo))) * smoothstep(0.1, 0.4, uFace.z);
+      // 눈썹: 화나면 \\ / , 미안하면 / \\ . 미안한 입은 작게 아래로 처진다
+      float bw = abs(uMood.z) * (1.0 - step(0.5, uFace.y)), by = 0.082 + 0.03 * (big - 1.0), br = seg2(p, c + vec2(-0.044, by - 0.024 * uMood.z), c + vec2(0.044, by + 0.024 * uMood.z)) - 0.0125 * bw; k = max(k, (1.0 - smoothstep(-aa * 0.5, aa * 0.5, br)) * step(0.05, bw));
+      float sad = sat(-uMood.z) * (1.0 - smoothstep(0.05, 0.3, uFace.z)), fr = max(abs(q.y - 1.150 + 11.0 * q.x * q.x) - 0.0085, abs(q.x) - 0.037); mk = max(mk, (1.0 - smoothstep(-aa * 0.5, aa * 0.5, fr)) * sad); return vec3(max(k, mk), gl * k, 0.0); }
     void main(){
       vec3 N = normalize(vN), V = normalize(uEye - vP), Lc = uSunDir; float nv = sat(dot(N, V)), nl = dot(N, Lc);
       float sh = min(shadowS(vP, N, sat(nl), gl_FragCoord.xy), mix(1.0, shadowD(vP, N, sat(nl), gl_FragCoord.xy, 0.05), 0.75));

@@ -89,6 +89,8 @@ export class Sound {
       case 'pad': S.shot('pad0', { g: 0.6 }); break;
       case 'padTick': S.shot('pad' + e.k, { g: 0.6 }); break;
       case 'fail': S.scene(e.kind); if (e.kind === 'fall') g.players.forEach((q, i) => S.shot('scream' + (q.idx % 2), { g: 0.8, d: i * 0.07, r: R(0.98, 1.02), v: true })); if (e.kind === 'ascend') { g.players.forEach((q, i) => S.shot('scream' + (q.idx % 2), { g: 0.5, d: i * 0.09, r: 1.12, v: true })); S.shot('birds', { g: 0.8, d: 1.3 }); } if (e.kind === 'giveup') g.players.forEach((q, i) => S.shot('oof' + (q.idx % 2), { g: 0.6, r: 0.8, d: i * 0.12, v: true })); break;
+      case 'surface': S.shot(e.wet ? 'splash' : 'splat', { g: 0.32, r: 1.5, d: e.p * 0.06, p: a.p }); break;
+      case 'poke': if (e.n < 3) { S.shot('pop', { g: 0.32 - e.n * 0.05, r: 1.5 + e.n * 0.12, p: a.p }); if (e.n === 1) S.shot('oof' + (e.p % 2), { g: 0.34, r: 1.22, d: 0.03, p: a.p, v: true }); } break;
       case 'shatter': S.shot('shatter', { g: 1 }); S.shot('birds', { g: 0.9, d: 1.35, v: true }); break;
       case 'splash': S.shot('splash', { g: 1 }); S.shot('birds', { g: 0.8, d: 2.1, v: true }); break;
       case 'success': S.scene('success'); S.shot('pad2', { g: 0.7 }); S.shot('dooropen', { g: 0.8, d: 0.05 }); S.shot('doorbell', { g: 0.75, d: 0.12 }); g.players.forEach((q, i) => S.shot('yay' + (q.idx % 2), { g: 0.5, d: 0.45 + i * 0.06, v: true })); S.shot('fanfare', { g: 0.8, d: 0.72 });  break;

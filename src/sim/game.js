@@ -4,6 +4,7 @@ import { GR } from './groups.js';
 import { CargoBody, GRAV } from './cargoBody.js';
 import { Player, P } from './player.js';
 import { findCulprit, GRADE } from './culprit.js';
+import { Blame } from './blame.js';
 import { drawCombo, makeCombo } from './words.js';
 import { mulberry32 } from './rng.js';
 import { V, Quaternion, clamp, wrapPi, quatToRotVec } from './mathx.js';
@@ -31,7 +32,7 @@ export class Game {
     for (let i = 0; i < this.nPlayers; i++) this.players.push(new Player(R, w, i, SPAWN[i]));
     this.soloRules = this.nPlayers === 1;
     this.phase = 'ready'; this.phaseT = 0; this.puller = 0; this.combo = null; this.prevCombo = null; this.cargo = null;
-    this.streak = 0; this.best = 0; this.round = 0; this.hp = 100;
+    this.streak = 0; this.best = 0; this.round = 0; this.hp = 100; this.scene = null;
     this.result = null; this.slips = []; this.giveUp = 0; this.holders = 0; this.dragging = false;
     this.impacts = [];
   }
@@ -61,7 +62,7 @@ export class Game {
 
   // ── 판 시작 ───────────────────────────────
   startRound(retry = false) {
-    this._clearCargo();
+    this.scene?.clear(); this.scene = null; this._clearCargo();
     this.phase = 'ready'; this.phaseT = 0; this.hp = 100; this.slips = []; this.result = null; this.giveUp = 0; this.runTime = 0; this.padT = 0;
     this.impacts.length = 0; this.floatT = 0; this.rescueT = 0; this.stat = { section: 0, maxS: 0 }; this.clock = 0; this.rescues = this.diff.rescue; this.rescued = 0; for (const h of this.hazards) h.reset();
     if (!retry && this.round > 0) this.puller = (this.puller + 1) % this.players.length;
@@ -132,7 +133,7 @@ export class Game {
   step(inputs) {
     this.time += DT; this.phaseT += DT; this.frame++; this.clock += DT;
     this.players.forEach((p, i) => { const s = inputs?.[p.idx] ?? inputs?.[i]; if (s) Object.assign(p.input, s); });
-    this._flow(); this._cheer();
+    this._flow(); this._cheer(); this.scene?.step(DT);
     const cg = this.cargo;
     const frozen = this.phase === 'receipt';
     this.holders = this.players.filter((p) => p.grips).length;
@@ -257,7 +258,8 @@ export class Game {
     const c = findCulprit({ kind, failT: this.time, slips: this.slips, holding });
     this.phase = 'ending'; this.phaseT = 0; this.streakWas = this.streak; this.streak = 0;
     this._finish({ ok: false, kind, culprit: c, state: { break: '박살', fall: '추락', ascend: '승천', giveup: '포기' }[kind] });
-    this.emit({ t: 'fail', kind, pos: pos || this.cargo?.center(V()) });
+    const at = pos?.clone?.() || this.cargo?.center(V()); this.emit({ t: 'fail', kind, pos: at });
+    this.scene = kind === 'giveup' || !at ? null : new Blame(this, kind, c, at);
     if (kind === 'break') { this._clearCargoSoon = true; }
   }
   _succeed() {
@@ -311,7 +313,7 @@ export class Game {
       // 다 같이 포기 2초
       if (this.players.every((p) => p.input.giveup)) { this.giveUp += DT; if (this.giveUp >= 2) this._fail('giveup'); } else this.giveUp = Math.max(0, this.giveUp - DT * 3);
     } else if (this.phase === 'ending') {
-      if (t >= (this.result.ok ? 3.0 : this.result.kind === 'break' ? 1.9 : this.result.kind === 'giveup' ? 0.5 : 1.7)) { this.phase = 'receipt'; this.phaseT = 0; for (const p of this.players) this.release(p, 'end'); this.emit({ t: 'receipt', result: this.result }); }
+      if (t >= (this.result.ok ? 3.0 : this.scene?.end ?? 0.5)) { this.phase = 'receipt'; this.phaseT = 0; for (const p of this.players) this.release(p, 'end'); this.emit({ t: 'receipt', result: this.result }); }
     }
   }
 
@@ -320,7 +322,7 @@ export class Game {
     for (const p of this.players) {
       const t = p.body.translation(), v = p.body.linvel(); p.pos.set(t.x, t.y, t.z); p.vel.set(v.x, v.y, v.z);
       const pr = this.lv.project(t.x, t.z), wet = this.lv.water(t.x, t.z); p.s = pr.s;
-      if (p.state === 'gone') { if (p.stateT > 0) p.stateT += 0; p.goneT += DT; if (!p.dipped && t.y < 0.35 && p.goneWater) { p.dipped = true; this.emit({ t: 'dip', p: p.idx, pos: p.pos.clone() }); } if (p.goneT > 2) { p.teleport(this.lv.respawn[p.checkpoint]); if (this.players.some((q) => q !== p && q.pos.distanceTo(p.pos) < 0.9)) { const s = this.lv.respawn[p.checkpoint]; p.teleport({ ...s, x: s.x + 0.5, z: s.z + 0.8 }); } this.emit({ t: 'respawn', p: p.idx }); } continue; }
+      if (p.float) continue; /* 물에 둥둥 떠서 연기 중 (blame.js) */ if (p.state === 'gone') { if (p.stateT > 0) p.stateT += 0; p.goneT += DT; if (!p.dipped && t.y < 0.35 && p.goneWater) { p.dipped = true; this.emit({ t: 'dip', p: p.idx, pos: p.pos.clone() }); } if (p.goneT > 2) { p.teleport(this.lv.respawn[p.checkpoint]); if (this.players.some((q) => q !== p && q.pos.distanceTo(p.pos) < 0.9)) { const s = this.lv.respawn[p.checkpoint]; p.teleport({ ...s, x: s.x + 0.5, z: s.z + 0.8 }); } this.emit({ t: 'respawn', p: p.idx }); } continue; }
       if (p.grounded && pr.d < 3.4 && Math.abs(t.y - 0.9 - pr.y) < 1.6) p.checkpoint = Math.max(p.checkpoint, this.lv.section(pr.s));
       if (t.y < pr.y - 2.6 || t.y < this.lv.killY) {
         this.release(p, 'fall', 'fell'); p.state = 'gone'; p.stateT = 0; p.goneT = 0; this.emit({ t: 'playerFall', p: p.idx, water: wet !== null });
@@ -328,7 +330,7 @@ export class Game {
       }
     }
     // 사라지는 동안엔 계속 떨어지게 두고 물에 닿으면 멈춘다
-    for (const p of this.players) if (p.state === 'gone' && p.pos.y < -3) { p.body.setLinvel({ x: 0, y: 0, z: 0 }, true); p.body.setTranslation({ x: p.pos.x, y: -3, z: p.pos.z }, true); }
+    for (const p of this.players) if (p.state === 'gone' && !p.float && p.pos.y < -3) { p.body.setLinvel({ x: 0, y: 0, z: 0 }, true); p.body.setTranslation({ x: p.pos.x, y: -3, z: p.pos.z }, true); }
     if (this._clearCargoSoon) { this._clearCargoSoon = false; this.brokenPose = this._pose(); this.emit({ t: 'shatter', pose: this.brokenPose }); this._clearCargo(); return; }
     if (!cg || !this.cargo) return;
     const c = cg.center(_a), pr = this.lv.project(c.x, c.z); this.cargoS = pr.s; cg.s0 = pr.s;
@@ -346,8 +348,8 @@ export class Game {
       if (on) { if (!this.padT) this.emit({ t: 'pad' }); this.padT += DT; const k = Math.floor(this.padT); if (k > 0 && k < 3 && k !== Math.floor(this.padT - DT)) this.emit({ t: 'padTick', k }); } else this.padT = Math.max(0, this.padT - DT * 1.5);
       if (this.padT >= 3) this._succeed();
     } else if (this.phase === 'ending' && this.result && !this.result.ok) {
-      if (this.offroad && !this._offHit && this.result.kind === 'fall') { this._offHit = true; const w = this.lv.water(c.x, c.z) !== null && c.y < 1.5; if (!w) { this.emit({ t: 'shatter', pose: this._pose() }); this._clearCargo(); } }
-      if (this.cargo && this.result.kind === 'fall' && this.lv.water(c.x, c.z) !== null && c.y < 0.3 && !this._splashed) { this._splashed = true; this.emit({ t: 'splash', pos: c.clone() }); }
+      if (this.offroad && !this._offHit && this.result.kind === 'fall') { this._offHit = true; const w = this.lv.water(c.x, c.z) !== null && c.y < 1.5; if (!w) { this.emit({ t: 'shatter', pose: this._pose() }); this.scene?.landed(); this._clearCargo(); } }
+      if (this.cargo && this.result.kind === 'fall' && this.lv.water(c.x, c.z) !== null && c.y < 0.3 && !this._splashed) { this._splashed = true; this.scene?.landed(); this.emit({ t: 'splash', pos: c.clone() }); }
     }
     this.offroad = false;
     if (this.phase !== 'ending') { this._offHit = false; this._splashed = false; }

@@ -52,9 +52,9 @@ export class Debris {
   constructor(scene, castDown) { this.scene = scene; this.cast = castDown; this.L = []; this.g = new T.Group(); scene.add(this.g); this.casters = []; }
   clear() { for (const s of this.L) { this.g.remove(s.m); s.m.geometry.dispose(); } this.L = []; this.casters.length = 0; this.mat?.dispose(); this.mat = null; }
   // 조각을 흩뿌린다. 세 조각은 일부러 카메라 쪽으로.
-  burst(view, pos, vel, cam, onHit, power = 1) {
+  burst(view, pos, vel, cam, onHit, power = 1, lensN = 4) {
     this.clear(); view.render(1); const sh = view.shape; const mat = this.mat = cargoMaterial({ inner: sh.inner, kind: sh.kind === 'GLASS' ? null : sh.kind, shard: true }); const s = view.u; for (const k of ['uWet', 'uIron', 'uFrag', 'uJel', 'uPuff', 'uStTex', 'uStN', 'uStP', 'uStD', 'uStU']) mat.userData.u[k].value = s[k].value; if (view.isGlass) { mat.transparent = true; mat.userData.u.uTint.value.set('#dff3f2'); } this.onHit = onHit; this.t = 0;
-    const F = view.fracture(), toCam = V().subVectors(cam, pos).normalize(); const order = F.map((f, i) => i).filter((i) => !F[i].face).sort((a, b) => F[a].rad - F[b].rad), lens = new Set(order.slice(2, 6));
+    const F = view.fracture(), toCam = V().subVectors(cam, pos).normalize(); const order = F.map((f, i) => i).filter((i) => !F[i].face).sort((a, b) => F[a].rad - F[b].rad), lens = new Set(order.slice(2, 2 + lensN));
     F.forEach((f, i) => { const m = new T.Mesh(f.geo, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; this.g.add(m); for (const e of f.eyes) { const em = new T.Mesh(e.geo, view.eyeMat.clone()); em.material.uniforms = { ...view.eyeMat.uniforms, uDef: { value: new T.Matrix3() }, uDefO: { value: V() }, uOff: { value: V() } }; em.matrixAutoUpdate = false; em.matrix.copy(new T.Matrix4().makeTranslation(-f.c.x, -f.c.y, -f.c.z).multiply(e.mat)); em.frustumCulled = false; m.add(em); }
       const d = V().subVectors(f.c, pos); const l = d.length() || 1; d.divideScalar(l); const sp = (2.2 + rnd() * 3.2) * power; const v = d.multiplyScalar(sp).add(V(vel.x * 0.35, 1.6 + rnd() * 2.8, vel.z * 0.35)); let lensed = false;
       if (lens.has(i)) { const T1 = 0.62 + rnd() * 0.25, tgt = cam.clone().addScaledVector(toCam, 0.4).add(V((rnd() - 0.5) * 2.2, (rnd() - 0.5) * 1.3, (rnd() - 0.5) * 2.2)); v.subVectors(tgt, f.c).divideScalar(T1); v.y += 0.5 * 13 * T1; lensed = true; }
@@ -64,6 +64,8 @@ export class Debris {
     for (const s of this.L) { s.pp.copy(s.p); s.pq.copy(s.q); if (s.rest > 0.4) continue; s.v.y -= 13 * dt; s.p.addScaledVector(s.v, dt); const a = s.w.length(); if (a > 0.01) s.q.premultiply(_q.setFromAxisAngle(_v.copy(s.w).divideScalar(a), a * dt)).normalize();
       const f = this.cast(s.p.x, Math.max(s.p.y, s.pp.y) + 0.7, s.p.z); if (f !== null && s.p.y - s.r < f) { const vy = -s.v.y; s.p.y = f + s.r; if (vy > 0.9) { if (s.hits++ < 3) this.onHit?.(Math.min(1, vy / 7), s.p); s.v.y = vy * 0.28; s.v.x *= 0.62; s.v.z *= 0.62; s.w.multiplyScalar(0.5).add(V(s.v.z * 2, 0, -s.v.x * 2)); } else { s.v.set(s.v.x * 0.8, 0, s.v.z * 0.8); s.w.multiplyScalar(0.75); s.rest += dt; }
         if (s.face) { const up = V(0, 1, 0), z = V(0, 0, 1).applyQuaternion(s.q); void up; void z; } } if (s.p.y < -1) s.rest = 9; } }
-  render(al) { for (const s of this.L) { s.m.matrix.compose(_v.copy(s.pp).lerp(s.p, al), _q.copy(s.pq).slerp(s.q, al), ONE); s.m.matrixWorldNeedsUpdate = true; } }
+  // 카메라와 사람 사이를 가리는 조각은 쪼그라들어 사라진다 (놀란 얼굴과 손가락이 보여야 한다)
+  clearView(cam, at, dt) { const dx = at.x - cam.x, dy = at.y - cam.y, dz = at.z - cam.z, D = Math.hypot(dx, dy, dz) || 1; for (const s of this.L) { const x = s.p.x - cam.x, y = s.p.y - cam.y, z = s.p.z - cam.z, t = (x * dx + y * dy + z * dz) / D; if (t < 0.1 || t > D - 0.15) continue; const o = Math.hypot(x - dx / D * t, y - dy / D * t, z - dz / D * t); if (o < s.r * 2.2 + 0.75 * t / D) s.sc = Math.max(0.001, (s.sc ?? 1) - dt * 9); } }
+  render(al) { for (const s of this.L) { s.m.matrix.compose(_v.copy(s.pp).lerp(s.p, al), _q.copy(s.pq).slerp(s.q, al), s.sc === undefined ? ONE : (s.sv ||= V()).setScalar(s.sc)); s.m.matrixWorldNeedsUpdate = true; } }
 }
 void U;

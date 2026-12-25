@@ -27,7 +27,7 @@ export class Player {
     this.checkpoint = 0; this.maxSection = 0; this.slips = 0; this.holdTime = 0; this.speedK = 1;
     this.groundVel = V(); this.leverHold = false; this.stepPhase = 0; this.lastJumpPress = false;
     this.load = 0; this.hoverK = 0; this.impactFall = 0;
-    this.leapt = false; this.inHole = false; this.sink = false; this.wedge = null; // 스스로 뛰어서 떠 있는지, 빠진 발판 자리에 있는지, 거기 걸려 매달렸는지
+    this.act = this.float = null; this.wet = false; this.actT = 0; this.leapt = false; this.inHole = false; this.sink = false; this.wedge = null; // 스스로 뛰어서 떠 있는지, 빠진 발판 자리에 있는지, 거기 걸려 매달렸는지
   }
 
   get holding() { return !!this.grips; }
@@ -134,7 +134,7 @@ export class Player {
       // 혼자 들고 걸으면 가는 쪽으로 물건을 돌려 앞세운다
       if (game.holders === 1 && !game.dragging && this.wish > 0.2) { const m = Math.atan2(this.wishX, this.wishZ); target = toG + clamp(wrapPi(m - toG), -0.75, 0.75); }
       this.yaw += clamp(wrapPi(target - this.yaw), -5 * dt, 5 * dt);
-    } else if (this.wish > 0.1) {
+    } else if (this.act) { /* 망한 뒤 연기 중: 볼 곳은 blame.js가 정한다 */ } else if (this.wish > 0.1) {
       let m = Math.atan2(this.wishX, this.wishZ);
       if (inp.grab && game.cargo) { const n = game.nearCargo(this); if (n && n.d < 1.5 && Math.abs(wrapPi(n.a - m)) < 1.2) m = n.a; }
       this.yaw += clamp(wrapPi(m - this.yaw), -13 * dt, 13 * dt);
