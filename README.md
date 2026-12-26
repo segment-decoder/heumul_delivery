@@ -52,6 +52,8 @@ npm start
 |---|---|
 | 부사·형용사·명사와 성질 | `src/sim/words.js` |
 | 피해량·판정·한 판의 흐름 | `src/sim/game.js` |
+| 흩어졌을 때 누구를 따라가고 언제 비눗방울이 오는지 | `src/sim/together.js` |
+| 두고 온 물건이 부르는 말풍선 | `src/ui/beckon.js`, 대사는 `src/ui/lines.js` |
 | 물건 모양의 충돌체와 무게 | `src/sim/cargo.js` |
 | 범인 고르는 규칙 | `src/sim/culprit.js` |
 | 영수증 한줄평 | `src/ui/lines.js` |

@@ -5,16 +5,40 @@ const V = (...a) => new T.Vector3(...a), clamp = (x, a, b) => Math.min(b, Math.m
 export class CameraRig {
   constructor(cam) { this.cam = cam; this.pos = V(0, 16, 13); this.look = V(0, 13, 2); this.pv = V(); this.lv = V(); this.fov = 44; this.trauma = 0; this.t = 0; this.dir = V(0, 0, -1); this.focus = V(); this.snap = true; }
   shake(k) { this.trauma = Math.min(1, this.trauma + k); }
+  // 누구를 화면에 담을지. 모여 있으면 물건과 사람을 다 같이, 흩어지면 앞장선 사람(sim/together.js)을 따라간다
+  _party(o, act) {
+    const c = o.cargo || o.lastCargo || o.players[0]?.pos || V(0, 12.9, 6), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), L = act.find((p) => p.idx === o.lead) || act.find((p) => p.state !== 'bubble') || act[0], pts = [];
+    this.lost = L || o.phase !== 'carry' ? 0 : (this.lost || 0) + o.dt; if (this.lost > 0 && this.lost < 0.9 && this.fo) return { fo: this.fo, r: 0, pts }; // 혼자 떨어지면 잠깐 그 자리를 본다
+    if (o.phase !== 'carry' || !L) { pts.push({ p: c, w: 1.4 }); for (const p of act) pts.push({ p: p.pos, w: 1 }); }
+    else {
+      const away = L.pos.distanceTo(c), wc = 1 - sst(6.5, 9.5, away); if (wc > 0) pts.push({ p: c, w: 1.4 * wc });
+      for (const p of act) { const w = p === L ? 1 : p.state === 'bubble' ? 0 : p.s > L.s ? 1 - sst(8.5, 11.5, Math.max(p.pos.distanceTo(L.pos), p.s - L.s)) : 1 - sst(10, 13, p.pos.distanceTo(L.pos)); /* 앞질러 모퉁이를 돈 친구까지 담으려다 바위 속에 들어가지 않게, 앞은 길 따라 잰 거리로 놓아준다 */ if (w > 0) pts.push({ p: p.pos, w, who: 1, v: p.vel }); }
+    }
+    const fo = V(); let sum = 0, r = 0; for (const q of pts) { fo.addScaledVector(q.p, q.w); sum += q.w; } fo.multiplyScalar(1 / sum);
+    if (L && o.phase === 'carry' && act.length === 1) { const k = sst(6.5, 9.5, L.pos.distanceTo(c)) * 1.8 / Math.max(1, flat(c, L.pos)); fo.x += (c.x - L.pos.x) * k; fo.z += (c.z - L.pos.z) * k; } // 혼자 멀어지면 돌아갈 쪽을 조금 더 보여 준다
+    { const go = this.go ||= V(), k = L && o.phase === 'carry' ? sst(6.5, 9.5, L.pos.distanceTo(c)) * 0.45 : 0, v = L?.vel; go.x += ((v ? v.x : 0) * k - go.x) * (1 - Math.exp(-o.dt * 3)); go.z += ((v ? v.z : 0) * k - go.z) * (1 - Math.exp(-o.dt * 3)); fo.x += go.x; fo.z += go.z; } // 물건 없이 달릴 때는 카메라가 가는 쪽으로 조금 앞선다
+    for (const q of pts) r = Math.max(r, flat(q.p, fo) * Math.min(1, q.w)); this.fo = fo; return { fo, r, pts };
+  }
+  // 얼마나 물러설지. 사람이 머리부터 발까지 다 들어올 때까지 물러선다. 이쪽으로 걸어오면 0.55초 뒤 자리까지 담는다. 물러서기는 빠르게, 다가오기는 천천히
+  _back(pts, fo, D, F, o, tall) {
+    const tan = Math.tan(F * Math.PI / 360), d = this.dir, high = (D) => 3.9 + Math.max(0, (D - 7.4 - tall * 3.5 - (o.tall || 0) * 0.55) / 1.15) * 0.55 + (o.tall || 0) * 0.42, who = pts.filter((q) => q.who && q.w > 0.3);
+    const fits = (D) => {
+      const H = high(D), ay = 0.25 + (o.tall || 0) * 0.42 - tall * 1.5, l = Math.hypot(D + 1.6, ay - H), fx = (D + 1.6) / l, fy = (ay - H) / l; // 앞(d)과 위(y)로 본 시선
+      return who.every(({ p, v: go }) => [-0.8, 0.8].every((h) => { const u = (p.x - fo.x) * d.x + (p.z - fo.z) * d.z + Math.min(0, go.x * d.x + go.z * d.z) * 0.55 + D, v = p.y + h - fo.y - H, side = Math.abs((p.x - fo.x) * -d.z + (p.z - fo.z) * d.x), z = u * fx + v * fy, y = v * fx - u * fy; return z > 0.5 && Math.abs(y) < z * tan * 0.86 && side < z * tan * o.aspect * 0.9; }));
+    };
+    while (D < 19 && !fits(D)) D += 0.5; if (this.snap || this.D === undefined || o.phase !== 'carry') this.D = D; this.D += (D - this.D) * (1 - Math.exp(-o.dt * (D > this.D ? 6 : 1.6))); return { D: this.D, H: high(this.D) };
+  }
   _aim(o) { // 상황별 목표
-    const { phase, cargo, players, aspect } = o, tall = aspect < 1 ? 1 : 0; let P = V(), A = V(), F = 44;
+    const { phase, players, aspect } = o, tall = aspect < 1 ? 1 : 0; let P = V(), A = V(), F = 44;
     if (phase === 'ready' && o.tut) { P.set(0.3, 17.9, 14.4); A.set(0.3, 12.7, 4.9); F = tall ? 82 : 64; if (tall) { P.set(0.3, 18.1, 14.4); A.set(0.3, 11.2, 4.4); } }
     else if (phase === 'ready' || phase === 'spin') { P.set(0.5, 15.6, 14.0 + tall * 0.6); A.set(0.5, 14.35 - tall * 2.2, 2.0); F = tall ? 82 : 50; if (phase === 'spin') { P.set(0.1, 16.0, 11.6 + tall * 3); A.set(0.05, 15.45 - tall * 3.0, 1.0); F = tall ? 82 : 46; } }
     else if (phase === 'reveal') { P.set(0.2, 14.9, 14.3); A.set(0, 13.75 - tall * 1.7, 5.6); F = tall ? 80 : 50; }
     else {
-      const c = cargo || o.lastCargo || players[0]?.pos || V(0, 12.9, 6), act = players.filter((p) => p.state !== 'gone'); const fo = c.clone().multiplyScalar(1.4); let w = 1.4; for (const p of act) { fo.addScaledVector(p.pos, 1); w += 1; } fo.divideScalar(w); let r = 0; for (const p of act) r = Math.max(r, Math.hypot(p.pos.x - fo.x, p.pos.z - fo.z)); r = Math.max(r, Math.hypot(c.x - fo.x, c.z - fo.z));
+      const act = players.filter((p) => p.state !== 'gone'), { fo, r, pts } = this._party(o, act);
       const lv = o.lv, s = lv.project(fo.x, fo.z).s, a = lv.at(s - 1.2, {}), b = lv.at(s + 3.6, {}); const d = V(b.x - a.x, 0, b.z - a.z); if (d.lengthSq() > 0.01) d.normalize(); else d.copy(this.dir); if (!this.dirT) this.dirT = d.clone(); this.dirT.copy(d);
-      const tallItem = o.tall || 0, D = clamp(7.4 + Math.max(0, r - 2) * 1.15 + tallItem * 0.55 + tall * 3.5, 7.4, 17), H = 3.9 + Math.max(0, r - 2) * 0.55 + tallItem * 0.42; const inside = sst(-3.5, 1.5, fo.z); this.dir.lerp(this.dirT, this.snap ? 1 : 1 - Math.exp(-o.dt * 2.1)).normalize();
-      P.copy(fo).addScaledVector(this.dir, -D); P.y = fo.y + H; A.copy(fo).addScaledVector(this.dir, 1.6); A.y = fo.y + 0.25 + tallItem * 0.42 - tall * 1.5; F = tall ? 60 : 46;
+      const tallItem = o.tall || 0, inside = sst(-3.5, 1.5, fo.z); this.dir.lerp(this.dirT, this.snap ? 1 : 1 - Math.exp(-o.dt * 2.1)).normalize();
+      F = tall ? 60 : 46; const back = this._back(pts, fo, clamp(7.4 + Math.max(0, r - 2) * 1.15 + tallItem * 0.55 + tall * 3.5, 7.4, 17), F, o, tall);
+      P.copy(fo).addScaledVector(this.dir, -back.D); P.y = fo.y + back.H; A.copy(fo).addScaledVector(this.dir, 1.6); A.y = fo.y + 0.25 + tallItem * 0.42 - tall * 1.5;
       if (inside > 0) { P.z = Math.min(P.z, 14.4); P.y = Math.min(P.y, 18.6); P.x = clamp(P.x, -5.6, 5.6); }
       // 창고 문을 지날 때는 카메라도 문틀 아래로 몸을 낮춘다 (간판을 뚫고 지나가지 않게)
       const dk = sst(10.2, 6.2, P.z) * sst(-2.6, -0.9, P.z); if (Math.abs(fo.x) < 6 && dk > 0) { P.y += (Math.min(P.y, 14.2 + clamp(P.z - 4, 0, 6) * 0.14) - P.y) * dk; P.x += (clamp(P.x, -0.7, 0.7) - P.x) * dk; A.y += (Math.max(A.y, 13.1) - A.y) * dk * 0.75; }

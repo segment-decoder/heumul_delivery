@@ -27,7 +27,7 @@ export class Player {
     this.checkpoint = 0; this.maxSection = 0; this.slips = 0; this.holdTime = 0; this.speedK = 1;
     this.groundVel = V(); this.leverHold = false; this.stepPhase = 0; this.lastJumpPress = false;
     this.load = 0; this.hoverK = 0; this.impactFall = 0;
-    this.blown = 0; this.skid = 0; this.hopped = false; this.looseBy = 'flop'; this.act = this.float = null; this.wet = false; this.actT = 0; this.leapt = false; this.inHole = false; this.sink = false; this.wedge = null; // 스스로 뛰어서 떠 있는지, 빠진 발판 자리에 있는지, 거기 걸려 매달렸는지
+    this.blown = 0; this.skid = 0; this.hopped = false; this.looseBy = 'flop'; this.act = this.float = this.bub = null; this.wet = false; this.actT = 0; this.leapt = false; this.inHole = false; this.sink = false; this.wedge = null; // 스스로 뛰어서 떠 있는지, 빠진 발판 자리에 있는지, 거기 걸려 매달렸는지
   }
 
   get holding() { return !!this.grips; }
@@ -36,7 +36,7 @@ export class Player {
     this.body.setTranslation({ x: sp.x, y: sp.y + 0.9, z: sp.z }, true); this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); this.body.lockRotations(true, true);
     this.yaw = sp.yaw; this.pos.set(sp.x, sp.y + 0.9, sp.z); this.vel.set(0, 0, 0); this.state = 'walk'; this.stateT = 0; this.tilt.identity();
-    this.grounded = true; this.stretch = 0; this.stretchT = 0; this.col.setCollisionGroups(GR.player); this.jumpBuf = 0; this.leapt = this.inHole = this.sink = false; this.wedge = null; this.teleported = true;
+    this.grounded = true; this.stretch = 0; this.stretchT = 0; this.col.setCollisionGroups(GR.player); this.body.setGravityScale(1, true); this.bub = null; this.jumpBuf = 0; this.leapt = this.inHole = this.sink = false; this.wedge = null; this.teleported = true;
   }
 
   knock(vx, vy, vz, game) {
@@ -70,7 +70,7 @@ export class Player {
     const b = this.body, t = b.translation(), v = b.linvel(), inp = this.input;
     this.pos.set(t.x, t.y, t.z); this.vel.set(v.x, v.y, v.z);
     this.stateT += dt; this.grabCd = Math.max(0, this.grabCd - dt); this.jumpCd = Math.max(0, this.jumpCd - dt);
-    if (this.state === 'gone') return;
+    if (this.state === 'gone' || this.state === 'bubble') return;
     if (this.state === 'flat') { // 납작: 눌린 채로 있다가 볼록 되살아난다
       b.setLinvel({ x: v.x * 0.8, y: Math.min(v.y, 0), z: v.z * 0.8 }, true); if (this.stateT > this.flatT) { this.state = 'walk'; this.stateT = 0; this.col.setCollisionGroups(GR.player); b.setLinvel({ x: 0, y: 2.6, z: 0 }, true); game.emit({ t: 'unflat', p: this.idx }); } return;
     }

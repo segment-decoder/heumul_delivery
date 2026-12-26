@@ -230,7 +230,7 @@ export function jellyMaterial(color, o = {}) {
 
 // 다른 것에 가려진 몸을 그 사람 색으로 비춰 준다. 먼저 그려진 것보다 뒤에 있는 부분만 그린다 (젤리 몸은 이보다 나중에 그린다)
 export function ghostMaterial(jm) {
-  const m = mk({ uniforms: jm.userData.u, defines: { WOB: 1 }, vertexShader: DYN_V.replace('gl_Position = projectionMatrix * viewMatrix * w;', 'w.xyz += normalize(cameraPosition - w.xyz) * 0.22; gl_Position = projectionMatrix * viewMatrix * w;'), fragmentShader: COMMON + 'varying vec3 vP, vN; uniform vec3 uCol; uniform float uGhost; void main(){ if (uGhost < 0.01) discard; float nv = abs(dot(normalize(vN), normalize(uEye - vP))), rim = smoothstep(0.30, 0.85, 1.0 - nv); vec3 c = mix(uCol * 0.80, uCol * 0.6 + vec3(0.72), rim); gl_FragColor = vec4(c, (0.42 + 0.48 * rim) * uGhost); }' });
+  const m = mk({ uniforms: jm.userData.u, defines: { WOB: 1 }, vertexShader: DYN_V.replace('gl_Position = projectionMatrix * viewMatrix * w;', 'w.xyz += normalize(cameraPosition - w.xyz) * 0.22; gl_Position = projectionMatrix * viewMatrix * w;'), fragmentShader: COMMON + 'varying vec3 vP, vN; uniform vec3 uCol; uniform float uGhost; void main(){ if (uGhost < 0.01) discard; float nv = abs(dot(normalize(vN), normalize(uEye - vP))), rim = smoothstep(0.30, 0.85, 1.0 - nv); vec3 c = mix(uCol * 0.80, uCol * 0.6 + vec3(0.72), rim); gl_FragColor = vec4(c, (0.58 + 0.34 * rim) * uGhost); }' });
   m.depthFunc = T.GreaterDepth; m.depthWrite = false; m.blending = T.CustomBlending; m.blendSrc = T.SrcAlphaFactor; m.blendDst = T.OneMinusSrcAlphaFactor; m.blendSrcAlpha = T.ZeroFactor; m.blendDstAlpha = T.OneFactor; return m;
 }
 

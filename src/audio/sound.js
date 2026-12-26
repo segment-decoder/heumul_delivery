@@ -1,6 +1,6 @@
 // 소리 담당. 파일은 전부 assets/sound/이름.mp3 이고, 같은 이름으로 덮어쓰면 그대로 바뀐다.
 // (예: 진짜 비명을 녹음하면 scream0.mp3 = 1번 사람, scream1.mp3 = 2번 사람)
-const one = ['jump', 'land', 'grab', 'splat', 'stretch', 'pop', 'slap', 'hit_porc', 'hit_soft', 'hit_metal', 'hit_wet', 'hit_glass', 'crack', 'shatter', 'boing', 'flop', 'flopwind', 'creak', 'doorslam', 'gatewarn', 'gateslam', 'splash', 'lever', 'reeltick', 'lightsout', 'gold', 'print', 'tear', 'seal', 'doorbell', 'fanfare', 'dooropen', 'respawn', 'ui', 'bonk', 'birds', 'sea', 'music', 'music_snow', 'music_neon', 'music_canyon', 'amb_snow', 'amb_neon', 'amb_canyon', 'hawk', 'gustwarn', 'gust', 'snowball', 'scooter', 'horn', 'whoosh', 'swinghit', 'stompwarn', 'stomp', 'sandwarn', 'sand', 'crackle', 'crumble', 'stoneback', 'spun', 'bell', 'ride', 'clunk', 'flat', 'unflat', 'rescue', 'launch', 'punch', 'yawn', 'parasol', 'skid'];
+const one = ['jump', 'land', 'grab', 'splat', 'stretch', 'pop', 'slap', 'hit_porc', 'hit_soft', 'hit_metal', 'hit_wet', 'hit_glass', 'crack', 'shatter', 'boing', 'flop', 'flopwind', 'creak', 'doorslam', 'gatewarn', 'gateslam', 'splash', 'lever', 'reeltick', 'lightsout', 'gold', 'print', 'tear', 'seal', 'doorbell', 'fanfare', 'dooropen', 'respawn', 'ui', 'bonk', 'birds', 'sea', 'music', 'music_snow', 'music_neon', 'music_canyon', 'amb_snow', 'amb_neon', 'amb_canyon', 'hawk', 'gustwarn', 'gust', 'snowball', 'scooter', 'horn', 'whoosh', 'swinghit', 'stompwarn', 'stomp', 'sandwarn', 'sand', 'crackle', 'crumble', 'stoneback', 'spun', 'bell', 'ride', 'clunk', 'flat', 'unflat', 'rescue', 'launch', 'punch', 'yawn', 'parasol', 'bubble', 'skid'];
 const many = { step: 4, shard: 4, reel: 3, stamp: 3, pad: 3, gasp: 2, scream: 2, oof: 2, strain: 2, yay: 2 };
 const words = ['slightly', 'quite', 'quickly', 'vigorously', 'fiercely', 'leisurely', 'very', 'crazy', 'fragile', 'slippery', 'flopping', 'floaty', 'heavy', 'bouncy', 'giraffe', 'cake', 'sloth', 'fridge', 'fish', 'glass'];
 export const SOUND_NAMES = [...one, ...Object.entries(many).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => k + i)), ...words.map((w) => 'say_' + w)];
@@ -92,6 +92,8 @@ export class Sound {
       case 'leave': S.shot('splat', { g: 0.4, p: a.p }); break;
       case 'playerFall': S.last['vo' + e.p] = -9; vo('scream', e.p, { g: 0.62 }); if (e.water) S.shot('splash', { g: 0.5, r: 1.2, d: 1.05 }); else S.shot('splat', { g: 0.6, d: 0.7 }); break;
       case 'respawn': S.shot('respawn', { g: 0.45 }); break;
+      case 'bubble': S.shot('bubble', { g: 0.7, r: R(0.95, 1.08) }); break;
+      case 'bubblePop': S.shot('pop', { g: 0.75, r: R(1.05, 1.2) }); break;
       case 'pad': S.shot('pad0', { g: 0.6 }); break;
       case 'padTick': S.shot('pad' + e.k, { g: 0.6 }); break;
       case 'fail': S.scene(e.kind); if (e.kind === 'fall') g.players.forEach((q, i) => S.shot('scream' + (q.idx % 2), { g: 0.8, d: i * 0.07, r: R(0.98, 1.02), v: true })); if (e.kind === 'ascend') { g.players.forEach((q, i) => S.shot('scream' + (q.idx % 2), { g: 0.5, d: i * 0.09, r: 1.12, v: true })); S.shot('birds', { g: 0.8, d: 1.3 }); } if (e.kind === 'giveup') g.players.forEach((q, i) => S.shot('oof' + (q.idx % 2), { g: 0.6, r: 0.8, d: i * 0.12, v: true })); break;
