@@ -54,7 +54,7 @@ class App {
       this.world.event(e, (n, o) => play && this.snd.play(n, o)); if (this.scene === 'title') { if (e.t === 'reveal') { /* 조용히 */ } continue; }
       this.snd.event(e, g);
       if (e.t === 'reveal') { ui.clearStamp(); const c = e.combo, d = c.rare ? 620 : 60; [c.adv, c.adj, c.noun].forEach((w, i) => ui.after(d + i * 230, () => { ui.stampWord(i, w.ko, c.rare); this.world.rig.shake(0.3); this.snd.play('stamp', { i, rare: c.rare }); })); ui.after(d + 520, () => this.snd.announce(c)); ui.after(1700 + (c.rare ? 260 : 0), () => { ui.stampOut(); this.nameC = c; }); ui.say(''); }
-      if (e.t === 'go') this.goT = 0; if (e.t === 'grab') this.grabbed = true;
+      if (e.t === 'go') this.goT = 0; if (e.t === 'grab') this.grabbed = true; if (e.t === 'danced' && e.hit.length && !e.miss.length) this.danced = true; if (e.t === 'calmed' && e.told) this.calmed = true;
       if (e.t === 'fail') { ui.setHp(g.hp, false); if (e.kind === 'fall' || e.kind === 'ascend') { this.slow = 0.32; this.slowT = 1.0; } if (e.kind === 'break') { this.slow = 0.45; this.slowT = 0.35; } }
       if (e.t === 'success') { ui.setHp(g.hp, false); { const k = `${g.lv.id}/${g.diff.id}`, r = this.rec.m[k] ||= { n: 0, best: 0, s: 0, t: 599 }; r.n++; r.best = Math.max(r.best, g.best); r.s = Math.max(r.s, e.stars ?? g.result?.stars ?? 1); r.t = Math.min(r.t, g.runTime); store.set('rec', this.rec); } this.world.board.set(g.streak, g.best); }
       if (e.t === 'receipt') { this.rec.no++; this.rec.seen = true; store.set('rec', this.rec); this.rcpT = 0; const pad = this.input.last === 'pad', tch = this.input.touch.on; const rnd = Math.random; ui.setName(null); this.nameC = null; ui.receipt(e.result, this.names, this.rec.no, rnd, (k) => this.snd.play(k > 1 ? 'seal' : 'print', { k }), tch ? ['', '', ''] : pad ? ['A', 'Y', 'B'] : ['점프', '잡기', 'Esc']); }
@@ -67,6 +67,8 @@ class App {
     const tip = g.combo?.adv.tip, tipOn = (g.phase === 'reveal' && g.phaseT > 2.05) || (g.phase === 'carry' && g.phaseT < 3.2);
     if (stuck.length) h = `${stuck.map((p) => this.callName(p) + this.keyName('jump', p)).join(' / ')}로 뛰어 올라와요!`;
     else if (this.first && g.phase === 'ready' && g.phaseT > 1.2) { const p = g.players[g.puller]; h = p.nearLever ? `${this.keyName('grab', p)}로 레버를 당겨요` : `${this.callName(p)}오른쪽 레버로 가요`; }
+    else if ((g.manner?.count > 0 || g.manner?.judge > 0) && !this.danced) h = `점프! 할 때 ${g.players.filter((p) => p.grips).map((p) => this.callName(p) + this.keyName('jump', p)).join(' / ')}로 같이 뛰어요`; // 신나게: 한 번 맞힐 때까지는 누를 키를 알려 준다
+    else if (g.manner?.st === 1 && g.combo.adv.how === 'charge' && !this.calmed) h = '얼른 멈추면 돌격을 막아요!'; // 용감하게: 한 번 말릴 때까지
     else if (tip && tipOn) h = tip; // 버릇이 있는 부사는 뽑을 때마다 한 줄로 알려 준다
     else if (this.first && g.phase === 'carry' && !this.grabbed && g.phaseT > 1.5) h = `물건에 다가가 ${this.keyName('grab', g.players[0])}를 꾹 눌러요`;
     ui.say(h);

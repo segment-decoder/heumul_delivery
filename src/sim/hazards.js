@@ -17,6 +17,7 @@ class Haz {
   constructor(game, id, c) { this.g = game; this.id = id; this.c = c; this.F = frame(c.ax || 'x', c.ox, c.oz); this.sOf = (u) => { const p = this.F.at(u, 0); return game.lv.project(p[0], p[1]).s; }; }
   reset() {}
   step() {}
+  get foe() { return false; } // 용감한 물건이 덤비는 상대인가 (spirit.js)
 }
 
 // 바람: 구역 안의 모두를 한쪽으로 민다. 바위 뒤(shelter)는 안전하다.
@@ -34,6 +35,7 @@ export class Wind extends Haz {
 
 // 길을 가로지르는 것: 눈덩이, 배달 오토바이
 export class Crosser extends Haz {
+  get foe() { return true; }
   constructor(g, c) {
     super(g, c.kind, c); const pr = c.prof; let d = 0; this.P = pr.map((p, i) => { if (i) d += Math.hypot(p[0] - pr[i - 1][0], p[1] - pr[i - 1][1]); return { v: p[0], y: p[1], d }; }); this.len = d; this.T = d / c.speed;
     // 한 줄에 여럿이 앞뒤로 따라온다: 앞의 것이 끝까지 굴러간 뒤에야 처음으로 돌아가도록 나눠 맡는다
@@ -59,6 +61,7 @@ export class Crosser extends Haz {
 
 // 매달려 흔들리는 것: 고장 난 네온 간판
 export class Swing extends Haz {
+  get foe() { return true; }
   constructor(g, c) { super(g, 'swing', c); this.items = c.items.map((l) => ({ l, a: 0, w: 0, hitT: -9 })); this.at0 = (it, t) => c.amp * Math.sin((t / c.period + it.l.phase) * Math.PI * 2); this.step(0, g); }
   step(dt, g) {
     const c = this.c; for (const it of this.items) {
@@ -78,6 +81,7 @@ export class Swing extends Haz {
 // 발 밑에 물건 끄트머리가 끼어 있으면 돌발을 벽으로 만들지 않는다 (끼인 물건이 튕겨 나가 단번에 박살나지 않게)
 const touchesCargo = (g, it, c) => { const cg = g.cargo; if (!cg || g.phase !== 'carry') return false; let hit = false; const [hu, hv] = c.half, sh = new g.R.Cuboid(...(c.ax === 'z' ? [hv + 0.06, 1.4, hu + 0.06] : [hu + 0.06, 1.4, hv + 0.06])); g.world.intersectionsWithShape({ x: it.x, y: it.floor + 1.4, z: it.z }, { x: 0, y: 0, z: 0, w: 1 }, sh, (col) => { if (cg.colOwner.has(col.handle)) hit = true; return !hit; }); return hit; };
 export class Stomp extends Haz {
+  get foe() { return true; }
   constructor(g, c) {
     super(g, 'stomp', c); this.T = c.up + c.warn + c.fall + c.down + c.rise; const [hu, hv] = c.half, R = g.R;
     this.items = c.items.map((l) => { const p = this.F.at(l.u), h = c.ax === 'z' ? [hv, 1.4, hu] : [hu, 1.4, hv]; const body = g.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p[0], c.y + c.hi + 1.4, p[1])); const col = g.world.createCollider(R.ColliderDesc.cuboid(...h).setFriction(0.4).setCollisionGroups(GR.gate), body); g.own(col, this); col.setEnabled(false); return { l, x: p[0], z: p[1], y: c.y + c.hi, body, col, floor: c.y, st: 'up', shake: 0 }; });
@@ -102,6 +106,7 @@ export class Stomp extends Haz {
 
 // 모래 회오리: 길을 좌우로 쓸고 다닌다. 스치면 끌려가고, 가운데 들어가면 붕 떠서 빙글빙글
 export class Twister extends Haz {
+  get foe() { return true; }
   constructor(g, c) { super(g, 'twister', c); this.items = c.items.map((l) => ({ l, x: 0, y: 0, z: 0, v: 0 })); this.vAt = (it, t) => c.amp * Math.sin((t / c.period + it.l.phase) * Math.PI * 2); this.step(0, g); }
   step(dt, g) {
     const c = this.c; for (const it of this.items) {

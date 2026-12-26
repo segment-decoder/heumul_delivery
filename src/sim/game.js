@@ -179,7 +179,7 @@ export class Game {
   // 사람을 툭 쳐서 넘어뜨린다
   bop(p, vx, vy, vz) { if (p.state !== 'walk' || this.time - (p.lastKnock ?? -9) < 1.4) return false; p.lastKnock = this.time; if (!p.knock(vx, vy, vz, this)) return false; this.emit({ t: 'bonk', p: p.idx, v: Math.hypot(vx, vy, vz) }); return true; }
   // 사람을 납작하게 만든다
-  flatten(p, dur) { if (p.state === 'gone' || p.state === 'flat' || p.state === 'bubble') return; this.release(p, 'fall', 'flat'); p.flatten(dur); this.emit({ t: 'flat', p: p.idx, pos: p.pos.clone() }); }
+  flatten(p, dur, how = 'flat') { if (p.state === 'gone' || p.state === 'flat' || p.state === 'bubble') return; this.release(p, 'fall', how); p.flatten(dur); this.emit({ t: 'flat', p: p.idx, pos: p.pos.clone() }); }
   // 공 모양 자리(at, r)에 물건이 닿아 있으면 dir 쪽으로 kc만큼 밀치고 dv만큼의 충격을 준다
   smack(at, r, dir, kc, dv, up, slab) {
     const cg = this.cargo; if (!cg || this.phase !== 'carry' || !cg.touched) return false; let near = null, nd = r;
@@ -246,11 +246,11 @@ export class Game {
     let tough = cg.tough; if (cg.calm > 0) tough += cg.flopV + 1.1; if (cg.adj === 'bouncy') tough += 0.5; if (cg.flyT > 0) tough += THROW.soft; tough += this.manner?.tough(dir) || 0; /* 로켓이 내려앉는 것까지는 받쳐 준다 */
     // 손에 들려 있으면 말랑한 팔이 충격을 받아 준다. 놓쳐서 떨어뜨리면 그대로 다 맞는다.
     const held = this.holders > 0; if (held) tough += 0.75;
-    const over = dv - tough, top = 52 + (cg.adj === 'fragile' ? 9 * cg.s : 0);
+    const over = Math.max(dv - tough, this.manner?.least(dir, dv) || 0), top = Math.min(52 + (cg.adj === 'fragile' ? 9 * cg.s : 0), this.manner?.most() ?? 99);
     let dmg = 0; if (over > 0 && !safe) dmg = Math.min(17 * cg.frag * (held ? 0.62 : 1) * Math.pow(over, 1.12) * this.diff.dmg, top);
     this.emit({ t: 'hit', v: dv, pos, dir, dmg });
     if (dmg > 0.8) this._damage(dmg, pos, dir);
-    this.manner?.impact(dv, pos);
+    this.manner?.impact(dv, pos, dir, dmg);
   }
   _damage(d, pos, dir) {
     const was = this.hp; this.hp = Math.max(0, this.hp - d);

@@ -51,6 +51,7 @@ npm start
 | 바꿀 것 | 파일 |
 |---|---|
 | 부사·형용사·명사와 성질 | `src/sim/words.js` |
+| 부사마다의 버릇과 그 박자·세기 | `src/sim/manner.js`, `poise.js`, `spirit.js` (소품은 `src/view/habits.js`, `poise.js`, `spirit.js`) |
 | 피해량·판정·한 판의 흐름 | `src/sim/game.js` |
 | 흩어졌을 때 누구를 따라가고 언제 비눗방울이 오는지 | `src/sim/together.js` |
 | 둘 중 한 명만 들 때 몇 초 버티고 어떻게 놓치는지 | `src/sim/strain.js` 의 `STRAIN` |
@@ -72,7 +73,7 @@ npm start
 npm test
 ```
 
-규칙 200가지쯤을 확인하고, 언덕 마을 보통맛에서 396가지 조합을 혼자와 둘이서 봇으로 끝까지 배달해 본다(5분쯤).
+규칙 250가지쯤을 확인하고, 언덕 마을 보통맛에서 468가지 조합을 혼자와 둘이서 봇으로 끝까지 배달해 본다(5분쯤).
 다른 동네와 난이도는 이렇게 고른다. 전부 돌리면 한두 시간 걸린다.
 
 ```bash

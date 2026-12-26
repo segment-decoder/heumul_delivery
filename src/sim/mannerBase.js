@@ -10,6 +10,8 @@ export class Manner {
   walk() { return 1; }       // 든 사람 걸음 배수
   get slack() { return 0; }  // 버릇 때문에 팔이 끌려가는 동안에는 이만큼 더 늘어나도 안 놓친다
   tough() { return 0; }      // 버릇 때문에 바닥에 닿는 것까지는 받쳐 준다 (dir: 부딪힌 방향)
+  least() { return 0; }      // 버릇으로 부딪혔으면 적어도 이만큼은 센 것으로 친다
+  most() { return 99; }      // 버릇 때문에 다치는 것은 한 번에 이만큼까지만
   tick() {}                  // 1/60초마다
   sub() {}                   // 물리 서브스텝마다 (손힘을 준 다음)
   released() {}              // 누가 손을 놓았다

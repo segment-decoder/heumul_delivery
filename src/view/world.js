@@ -88,6 +88,14 @@ export class World {
       case 'peek': cg?.habit?.event(e, g); cg?.kick(-1.2, { x: 0, y: 1, z: 0 }); break;
       case 'caught': cg?.habit?.event(e, g); cg?.kick(3, { x: 0, y: 1, z: 0 }); this.fx.drops(_v.set(e.pos.x, e.pos.y + 1.2, e.pos.z), 7, 1, [0.75, 0.9, 1]); break;
       case 'bow': cg?.habit?.event(e, g); cg?.kick(2.4, { x: 0, y: 1, z: 0 }); this.fx.dust(_v.set(e.pos.x + e.dir.x, e.pos.y - 0.7, e.pos.z + e.dir.z), 7, 1); for (const i of e.hits) { const p = g.players.find((q) => q.idx === i); this.char(i)?.squashHit(8); this.char(i)?.gasp(0.6); if (p) this.fx.spark(_v.set(p.pos.x, p.pos.y + 0.5, p.pos.z), 10, [1, 0.88, 0.4], 1.1); } break;
+      case 'beat': cg?.habit?.event(e, g); cg?.kick(e.n ? 1.4 + 0.7 * e.n : 1.1, { x: 0, y: 1, z: 0 }); for (const p of g.players) if (p.state === 'walk') this.char(p.idx)?.squashHit(e.n ? 1.6 + 0.8 * e.n : 1.1); break; // 흐물이들도 박자를 탄다
+      case 'drop': cg?.habit?.event(e, g); cg?.kick(-5, { x: 0, y: 1, z: 0 }); this.fx.dust(_v.set(e.pos.x, e.pos.y - 0.7, e.pos.z), 10, 1.4); for (const c of [[1, 0.42, 0.68], [1, 0.84, 0.25], [0.3, 0.85, 0.5]]) this.fx.spark(_v.copy(e.pos), 9, c, 1.5); break;
+      case 'danced': cg?.habit?.event(e, g); for (const i of e.hit) this.char(i)?.squashHit(-3.6); for (const i of e.miss) this.char(i)?.gasp(0.7); if (e.miss.length) this.rig.shake(0.3); break;
+      case 'beatOff': case 'chargeOff': cg?.habit?.event(e, g); break;
+      case 'dare': cg?.habit?.event(e, g); cg?.kick(2.2, { x: 0, y: 1, z: 0 }); break;
+      case 'charge': cg?.habit?.event(e, g); cg?.kick(-3, { x: 0, y: 1, z: 0 }); this.rig.shake(0.18); this.fx.dust(_v.set(e.pos.x - e.dir.x, e.pos.y - 0.7, e.pos.z - e.dir.z), 12, 1.6); break;
+      case 'crash': cg?.habit?.event(e, g); cg?.kick(6, { x: e.dir.x, y: 0, z: e.dir.z }); this.rig.shake(0.35 + Math.min(0.4, e.v * 0.06)); this.fx.dust(_v.set(e.pos.x + e.dir.x * 0.9, e.pos.y, e.pos.z + e.dir.z * 0.9), 14, 1.7); this.fx.spark(_v.set(e.pos.x + e.dir.x * 0.8, e.pos.y + 0.5, e.pos.z + e.dir.z * 0.8), 18, [1, 0.88, 0.4], 1.5); for (const p of g.players) if (p.grips) this.char(p.idx)?.squashHit(6); break;
+      case 'calmed': cg?.habit?.event(e, g); if (e.told) { cg?.kick(-1.5, { x: 0, y: 1, z: 0 }); this.fx.drops(_v.set(e.pos.x, e.pos.y + 1.2, e.pos.z), 6, 0.9, [0.75, 0.9, 1]); } break;
       case 'twirl': cg?.habit?.event(e, g); cg?.kick(-2.4, { x: 0, y: 1, z: 0 }); break;
       case 'gateHit': case 'gateShut': this.gate.shake = e.t === 'gateHit' ? 1 : 0.4; if (e.t === 'gateHit') this.rig.shake(0.35); break;
       case 'playerFall': case 'bubble': this.char(e.p)?.gasp(e.t === 'bubble' ? 0.9 : 2); break;

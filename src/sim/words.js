@@ -15,6 +15,8 @@ export const ADVERBS = [
   { id: 'politely', ko: '정중하게', s: 1.2, lv: 2, how: 'bow', odd: 'slippery', tip: '멈출 때마다 절해요. 앞이 트인 데서 멈춰요!' },
   { id: 'gracefully', ko: '우아하게', s: 1.2, lv: 2, how: 'twirl', odd: 'flopping', tip: '확 틀면 빙글 돌아요. 멈췄다가 틀어요!' },
   { id: 'slyly', ko: '은근슬쩍', s: 1.2, lv: 2, how: 'sneak', odd: 'floaty', tip: '곧장 가면 옆으로 새요. 눈 반대쪽으로 당겨요!' },
+  { id: 'excitedly', ko: '신나게', s: 1.2, lv: 2, how: 'dance', odd: 'heavy', tip: '하나, 둘, 셋에 맞춰 같이 뛰어요!' },
+  { id: 'bravely', ko: '용감하게', s: 1.2, lv: 2, how: 'charge', odd: 'fragile', tip: '앞이 막히면 들이받아요. 미리 멈춰요!' },
 ];
 
 export const ADJECTIVES = [

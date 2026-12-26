@@ -1,19 +1,21 @@
 // 부사의 버릇을 눈에 보이게 하는 소품. 뒤에서도 옆에서도 보이고, 해 보기 전에 무슨 일이 날지 짐작이 가야 한다.
 //   빠르게: 체크무늬 깃발 / 힘차게: 양옆의 로켓 / 거세게: 용수철 권투 장갑 / 느긋하게: 파라솔
 //   정중하게: 지팡이 신사 / 우아하게: 발레 치마 / 은근슬쩍: 복면 쓴 눈 (poise.js)
+//   신나게: 카세트 / 용감하게: 기사 투구와 창 (spirit.js)
 // 규칙은 src/sim/manner.js에 있고, 여기는 그 사건(launch, punch, yawn, restOn, restOff)을 받아 그리기만 한다.
 import * as T from '../../vendor/three.module.js';
 import { Geo } from './geo.js';
 import { propMaterial } from './materials.js';
 import { canvasTex, withUv } from './props.js';
 import { Gentleman, Peepers, Tutu } from './poise.js';
+import { Boombox, Knight } from './spirit.js';
 import { SPOT, flank, poleAt } from './spots.js';
 import { Trait, many, mesh } from './traits.js';
 
 const V = (...a) => new T.Vector3(...a), UP = V(0, 1, 0), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const _v = V(), _w = V(), _x = V(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _m = new T.Matrix4(), _s = V(), WHITE = [1, 1, 1];
 export function makeHabit(view, combo) {
-  const Kind = { fast: Flag, throw: Rockets, punch: Gloves, rest: Parasol, bow: Gentleman, twirl: Tutu, sneak: Peepers }[combo.adv.how]; return Kind ? new Kind(view, null, combo.adv.lv, SPOT[combo.noun.id]) : null;
+  const Kind = { fast: Flag, throw: Rockets, punch: Gloves, rest: Parasol, bow: Gentleman, twirl: Tutu, sneak: Peepers, dance: Boombox, charge: Knight }[combo.adv.how]; return Kind ? new Kind(view, null, combo.adv.lv, SPOT[combo.noun.id]) : null;
 }
 // ── 빠르게: 깃대에 매단 체크무늬 깃발. 달리면 쫙 펴진다 ────────
 // 카메라가 늘 뒤에서 따라오므로 바람 방향 그대로 두면 천이 날로만 보인다. 그래서 화면 옆쪽으로 많이 기울여 펄럭인다

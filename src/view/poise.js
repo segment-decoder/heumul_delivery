@@ -12,8 +12,8 @@ const ball = (r, n = 16, sq = 1) => Array.from({ length: n + 1 }, (_, i) => [Mat
 const show = (m) => { m.matrixWorldNeedsUpdate = true; };
 
 // 물건에 꽂은 막대. 꼭대기에 얹은 것은 늘 카메라 쪽을 보고, 물건이 누워도 막대는 위로 선다 (누운 채 끌고 가면 소품이 화면 밖으로 나가 버렸다)
-class Post extends Trait {
-  post(g, extra) { this.pole = this.put(mesh(g.build(), propMaterial({}))); this.base = poleAt(this.at, 0.06); this.mid = new T.Matrix4().makeTranslation(0, this.at.y, 0); this.extra = extra; this.cam = V(); this.root = V(); this.dir = V(0, 1, 0); this.len = this.at.h; }
+export class Post extends Trait {
+  post(g, extra) { this.pole = this.put(mesh(g.build(), propMaterial({}))); this.base = poleAt(this.at, 0.06); this.mid = new T.Matrix4().makeTranslation(0, this.at.y, 0); this.extra = extra; this.cam = V(); this.root = V(); this.dir = V(0, 1, 0); this.tip = V(); this.len = this.at.h; }
   // 뿌리(root)·방향(dir)·길이(len). 누울수록 뿌리는 몸통 가운데로 옮긴다. lean: 앞(to)으로 숙이는 각도, sway: 화면 오른쪽으로 갸웃하는 각도
   stand(M, lean = 0, to = null, sway = 0) {
     this.stick(this.base, _m, M); this.root.setFromMatrixPosition(_m); this.dir.setFromMatrixColumn(_m, 1).normalize(); const t = clamp((0.9 - this.dir.y) / 0.45, 0, 1), k = t * t * (3 - 2 * t); this.stick(this.mid, _m, M); this.root.lerp(_v.setFromMatrixPosition(_m), k); this.len = this.at.h + (1.45 - this.at.h) * k;
@@ -23,10 +23,10 @@ class Post extends Trait {
     this.time += dt; this.stand(this.now()); this.pk = this.k; const h = this.len + this.extra, r = this.root, d = this.dir, up = clamp(world.room({ x: r.x, y: r.y, z: r.z }, { x: d.x, y: d.y, z: d.z }, h) / h, 0.12, 1); this.k = up < this.k ? up : this.k + (up - this.k) * (1 - Math.exp(-dt * 12)); // 문틀에 닿으면 눌린다
     this.cam.copy(world.stage.cam.position); this.right = _x.setFromMatrixColumn(world.stage.cam.matrixWorld, 0).setY(0).normalize().clone();
   }
-  // 막대를 그리고 꼭대기 자리(_w)와 기울기(_q)를 구한다
+  // 막대를 그리고 꼭대기 자리(_w, this.tip)와 기울기(_q)를 구한다
   top(al, lean, to, sway) {
     this.stand(undefined, lean, to, sway); const k = this.pk + (this.k - this.pk) * al, z = Math.cbrt(Math.max(0.02, this.view.u.uDef.value.determinant())), L = this.len * k; _q.setFromUnitVectors(UP, this.dir); this.pole.matrix.compose(this.root, _q, _s.set(z, L / this.at.h, z)); show(this.pole);
-    _w.copy(this.root).addScaledVector(this.dir, L); return z;
+    _w.copy(this.root).addScaledVector(this.dir, L); this.tip.copy(_w); return z;
   }
   loose() { return [{ m: [this.pole], mid: this.at.h * 0.4, rest: 0.05, lay: V(0, 0, 1) }]; }
 }
