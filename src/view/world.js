@@ -11,6 +11,7 @@ import { CargoView } from './cargoView.js';
 import { Particles, Debris, Crown } from './fx.js';
 import { Strays } from './traits.js';
 import { CameraRig } from './camera.js';
+import { Blockers } from './blockers.js';
 import { GR } from '../sim/groups.js';
 import { levelOf } from '../sim/level.js';
 import { build as hill } from './maps/hill.js';
@@ -30,7 +31,7 @@ export class World {
     if (this.mapId === id) return; const st = this.stage, say = async (k) => { onStep?.(k); await new Promise((r) => setTimeout(r)); }; await say(0.02);
     this.dropGame(); if (this.mapG) { this.map.free?.(); drop(this.mapG); } this.mapId = id; const lv = this.lv = levelOf(id), th = this.theme = applyTheme(id, st), G = this.mapG = new T.Group(); st.bakeSky(th.sky); st.scene.add(G);
     U.uLv.value = 0; U.uMirOn.value = 0; st.mirror = null; this.map = await BUILD[id]({ stage: st, G, say, lv, theme: th });
-    await say(0.8); st.bakeStaticShadow(this.map.statics, ...th.shadow); this.pad = new PadView(G, lv.pad); this.customer = new CustomerView(G, lv.house, this.map.customer); this.rig.snap = true; await say(0.95);
+    this.solid = new Blockers(G, lv); await say(0.8); st.bakeStaticShadow(this.map.statics, ...th.shadow); this.pad = new PadView(G, lv.pad); this.customer = new CustomerView(G, lv.house, this.map.customer); this.rig.snap = true; await say(0.95);
   }
   dropGame() { if (this.gameG) drop(this.gameG); this.gameG = null; this.views = []; this.viewKey = null; }
   makeBeam() { // 희귀 조합 금빛 조명 줄기
@@ -120,12 +121,20 @@ export class World {
   // 땀방울: 머리 옆으로 톡톡 튄다
   sweat(c, k) { c.headPos(1, _v); const s = Math.random() < 0.5 ? -1 : 1, h = c.st.hyaw; this.fx.add({ p: V(_v.x + Math.cos(h) * 0.27 * s, _v.y - 0.12, _v.z - Math.sin(h) * 0.27 * s), v: V(Math.cos(h) * s * (0.7 + Math.random() * 0.6), 1.3 + Math.random() * 0.9 + k * 0.5, -Math.sin(h) * s * (0.7 + Math.random() * 0.6)), g: 9, drag: 0.4, life: 0.55 + Math.random() * 0.2, s0: 0.05 + 0.03 * k, s1: 0.03, kind: 0, c: [0.72, 0.92, 1.1] }); }
   names(i) { return this.char(i); }
+  // 카메라가 자리를 고를 때 쓰는 눈: ray = 벽까지 (1이면 안 막힘), see = 물건에 안 가리고 보이는가
+  // 카메라가 묻는 것. ray: (x,y,z)에서 (a,b,c)만큼 가는 동안 벽이나 큰 그림이 막는 데까지(0~1, 안 막히면 1), see: 두 점 사이를 배달 물건이 안 가리나
+  sight() {
+    return (this._sight ||= {
+      ray: (x, y, z, a, b, c) => { const g = this.game, t = g.world.castRay(new g.R.Ray({ x, y, z }, { x: a, y: b, z: c }), 1, true, undefined, GR.worldRay)?.timeOfImpact ?? 1; return t < 1 ? t : this.solid?.hit(x, y, z, a, b, c) ? 0.5 : 1; },
+      see: (x, y, z, a, b, c) => { const g = this.game; return !g.world.castRay(new g.R.Ray({ x, y, z }, { x: a - x, y: b - y, z: c - z }), 0.985, true, undefined, GR.cargoRay); },
+    });
+  }
   render(al, rdt, simDt, water) {
     const g = this.game, st = this.stage; U.uTime.value = water; U.uIndoor.value = this.light; U.uGold.value = this.gold; this.beam.visible = this.gold > 0.02; this.beam.material.uniforms.k.value = this.gold;
     for (const v of this.views) v.render(al, water, g, this); this.map.render?.(water, rdt, this, g); this.slot.render(this.gold > 0.5); this.pad.render(g.phase === 'carry' ? g.padT / 3 : 0, water); this.customer.render(); for (const c of this.chars) c.render(al); this.debris.render(al); this.strays.render(al);
     const cg = this.cargo; if (cg) { if (this.customer.on && this.customer.pull !== undefined) { const off = _v.copy(this.customer.item || this.customer.from).sub(this.customer.from); cg.u.uOff.value.copy(off); const s = 1 - 0.62 * clamp(this.customer.pull * 1.5 - 0.1, 0, 1); cg.group.visible = !this.customer.taken; cg.render(al); cg.u.uDef.value.multiplyScalar(s); } else cg.render(al); cg.u.uGlow.value = this.gold * (g.combo?.rare ? 0.22 : 0); cg.trait.render(al); cg.habit?.render(al); }
-    const P = g.players.map((p) => { const c = this.char(p.idx), a = c.prev[1].p, b = c.cur[1].p; return { idx: p.idx, state: p.float ? 'float' : p.state, vel: p.vel, s: p.s ?? 0, pos: V(a.x + (b.x - a.x) * al, p.float ? p.float.y - 0.18 : a.y + (b.y - a.y) * al, a.z + (b.z - a.z) * al) }; }); let cp = null; if (cg) { cp = V().copy(cg.prev[0].p).lerp(cg.cur[0].p, al); cp.y += 0.7; this.lastCargo = cp.clone(); }
-    this.rig.update(rdt, { lv: g.lv, phase: g.phase === 'receipt' ? 'ending' : g.phase, cargo: cp, lastCargo: this.lastCargo || V(0, 13, 6), players: P, aspect: st.w / st.h, mode: this.mode, tall: g.combo?.noun.id === 'giraffe' ? 3 : 0, cine: this.cine, tut: this.board.floor[0].m.visible, rush: g.phase === 'carry' ? this.cargo?.habit?.rush || 0 : 0, scene: g.scene, paper: g.phase === 'receipt', phaseT: g.phaseT, lead: g.together.lead });
+    const P = g.players.map((p) => { const c = this.char(p.idx), a = c.prev[1].p, b = c.cur[1].p; return { idx: p.idx, state: p.float ? 'float' : p.state, vel: p.vel, s: p.s ?? 0, grips: !!p.grips, pos: V(a.x + (b.x - a.x) * al, p.float ? p.float.y - 0.18 : a.y + (b.y - a.y) * al, a.z + (b.z - a.z) * al) }; }); let cp = null; if (cg) { cp = V().copy(cg.prev[0].p).lerp(cg.cur[0].p, al); cp.y += 0.7; this.lastCargo = cp.clone(); }
+    this.rig.update(rdt, { lv: g.lv, phase: g.phase === 'receipt' ? 'ending' : g.phase, cargo: cp, lastCargo: this.lastCargo || V(0, 13, 6), players: P, aspect: st.w / st.h, mode: this.mode, tall: g.combo?.noun.id === 'giraffe' ? 3 : 0, cine: this.cine, tut: this.board.floor[0].m.visible, rush: g.phase === 'carry' ? this.cargo?.habit?.rush || 0 : 0, scene: g.scene, paper: g.phase === 'receipt', phaseT: g.phaseT, lead: g.together.lead, ...this.sight() });
     if (g.scene?.beat) for (const p of g.players) if (p.wet && this.char(p.idx) && ((this.drip ||= [])[p.idx] = (this.drip[p.idx] || 0) - rdt) < 0) { this.drip[p.idx] = 0.045; this.char(p.idx).headPos(1, _v); const a = Math.random() * 6.28; _v.x += Math.cos(a) * 0.3; _v.z += Math.sin(a) * 0.3; _v.y -= 0.35 + Math.random() * 0.6; this.fx.drops(_v, 1, 0.35, [0.8, 0.94, 1], -0.2); } // 물에 빠졌던 친구는 물을 뚝뚝 흘린다
     if (g.scene?.beat && this.debris.L.length) for (const p of P) if (p.state !== 'gone') this.debris.clearView(st.cam.position, p.pos, rdt);
     const sc = g.scene?.beat ? P.filter((p) => g.scene.star?.some((q) => q.idx === p.idx)) : [], star = sc.length ? sc.reduce((a, p) => a.addScaledVector(p.pos, 1 / sc.length), V()) : null;

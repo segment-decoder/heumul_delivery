@@ -54,6 +54,7 @@ npm start
 | 피해량·판정·한 판의 흐름 | `src/sim/game.js` |
 | 흩어졌을 때 누구를 따라가고 언제 비눗방울이 오는지 | `src/sim/together.js` |
 | 둘 중 한 명만 들 때 몇 초 버티고 어떻게 놓치는지 | `src/sim/strain.js` 의 `STRAIN` |
+| 큰 물건을 들 때 카메라가 얼마나 비켜 서고 올라가는지 | `src/view/camera.js` 의 `SIDE` |
 | 두고 온 물건이 부르는 말풍선 | `src/ui/beckon.js`, 대사는 `src/ui/lines.js` |
 | 물건 모양의 충돌체와 무게 | `src/sim/cargo.js` |
 | 범인 고르는 규칙 | `src/sim/culprit.js` |
@@ -76,6 +77,12 @@ npm test
 
 ```bash
 node tools/test-delivery.mjs 1,2 6 map=hill,snow,neon,canyon diff=0,1,2,3
+```
+
+카메라를 고쳤으면 물건이 몸과 앞길을 얼마나 가리는지 잰다(1분쯤).
+
+```bash
+node tools/probe-camera.mjs 1,2
 ```
 
 ## 라이선스

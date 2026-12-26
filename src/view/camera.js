@@ -2,8 +2,18 @@
 import * as T from '../../vendor/three.module.js';
 
 const V = (...a) => new T.Vector3(...a), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sst = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// 비켜 보기: 든 물건이 몸을 가리면 옆으로 돌고, 앞길만 가리면 위로 올라가서 본다. 누르는 방향은 그대로 길 방향이다.
+// 몸이 잘 보이는데 길 때문에 옆으로 돌면 길이 비스듬해져서 오히려 나쁘다 (눈가림 비평 두 번 모두 그랬다)
+const SIDE = {
+  spots: [[0, 0], [0.5, 0], [-0.5, 0], [1, 0], [-1, 0], [0, 0.5], [0.5, 0.5], [-0.5, 0.5], [1, 0.5], [-1, 0.5], [0, 1], [0.5, 1], [-0.5, 1], [1, 1], [-1, 1]], // 후보 자리: [옆으로 -1~1, 위로 0~1]
+  turn: 0.38,        // 옆으로 가장 많이 도는 각도 (라디안). 더 돌면 앞으로 눌러도 화면에서 비스듬히 걷는다
+  lift: [0.6, 4.2],  // 들고 있을 때 더 올라가는 높이: 보통, 위에서 볼 때 (m)
+  body: 2.4, road: 1.8, wall: 3, edge: 1.2, turned: 1.1, idle: 5, up: 0.5, // 몸이 가림, 앞길이 가림, 벽이 막음, 화면 가장자리로 지붕이나 간판이 밀고 들어옴, 옆으로 돎(많이 돌수록 더. 몸이 다 보이면 idle), 위로 감: 클수록 싫어한다
+  better: 0.8, rise: 0.25, // 이만큼 더 나아야 옆으로, 위아래로 자리를 옮긴다 (왔다 갔다 하지 않게)
+  look: 0.2, stay: 0.8, flip: 9, // 다시 살피는 간격, 옮긴 뒤 머무는 시간, 반대쪽으로 넘어가기 전 기다리는 시간 (초)
+};
 export class CameraRig {
-  constructor(cam) { this.cam = cam; this.pos = V(0, 16, 13); this.look = V(0, 13, 2); this.pv = V(); this.lv = V(); this.fov = 44; this.trauma = 0; this.t = 0; this.dir = V(0, 0, -1); this.focus = V(); this.snap = true; }
+  constructor(cam) { this.cam = cam; this.pos = V(0, 16, 13); this.look = V(0, 13, 2); this.pv = V(); this.lv = V(); this.fov = 44; this.trauma = 0; this.t = 0; this.dir = V(0, 0, -1); this.focus = V(); this.snap = true; this.side = this.sideV = this.lift = this.liftV = 0; this.want = SIDE.spots[0]; this.sign = 0; this.lookT = this.flipT = 0; }
   shake(k) { this.trauma = Math.min(1, this.trauma + k); }
   // 누구를 화면에 담을지. 모여 있으면 물건과 사람을 다 같이, 흩어지면 앞장선 사람(sim/together.js)을 따라간다
   _party(o, act) {
@@ -12,7 +22,7 @@ export class CameraRig {
     if (o.phase !== 'carry' || !L) { pts.push({ p: c, w: 1.4 }); for (const p of act) pts.push({ p: p.pos, w: 1 }); }
     else {
       const away = L.pos.distanceTo(c), wc = 1 - sst(6.5, 9.5, away); if (wc > 0) pts.push({ p: c, w: 1.4 * wc });
-      for (const p of act) { const w = p === L ? 1 : p.state === 'bubble' ? 0 : p.s > L.s ? 1 - sst(8.5, 11.5, Math.max(p.pos.distanceTo(L.pos), p.s - L.s)) : 1 - sst(10, 13, p.pos.distanceTo(L.pos)); /* 앞질러 모퉁이를 돈 친구까지 담으려다 바위 속에 들어가지 않게, 앞은 길 따라 잰 거리로 놓아준다 */ if (w > 0) pts.push({ p: p.pos, w, who: 1, v: p.vel }); }
+      for (const p of act) { const left = p === L ? 0 : sst(0.8, -0.8, L.pos.z) * sst(-0.4, 0.8, p.pos.z) * sst(2.5, 4.5, p.pos.distanceTo(L.pos)); /* 든 사람은 문밖, 이 사람은 창고 안: 둘 다 담으려다 간판만 보인다 */ const w = p === L ? 1 : (1 - left) * ( p.state === 'bubble' ? 0 : p.s > L.s ? 1 - sst(8.5, 11.5, Math.max(p.pos.distanceTo(L.pos), p.s - L.s)) : 1 - sst(10, 13, p.pos.distanceTo(L.pos))); /* 앞질러 모퉁이를 돈 친구까지 담으려다 바위 속에 들어가지 않게, 앞은 길 따라 잰 거리로 놓아준다 */ if (w > 0) pts.push({ p: p.pos, w, who: 1, v: p.vel }); }
     }
     const fo = V(); let sum = 0, r = 0; for (const q of pts) { fo.addScaledVector(q.p, q.w); sum += q.w; } fo.multiplyScalar(1 / sum);
     if (L && o.phase === 'carry' && act.length === 1) { const k = sst(6.5, 9.5, L.pos.distanceTo(c)) * 1.8 / Math.max(1, flat(c, L.pos)); fo.x += (c.x - L.pos.x) * k; fo.z += (c.z - L.pos.z) * k; } // 혼자 멀어지면 돌아갈 쪽을 조금 더 보여 준다
@@ -28,6 +38,28 @@ export class CameraRig {
     };
     while (D < 19 && !fits(D)) D += 0.5; if (this.snap || this.D === undefined || o.phase !== 'carry') this.D = D; this.D += (D - this.D) * (1 - Math.exp(-o.dt * (D > this.D ? 6 : 1.6))); return { D: this.D, H: high(this.D) };
   }
+  // 어디서 볼지 고른다. 후보 자리마다 몸 세 군데와 앞길 세 군데가 물건에 가리는지, 벽이 막는지 재 본다
+  _side(o, fo, act, back) {
+    const on = o.phase === 'carry' && !!o.cargo && !!o.see && act.some((p) => p.grips) && (!o.mode || o.mode === 'ok'), out = sst(2.4, -3.2, fo.z), room = on ? out : 0, rise = room * (this.snap ? 1 : sst(-0.8, -4, this.pos.z)) /* 카메라까지 문을 나온 다음에 올라간다 */, turn = SIDE.turn * (o.aspect < 1 ? 0.7 : 1), high = (u) => SIDE.lift[0] + (SIDE.lift[1] - SIDE.lift[0]) * u;
+    this.flipT = Math.max(0, this.flipT - o.dt); this.lookT -= o.dt;
+    if (!on || out <= 0) this.want = SIDE.spots[0];
+    else if (this.lookT <= 0) {
+      this.lookT = SIDE.look; const cost = this._cost(o, fo, act, back, turn * room, (u) => high(u) * rise), now = cost(this.want); let best = this.want, low = now;
+      for (const w of SIDE.spots) { if (w === this.want || (w[0] * this.sign < 0 && this.flipT > 0)) continue; const k = cost(w) + (w[0] === this.want[0] ? SIDE.rise : SIDE.better); if (k < low) { low = k; best = w; } }
+      if (best !== this.want) { const f = Math.sign(best[0]); if (f && f !== this.sign) { this.sign = f; this.flipT = SIDE.flip; } this.want = best; this.lookT = SIDE.stay; }
+    }
+    const v = this.look.clone().sub(this.pos), off = Math.atan2(v.z * this.dir.x - v.x * this.dir.z, v.x * this.dir.x + v.z * this.dir.z), lag = this.snap ? 0 : off * Math.sign(this.want[0]) - Math.abs(this.side); // 모퉁이에서는 화면이 길보다 늦게 돈다. 그쪽으로 또 비키면 앞으로 눌러도 옆으로 걷는다
+    const side = this.want[0] * turn * room * (1 - sst(0.1, 0.4, lag)), lift = high(this.want[1]) * rise; if (this.snap) { this.side = side; this.lift = lift; this.sideV = this.liftV = 0; return; }
+    const h = Math.min(0.05, o.dt); this.sideV += ((side - this.side) * 3.4 - this.sideV * 3.7) * h; this.side += this.sideV * h; this.liftV += ((lift - this.lift) * 3.4 - this.liftV * 3.7) * h; this.lift += this.liftV * h;
+  }
+  _cost(o, fo, act, back, turn, high) {
+    const s = o.lv.project(o.cargo.x, o.cargo.z).s, walk = act.filter((p) => p.state === 'walk'), body = walk.flatMap((p) => [0.55, 0.1, -0.35].map((h) => [p.pos.x, p.pos.y + h, p.pos.z])), wall = [[fo.x, fo.y + 0.5, fo.z], ...walk.map((p) => [p.pos.x, p.pos.y + 0.55, p.pos.z])];
+    const road = [2.5, 3.5, 4.5].map((u) => { const a = o.lv.at(Math.min(o.lv.len, s + u), {}); return [a.x, a.y + 0.15, a.z]; }), part = (L, bad) => (L.length ? L.filter(bad).length / L.length : 0);
+    const rim = [[-4.2, -1], [4.2, -1], [-4.2, 1], [4.2, 1]]; // 화면 네 귀퉁이: 눈에서 [옆, 위]로 가는 길의 앞쪽 절반이 막히는지 본다
+    const at = (f, u) => this._eye(fo, f * turn, back.D, back.H + high(u)), dark = (e) => (q) => !o.see(e.x, e.y, e.z, ...q), turned = body.some(dark(at(0, 0))) ? SIDE.turned : SIDE.idle;
+    return ([f, u]) => { const px = -this.dir.z, pz = this.dir.x, e = at(f, u), hid = dark(e); return SIDE.body * part(body, hid) + SIDE.road * part(road, hid) + SIDE.wall * part(wall, (q) => o.ray(...q, e.x - q[0], e.y - q[1], e.z - q[2]) < 1) + SIDE.edge * part(rim, (q) => { const w = [fo.x + (q[0] * px) - e.x, fo.y + q[1] - e.y, fo.z + (q[0] * pz) - e.z].map((v) => v * 0.55); return o.ray(e.x, e.y, e.z, ...w) < 1; }) + turned * f * f + SIDE.up * u; };
+  }
+  _eye(fo, turn, D, H) { const d = this.dir, c = Math.cos(turn), s = Math.sin(turn); return V(fo.x - D * (d.x * c - d.z * s), fo.y + H, fo.z - D * (d.z * c + d.x * s)); }
   _aim(o) { // 상황별 목표
     const { phase, players, aspect } = o, tall = aspect < 1 ? 1 : 0; let P = V(), A = V(), F = 44;
     if (phase === 'ready' && o.tut) { P.set(0.3, 17.9, 14.4); A.set(0.3, 12.7, 4.9); F = tall ? 82 : 64; if (tall) { P.set(0.3, 18.1, 14.4); A.set(0.3, 11.2, 4.4); } }
@@ -38,7 +70,7 @@ export class CameraRig {
       const lv = o.lv, s = lv.project(fo.x, fo.z).s, a = lv.at(s - 1.2, {}), b = lv.at(s + 3.6, {}); const d = V(b.x - a.x, 0, b.z - a.z); if (d.lengthSq() > 0.01) d.normalize(); else d.copy(this.dir); if (!this.dirT) this.dirT = d.clone(); this.dirT.copy(d);
       const tallItem = o.tall || 0, inside = sst(-3.5, 1.5, fo.z); this.dir.lerp(this.dirT, this.snap ? 1 : 1 - Math.exp(-o.dt * 2.1)).normalize();
       F = tall ? 60 : 46; const back = this._back(pts, fo, clamp(7.4 + Math.max(0, r - 2) * 1.15 + tallItem * 0.55 + tall * 3.5, 7.4, 17), F, o, tall);
-      P.copy(fo).addScaledVector(this.dir, -back.D); P.y = fo.y + back.H; A.copy(fo).addScaledVector(this.dir, 1.6); A.y = fo.y + 0.25 + tallItem * 0.42 - tall * 1.5;
+      this._side(o, fo, act, back); P.copy(this._eye(fo, this.side, back.D, back.H + this.lift)); A.copy(fo).addScaledVector(this.dir, 1.6 - Math.abs(this.side) * 0.9); A.y = fo.y + 0.25 + tallItem * 0.42 - tall * 1.5;
       if (inside > 0) { P.z = Math.min(P.z, 14.4); P.y = Math.min(P.y, 18.6); P.x = clamp(P.x, -5.6, 5.6); }
       // 창고 문을 지날 때는 카메라도 문틀 아래로 몸을 낮춘다 (간판을 뚫고 지나가지 않게)
       const dk = sst(10.2, 6.2, P.z) * sst(-2.6, -0.9, P.z); if (Math.abs(fo.x) < 6 && dk > 0) { P.y += (Math.min(P.y, 14.2 + clamp(P.z - 4, 0, 6) * 0.14) - P.y) * dk; P.x += (clamp(P.x, -0.7, 0.7) - P.x) * dk; A.y += (Math.max(A.y, 13.1) - A.y) * dk * 0.75; }
@@ -66,9 +98,9 @@ export class CameraRig {
       }
       A.set(M.x + rx * off, M.y + 0.24 + clamp(dy, -1, 1) * 0.32 - tall * 0.5, M.z + rz * off); const ce = 1 / Math.hypot(1, sc.el); P.copy(A).addScaledVector(d, D * ce); P.y = M.y + 0.24 + D * ce * sc.el + tall * 0.1;
     } else if (sc.kind !== 'break') {
-      const M = V(), I = o.lastCargo; if (act.length) for (const p of act) M.addScaledVector(p.pos, 1 / act.length); else M.set(I.x - d.x * 2.5, (this.fallY ??= I.y + 2), I.z - d.z * 2.5); if (act.length) this.fallY = M.y;
+      act = act.filter((p) => sc.shown.some((q) => q.idx === p.idx)); /* 곁에 아무도 안 남았으면 떨어지는 물건을 본다 */ const M = V(), I = o.lastCargo; if (act.length) for (const p of act) M.addScaledVector(p.pos, 1 / act.length); else M.set(I.x - d.x * 2.5, (this.fallY ??= I.y + 2), I.z - d.z * 2.5); if (act.length) this.fallY = M.y;
       const up = sc.kind === 'ascend', D = Math.min((up ? 7.6 : 7.4) + tall * 1.2, Math.max(3.2, (sc.free ?? 9) * 0.92)); const ce = 1 / Math.hypot(1, sc.el); P.copy(M).addScaledVector(d, D * ce); P.y = M.y + 0.4 + D * ce * sc.el; P.copy(this.fallP ??= P.clone()); // 사람이 떨어져도 카메라는 제자리에서 고개만 돌린다 (따라 내려가면 벽에 박힌다)
-      const ang = (q, h) => Math.atan2(q.y + h - P.y, Math.max(1.2, Math.hypot(q.x - P.x, q.z - P.z))), am = ang(M, 0.45), ai = ang(I, up ? 0.9 + (o.tall ? 1.6 : 0) : 0), sp = Math.abs(am - ai) * 57.3; F = clamp(sp + 20, 46, 72 + tall * 8); const lim = (F / 2 - 9) / 57.3, c0 = clamp((am + ai) / 2, am - lim, am + lim), c = c0 + (ai - c0) * (up ? 0.85 * sst(0.4, 0.95, sc.t) : 0.45 * sst(0.1, 0.4, sc.t)); // 놀란 얼굴을 보여 준 다음에는 물건 쪽을 더 따라간다
+      const ang = (q, h) => Math.atan2(q.y + h - P.y, Math.max(1.2, Math.hypot(q.x - P.x, q.z - P.z))), am = ang(M, 0.45), ai = ang(I, up ? 0.9 + (o.tall ? 1.6 : 0) : 0), sp = Math.abs(am - ai) * 57.3; F = clamp(sp + 20, 46, 72 + tall * 8); const lim = (F / 2 - 9) / 57.3, c0 = clamp((am + ai) / 2, am - lim, am + lim), c = !act.length ? ai : c0 + (ai - c0) * (up ? 0.85 * sst(0.4, 0.95, sc.t) : 0.45 * sst(0.1, 0.4, sc.t)); // 놀란 얼굴을 보여 준 다음에는 물건 쪽을 더 따라간다
       const hx = I.x - P.x, hz = I.z - P.z, yaw = Math.atan2(M.x - P.x, M.z - P.z), dy = Math.atan2(Math.sin(Math.atan2(hx, hz) - yaw), Math.cos(Math.atan2(hx, hz) - yaw)), y2 = yaw + clamp(dy * 0.5, -0.4, 0.4); A.set(P.x + Math.sin(y2) * Math.cos(c) * 6, P.y + Math.sin(c) * 6, P.z + Math.cos(y2) * Math.cos(c) * 6);
     } else return base;
     if (this.shotK !== key) { const f = V(this.look.x - this.pos.x, 0, this.look.z - this.pos.z).normalize(); if (sc.beat || f.x * -d.x + f.z * -d.z < 0.72) { this.snap = true; } this.shotK = key; }

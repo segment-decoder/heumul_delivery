@@ -16,7 +16,9 @@ export class Blame {
     const on = g.players.filter((p) => p.state !== 'gone'); this.item = item.clone(); const pr = g.lv.project(item.x, item.z), at = g.lv.at(pr.s, {});
     // 멀리 떨어진 사람은 이 장면에 나오지 않는다. 다만 범인은 빼지 않는다
     const near = on.filter((p) => p.pos.distanceTo(item) < 9 || this.who.includes(p.idx)); this.cast = near; this.where = new Map(g.players.map((p) => [p.idx, p.pos.clone()]));
-    const back = V(-at.tx, 0, -at.tz), from = near.length ? near.map((p) => p.pos) : [item];
+    const back = V(-at.tx, 0, -at.tz), one = near.reduce((a, p) => (!a || p.pos.distanceTo(item) < a.pos.distanceTo(item) ? p : a), null);
+    // 첫 화면에는 물건 곁에 있던 사람만 담는다 (같이 떨어졌으면 아무도 없다). 멀리 있던 범인까지 담으려다 둘 사이의 벽만 보인다. 범인은 다음 장면에 끼어든다
+    this.shown = near.filter((p) => p.pos.distanceTo(one.pos) < 6); const from = this.shown.length ? this.shown.map((p) => p.pos) : [item];
     // 추락은 낭떠러지 바깥에서 마주 본다: 떨어지는 물건과 놀란 얼굴이 한 화면에 들어온다
     this.dir = kind === 'fall' ? this.front(from, null, flat(flat(V(item.x - at.x, 0, item.z - at.z)).addScaledVector(back, 0.6)), 2.8, 9, [0.36, 0.7]) : kind === 'ascend' ? this.front(from, null, back, 1.2, 8, [0.06, 0.3, 0.6, 0.9]) : back;
     for (const p of near) { p.act = 'gasp'; p.actT = 0; p.aim = this.item.clone(); }
