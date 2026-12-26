@@ -1,8 +1,8 @@
 // 소리 담당. 파일은 전부 assets/sound/이름.mp3 이고, 같은 이름으로 덮어쓰면 그대로 바뀐다.
 // (예: 진짜 비명을 녹음하면 scream0.mp3 = 1번 사람, scream1.mp3 = 2번 사람)
-const one = ['jump', 'land', 'grab', 'splat', 'stretch', 'pop', 'slap', 'hit_porc', 'hit_soft', 'hit_metal', 'hit_wet', 'hit_glass', 'crack', 'shatter', 'boing', 'flop', 'flopwind', 'creak', 'doorslam', 'gatewarn', 'gateslam', 'splash', 'lever', 'reeltick', 'lightsout', 'gold', 'print', 'tear', 'seal', 'doorbell', 'fanfare', 'dooropen', 'respawn', 'ui', 'bonk', 'birds', 'sea', 'music', 'music_snow', 'music_neon', 'music_canyon', 'amb_snow', 'amb_neon', 'amb_canyon', 'hawk', 'gustwarn', 'gust', 'snowball', 'scooter', 'horn', 'whoosh', 'swinghit', 'stompwarn', 'stomp', 'sandwarn', 'sand', 'crackle', 'crumble', 'stoneback', 'spun', 'bell', 'ride', 'clunk', 'flat', 'unflat', 'rescue', 'launch', 'punch', 'yawn', 'parasol', 'bubble', 'skid'];
+const one = ['jump', 'land', 'grab', 'splat', 'stretch', 'pop', 'slap', 'hit_porc', 'hit_soft', 'hit_metal', 'hit_wet', 'hit_glass', 'crack', 'shatter', 'boing', 'flop', 'flopwind', 'creak', 'doorslam', 'gatewarn', 'gateslam', 'splash', 'lever', 'reeltick', 'lightsout', 'gold', 'print', 'tear', 'seal', 'doorbell', 'fanfare', 'dooropen', 'respawn', 'ui', 'bonk', 'birds', 'sea', 'music', 'music_snow', 'music_neon', 'music_canyon', 'amb_snow', 'amb_neon', 'amb_canyon', 'hawk', 'gustwarn', 'gust', 'snowball', 'scooter', 'horn', 'whoosh', 'swinghit', 'stompwarn', 'stomp', 'sandwarn', 'sand', 'crackle', 'crumble', 'stoneback', 'spun', 'bell', 'ride', 'clunk', 'flat', 'unflat', 'rescue', 'launch', 'punch', 'yawn', 'parasol', 'bubble', 'skid', 'ahem', 'bow', 'twirlwarn', 'twirl', 'sneak', 'tiptoe', 'whistle'];
 const many = { step: 4, shard: 4, reel: 3, stamp: 3, pad: 3, gasp: 2, scream: 2, oof: 2, strain: 2, yay: 2 };
-const words = ['slightly', 'quite', 'quickly', 'vigorously', 'fiercely', 'leisurely', 'very', 'crazy', 'fragile', 'slippery', 'flopping', 'floaty', 'heavy', 'bouncy', 'giraffe', 'cake', 'sloth', 'fridge', 'fish', 'glass'];
+const words = ['slightly', 'quite', 'quickly', 'vigorously', 'fiercely', 'leisurely', 'politely', 'gracefully', 'slyly', 'very', 'crazy', 'fragile', 'slippery', 'flopping', 'floaty', 'heavy', 'bouncy', 'giraffe', 'cake', 'sloth', 'fridge', 'fish', 'glass'];
 export const SOUND_NAMES = [...one, ...Object.entries(many).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => k + i)), ...words.map((w) => 'say_' + w)];
 const BASE = new URL('../../assets/sound/', import.meta.url).href;
 // 되풀이하는 소리는 뒤에 같은 내용이 조금 더 붙어 있다. [시작, 길이]
@@ -79,6 +79,13 @@ export class Sound {
       case 'yawn': S.shot('yawn', { g: 0.7 * a.k, p: a.p, v: true }); break;
       case 'restOn': S.shot('parasol', { g: 0.7 * a.k, p: a.p }); break;
       case 'restOff': S.shot('parasol', { g: 0.4 * a.k, r: 1.35, p: a.p }); break;
+      case 'bowWarn': S.shot('ahem', { g: 0.75 * a.k, p: a.p, v: true }); break;
+      case 'bow': S.shot('bow', { g: 0.7 * a.k, r: R(0.95, 1.05), p: a.p }); for (const i of e.hits) vo('oof', i, { d: 0.12, g: 0.7 }); break;
+      case 'twirlWarn': S.shot('twirlwarn', { g: 0.6 * a.k, p: a.p }); break;
+      case 'twirl': S.shot('twirl', { g: 0.75 * a.k, p: a.p }); break;
+      case 'peek': S.shot('sneak', { g: 0.8 * a.k, p: a.p }); break;
+      case 'tiptoe': S.shot('tiptoe', { g: 0.55 * a.k, r: e.n % 2 ? 0.84 : 1, p: a.p }); break;
+      case 'caught': S.shot('whistle', { g: 0.6 * a.k, r: R(0.96, 1.04), p: a.p }); break;
       case 'doorOpen': S.shot('creak', { g: 0.5 * a.k, p: a.p }); break;
       case 'doorSlam': S.shot('doorslam', { g: cl(0.25 + (e.v || 2) * 0.08, 0.25, 0.8) * a.k, r: R(0.95, 1.05), p: a.p }); break;
       case 'gateWarn': { const b = S.at({ x: 9, y: 9.2, z: -31.6 }); S.shot('gatewarn', { g: 0.35 * b.k, p: b.p }); break; }

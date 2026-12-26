@@ -30,6 +30,9 @@ const ADV = {
   vigorously: { ok: ['끝까지 놓지 않은 손에 박수를', '로켓 배송인데 걸어왔습니다'], break: ['로켓 배송이 정말 로켓이었습니다', '힘은 좋았습니다. 방향이 문제였죠'], fall: ['궤도 진입에 실패했습니다'] },
   fiercely: { ok: ['맞으면서 배운 배달입니다', '판정승입니다'], break: ['케이오로 끝났습니다', '물건도 배달원도 졌습니다'], fall: ['링 밖으로 떨어졌습니다'] },
   leisurely: { ok: ['쉬엄쉬엄 왔는데 도착은 했습니다', '물건이 휴가를 마쳤습니다'], break: ['쉬는 데는 이유가 있었습니다', '오래오래 쉬게 됐습니다'], fall: ['바닥에서 계속 쉬는 중입니다'] },
+  politely: { ok: ['예의는 배달비에 없습니다', '물건이 먼저 인사드렸습니다'], break: ['이마가 바닥보다 약했습니다', '마지막까지 예의는 발랐습니다'], fall: ['절벽에도 인사드렸습니다'] },
+  gracefully: { ok: ['앙코르는 안 받습니다', '배달원이 아직도 돌고 있습니다'], break: ['무대가 좁았습니다', '착지 점수 0점입니다'], fall: ['커튼콜은 바닥에서 하겠습니다'] },
+  slyly: { ok: ['눈치 싸움에서 이겼습니다', '곧장 온 척하겠습니다'], break: ['저는 못 봤습니다', '슬쩍 깨졌습니다'], fall: ['분명히 똑바로 갔습니다', '옆길도 길입니다'] },
 };
 const OK = { 3: ['고객님이 의심하기 시작했습니다', '이게 되네', '누가 봐도 우연입니다', '흠집 하나 없음. 사람만 빼고', '이 영수증은 액자에 넣으세요'], 2: ['고객님이 금을 디자인으로 아십니다', '약간의 사용감이 있습니다', '테이프 값은 별도입니다', '살살 다루라고 전해 주세요'], 1: ['숨 쉬면 깨집니다', '도착은 했습니다. 도착만요', '고객님, 재채기 금지입니다', '문 닫는 소리에 조심하세요'] };
 export function oneLiner(res, rnd) {
@@ -41,16 +44,19 @@ export function oneLiner(res, rnd) {
 const HOW = {
   hole: '구멍에서 안 뛰었어', arm: '팔이 끝까지 늘어났어', wet: '손이 미끄러졌어', flop: '팔딱이는 바람에 놓쳤어',
   punch: '주먹에 맞고 놓쳤어', rest: '쉬는 애를 잡아끌었어',
+  bow: '절하는 이마에 받혔어', twirl: '빙글 돌다 놓쳤어', sneak: '옆으로 새는 데 딸려 갔어',
   release: '그냥 손을 놨어', knock: '부딪혀 넘어졌어', fell: '먼저 떨어졌어', flat: '밟혀서 납작해졌어',
 };
+// 끝까지 들고 있었는데도 망했으면, 그때 물건이 무슨 버릇을 부리고 있었는지
+const HELD = { bow: '절하는 걸 못 말렸어', twirl: '빙글 도는 걸 못 버텼어', sneak: '옆으로 새는 걸 못 봤어', rest: '쉬는 걸 못 깨웠어' };
 export function culpritText(res, names) {
   const c = res.culprit, how = (res.combo?.adv.how === 'throw' && c.how === 'release' ? '놓으면 날아간다니까' : HOW[c.how]) || '마지막으로 손을 놨어';
   if (c.why === 'giveup') return ['공동 포기', ''];
   if (c.why === 'gravity') return ['중력', '아무도 안 잡고 있었어'];
-  if (res.solo) return ['너', c.why === 'slip' ? how : '너밖에 없었어'];
+  if (res.solo) return ['너', c.why === 'slip' ? how : HELD[c.how] || '너밖에 없었어'];
   const n = c.who.map((i) => names[i]).join(', '), both = c.who.length > 1;
   if (c.why === 'slip') return [n, both ? '거의 동시에 손을 놨어' : how];
-  return [n, both ? '끝까지 들고 있었어' : '그때 혼자 들고 있었어'];
+  return [n, HELD[c.how] ? HELD[c.how] : both ? '끝까지 들고 있었어' : '그때 혼자 들고 있었어'];
 }
 export const mmss = (t) => `${Math.floor(t / 60)}분 ${String(Math.floor(t % 60)).padStart(2, '0')}초`;
 // 두고 가면 물건이 부르는 말. 물건마다 한마디씩, 번갈아 나온다

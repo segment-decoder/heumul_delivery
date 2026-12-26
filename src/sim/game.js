@@ -102,7 +102,7 @@ export class Game {
     this.players.forEach((p, i) => { const k = i ? -1.7 : 1.7, yaw = Math.atan2(at.tx, at.tz); p.teleport({ x: x + at.tx * k, y: fy + 0.1, z: z + at.tz * k + (i ? 0.2 : -0.2), yaw: i ? yaw : yaw + Math.PI }); });
     this.phase = 'carry'; this.phaseT = 0; this.runTime = 0; cg.active = true; cg.standY = 1; this.emit({ t: 'go' });
   }
-  _clearCargo() { if (this.cargo) { this.cargo.removeFrom(this.world); this.cargo = null; } this.manner = null; for (const p of this.players) p.grips = null; this.holders = 0; }
+  _clearCargo() { if (this.cargo) { this.cargo.removeFrom(this.world); this.cargo = null; } this.manner = null; for (const p of this.players) { p.grips = null; p.nudge = null; } this.holders = 0; }
 
   removePlayer(i) { // 중간에 나가면 남은 사람 기준으로
     if (this.players.length < 2) return;
@@ -148,7 +148,7 @@ export class Game {
         p.speedK += (k - p.speedK) * 0.2;
       }
       const f = cg.friction * (this.holders && this.dragging ? 0.22 : this.holders ? 0.7 : 1);
-      this.manner.tick(DT); if (f !== this._cf) { this._cf = f; for (const [h] of cg.colOwner) this.world.getCollider(h)?.setFriction(f); }
+      this.manner.tick(DT); this.manner.mark(); if (f !== this._cf) { this._cf = f; for (const [h] of cg.colOwner) this.world.getCollider(h)?.setFriction(f); }
     } else for (const p of this.players) p.speedK += (1 - p.speedK) * 0.2;
 
     for (let s = 0; s < SUB; s++) {
@@ -241,7 +241,7 @@ export class Game {
       cg.bounceLeft = Math.max(0.12, cg.bounceLeft * (0.52 + cg.s * 0.1)); this.emit({ t: 'bounce', v: want, pos, dir });
     }
     const safe = this.phase !== 'carry' || !cg.active || !cg.touched; // 아무도 손대기 전에는 금이 안 간다
-    let tough = cg.tough; if (cg.calm > 0) tough += cg.flopV + 1.1; if (cg.adj === 'bouncy') tough += 0.5; if (cg.flyT > 0) tough += THROW.soft; /* 로켓이 내려앉는 것까지는 받쳐 준다 */
+    let tough = cg.tough; if (cg.calm > 0) tough += cg.flopV + 1.1; if (cg.adj === 'bouncy') tough += 0.5; if (cg.flyT > 0) tough += THROW.soft; tough += this.manner?.tough(dir) || 0; /* 로켓이 내려앉는 것까지는 받쳐 준다 */
     // 손에 들려 있으면 말랑한 팔이 충격을 받아 준다. 놓쳐서 떨어뜨리면 그대로 다 맞는다.
     const held = this.holders > 0; if (held) tough += 0.75;
     const over = dv - tough, top = 52 + (cg.adj === 'fragile' ? 9 * cg.s : 0);
@@ -259,7 +259,7 @@ export class Game {
   _fail(kind, pos) {
     if (this.phase !== 'carry') return;
     const holding = this.players.filter((p) => p.grips).map((p) => p.idx); for (const p of this.players) this.together.pop(p);
-    const c = findCulprit({ kind, failT: this.time, slips: this.slips, holding });
+    const c = findCulprit({ kind, failT: this.time, slips: this.slips, holding, habit: this.manner?.blame });
     this.phase = 'ending'; this.phaseT = 0; this.streakWas = this.streak; this.streak = 0;
     this._finish({ ok: false, kind, culprit: c, state: { break: '박살', fall: '추락', ascend: '승천', giveup: '포기' }[kind] });
     const at = pos?.clone?.() || this.cargo?.center(V()); this.emit({ t: 'fail', kind, pos: at });

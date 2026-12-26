@@ -116,7 +116,8 @@ export class Player {
     const carry = this.holding, il = Math.hypot(inp.x, inp.z), k = il > 1 ? 1 / il : 1;
     let sp = P.walk * this.speedK;
     if (!this.grounded) sp = this.sink ? 0.9 : Math.max(sp, carry ? 2.75 : P.walk); // 빠진 발판을 밟으면 앞으로 못 나가고 쑥 빠진다
-    const tx = inp.x * k * sp + this.groundVel.x, tz = inp.z * k * sp + this.groundVel.z;
+    const nd = this.nudge; // 은근슬쩍 새는 물건에 끌려간다 (poise.js)
+    const tx = inp.x * k * sp + this.groundVel.x + (nd ? nd.x : 0), tz = inp.z * k * sp + this.groundVel.z + (nd ? nd.z : 0);
     let dx = (tx - v.x) / 0.07, dz = (tz - v.z) / 0.07;
     let acc = this.grounded ? (this.ice ? (carry ? 9.5 : 11) : carry ? 30 : 42) : 15; if (this.skid && carry && !(this.blown > 0) && dx * (v.x - this.groundVel.x) + dz * (v.z - this.groundVel.z) < 0) acc = Math.min(acc, il > 0.35 ? this.skid * 2.3 : this.skid); // 키를 떼면 주르륵, 반대로 밀면 조금 빨리 멈춘다. 바람까지 더 타지는 않는다
     const dl = Math.hypot(dx, dz);
@@ -257,7 +258,7 @@ export class Player {
     }
     // 팔 늘어남과 미끄러짐
     const fr = this.gripQ, slippery = cg.adj === 'slippery' ? cg.s : 0;
-    const armMax = P.armMax - (1 - fr) * 0.22 - slippery * 0.05;
+    const armMax = P.armMax - (1 - fr) * 0.22 - slippery * 0.05 + (game.manner?.slack || 0);
     this.stretch = clamp((far - 0.95) / (armMax - 0.95), 0, 2);
     if (far > armMax) this.stretchT += dt; else this.stretchT = Math.max(0, this.stretchT - dt * 2);
     // 팔딱거리는 물건: 튀는 순간 걷고 있으면 손이 헐거워진다. 멈추면 다시 고쳐 쥔다.
@@ -266,8 +267,9 @@ export class Player {
       if (this.loose >= 1) { this.loose = 0; return game.release(this, 'slip', this.looseBy); }
     }
     const limT = P.slipTime * (0.55 + 0.45 * fr);
-    if (far > P.armSnap || this.stretchT > limT) return game.release(this, 'slip', this.inHole ? 'hole' : cg.rest ? 'rest' : 'arm');
-    if (slippery || fr < 1) {
+    if (far > P.armSnap || this.stretchT > limT) return game.release(this, 'slip', this.inHole ? 'hole' : game.manner?.how || 'arm');
+    if (game.manner?.how === 'twirl') { this._pvx = this.vel.x; this._pvz = this.vel.z; } // 물건이 돌려서 생긴 흔들림은 손 탓이 아니다
+    else if (slippery || fr < 1) {
       // 급하게 당기거나 방향을 확 틀면 손이 미끄러진다
       const ax = (this.vel.x - (this._pvx ?? this.vel.x)), az = (this.vel.z - (this._pvz ?? this.vel.z));
       this._pvx = (this._pvx ?? this.vel.x) + ax * Math.min(1, dt * 6); this._pvz = (this._pvz ?? this.vel.z) + az * Math.min(1, dt * 6);

@@ -76,6 +76,15 @@ export class World {
       case 'yawn': cg?.habit?.event(e); cg?.kick(-1.6, { x: 0, y: 1, z: 0 }); break;
       case 'restOn': cg?.habit?.event(e); cg?.kick(2.2, { x: 0, y: 1, z: 0 }); this.fx.dust(_v.set(e.pos.x, e.pos.y - 0.8, e.pos.z), 6, 0.8); break;
       case 'restOff': cg?.habit?.event(e); cg?.kick(e.woke ? -3.4 : -1.8, { x: 0, y: 1, z: 0 }); break;
+      case 'bowWarn': case 'sneakOff': case 'bowOff': cg?.habit?.event(e, g); break;
+      case 'twirlWarn': cg?.habit?.event(e, g); cg?.kick(2.6, { x: 0, y: 1, z: 0 }); this.fx.spark(_v.copy(e.pos), 12, [1, 0.7, 0.88], 0.9); break;
+      case 'twirlOff': cg?.habit?.event(e, g); if (e.done && cg) { cg.kick(-2.2, { x: 0, y: 1, z: 0 }); this.fx.spark(_v.copy(cg.cur[0].p), 26, [1, 0.8, 0.9], 1.3); } break;
+      case 'sneak': { cg?.habit?.event(e, g); cg?.kick(2, { x: 0, y: 1, z: 0 }); const L = g.manner.lat, c = cg.cur[0].p; for (let i = 0; i < 3; i++) this.fx.dust(_v.set(c.x - L.x * (0.5 + i * 0.25), c.y - 0.1, c.z - L.z * (0.5 + i * 0.25)), 4, 0.8); break; }
+      case 'tiptoe': cg?.habit?.event(e, g); cg?.kick(1.6, { x: 0, y: 1, z: 0 }); break;
+      case 'peek': cg?.habit?.event(e, g); cg?.kick(-1.2, { x: 0, y: 1, z: 0 }); break;
+      case 'caught': cg?.habit?.event(e, g); cg?.kick(3, { x: 0, y: 1, z: 0 }); this.fx.drops(_v.set(e.pos.x, e.pos.y + 1.2, e.pos.z), 7, 1, [0.75, 0.9, 1]); break;
+      case 'bow': cg?.habit?.event(e, g); cg?.kick(2.4, { x: 0, y: 1, z: 0 }); this.fx.dust(_v.set(e.pos.x + e.dir.x, e.pos.y - 0.7, e.pos.z + e.dir.z), 7, 1); for (const i of e.hits) { const p = g.players.find((q) => q.idx === i); this.char(i)?.squashHit(8); this.char(i)?.gasp(0.6); if (p) this.fx.spark(_v.set(p.pos.x, p.pos.y + 0.5, p.pos.z), 10, [1, 0.88, 0.4], 1.1); } break;
+      case 'twirl': cg?.habit?.event(e, g); cg?.kick(-2.4, { x: 0, y: 1, z: 0 }); break;
       case 'gateHit': case 'gateShut': this.gate.shake = e.t === 'gateHit' ? 1 : 0.4; if (e.t === 'gateHit') this.rig.shake(0.35); break;
       case 'playerFall': case 'bubble': this.char(e.p)?.gasp(e.t === 'bubble' ? 0.9 : 2); break;
       case 'respawn': { const p = g.players.find((q) => q.idx === e.p); this.fx.spark(p.pos, 14, [0.7, 0.9, 1]); break; }

@@ -81,6 +81,7 @@ export class Bot {
     let sp = (delicate ? 0.72 : 0.95) * (this.o.speed ?? 1);
     if (cg.adj === 'slippery') sp *= cg.s > 1.6 ? 0.55 : 0.75;
     if (g.combo.adv.how === 'fast') sp *= 0.74; // 저절로 빨라지니 살살 민다
+    if (g.combo.adv.how === 'bow') for (const h of g.hazards) if (h.s1 !== undefined && h.on && cs > h.s0 - 1 && cs < h.s0 + 1.2) sp *= 0.44; // 살살 걷다 서면 절을 안 한다. 탈것 한가운데에 서기 직전에만
     if (cg.adj !== 'fragile' && this.gates.some((w) => (w.rush || (g.diff.id > 0 && cg.adj === 'slippery' && this.o.dash)) && Math.max(my.s, cs) + 1.3 > w.s0 - 1.2 && Math.min(my.s, cs) - 1 < w.s1)) sp = Math.max(sp, 0.92); // 모래 폭포 밑은 단숨에
     this.spd = sp * (cg.adj === 'flopping' ? (cg.s > 1.2 ? 0.6 : 0.8) : 1);
     if (cg.adj === 'flopping') { sp *= 0.9; if (p.loose > 0.55) this.settle = 0.5; if ((this.settle -= 1 / 60) > 0 || (cg.s > 1.2 && cg._winding && cg.flopT - cg.flopClock < 0.12)) { if (blow) out.z = clamp(dz, -1, 1); return out; } }
@@ -91,6 +92,8 @@ export class Bot {
     if (duo && other.grips) { const gap = Math.abs(my.s - L.project(other.pos.x, other.pos.z).s); if (front && other.stretch > 0.4) sp *= 0.45; if (!front && gap < 1.35 && !g.dragging) sp *= 0.6; }
     const n2 = Math.hypot(dx, dz); if (n2 > 1) { dx /= n2; dz /= n2; }
     out.x = dx * sp; out.z = dz * sp;
+    if (g.combo.adv.how === 'sneak' && g.manner.st && g.manner.t > 0.3) { const k = g.manner.lat; out.x -= k.x * 0.6; out.z -= k.z * 0.6; } // 눈이 굴러가면 반대로 당긴다
+    if (g.combo.adv.how === 'twirl') { const M = g.manner, m = Math.hypot(out.x, out.z); if (M.ran > 0.15 && m > 0.38 && out.x * M.hx + out.z * M.hz < 0.7 * m) { out.x *= 0.38 / m; out.z *= 0.38 / m; } } // 방향을 확 바꿔야 하면 살살 틀어서 안 돌게 한다
     // 문틀에 걸리면 뒤로 살짝 뺐다가 다시
     if (this.stuckT > 2.2 && this.stuckT < 2.7) { out.x *= -0.7; out.z *= -0.7; }
     if (this.stuckT > 3.2 && this.stuckT < 3.3) out.jump = true;
@@ -130,12 +133,13 @@ export class Bot {
       if (h.st === 'A' && (!carry || u < -0.05) && this.g.cargoS < h.s0 + 3 && carry) { continue; } if (h.st !== 'A' || carry) { const w = Math.abs(p.pos.z - c[2]) > 0.8 ? Math.sign(c[2] - p.pos.z) * 0.4 : 0; out.x = 0; out.z = w; this.stuckT = 0; this.gateWait = true; return; }
     }
     if (fwd < 0.05) return; const v = !carry ? 3 : g.dragging ? 1.35 : Math.min(g.cargo.adj === 'heavy' ? 1.62 : 9, 2.45 * (this.spd ?? 0.9), Math.max(0.8, 2.7 * Math.hypot(out.x, out.z)));
-    const lo0 = lo, hi0 = hi; for (const w of this.gates) {
+    const bow = g.combo.adv.how === 'bow'; const lo0 = lo, hi0 = hi; for (const w of this.gates) {
       if (carry && g.dragging && w.solo) { lo = my.s - 0.15; hi = my.s + 0.15; } else { lo = lo0; hi = hi0; } // 질질 끄는 무거운 물건은 간판이 못 밀어낸다. 사람만 틈에 맞춰 지난다
-      if (lo > w.s1 || (w.anchor && carry && g.dragging)) continue; const d = w.s0 - hi; if (d > (carry ? 1.1 : 0.8)) break; const sl = w.slack ?? 0.25; if (d < -sl) { if (hi > w.s0 + sl) continue; }
+      if (lo > w.s1 || (w.anchor && carry && g.dragging)) continue; const d = w.s0 - hi; if (d > (carry ? (bow ? 1.6 : 1.1) : 0.8)) break; const sl = w.slack ?? 0.25; if (d < -sl) { if (hi > w.s0 + sl) continue; }
       const a = Math.max(0, d) / v, b = (w.s1 - lo) / v, ok = w.ok(a, a + (b - a) * clamp(1.2 - this.waitT / 9, 0.35, 1)) && !(carry && d > 0 && g.combo.adv.how === 'rest' && g.manner.next - g.manner.t < b - 0.6 && this.waitT < 6); // 졸릴 때가 됐으면 앞에서 한숨 재우고 간다
       /* 오래 기다렸으면 조금 욕심을 낸다 */ if (this.open === w && this.gw > 0) { this.gw -= 1 / 60; continue; } if (ok) { this.open = w; this.gw = 1.2; this.waitT = 0; continue; } this.waitT += 1 / 60;
-      if (d > 0.5) { out.x *= 0.5; out.z *= 0.5; } else { const k = d < 0 ? -0.5 : 0; out.x = at.tx * k; out.z = at.tz * k; } this.gateWait = true; this.stuckT = Math.max(0, this.stuckT - 1 / 60); return;
+      if (d > 0.5) { const k = bow ? 0.42 / Math.max(0.42, Math.hypot(out.x, out.z)) : 0.5; out.x *= k; out.z *= k; } // 절하는 물건은 미리부터 살살 선다
+       else { const k = d < 0 ? -0.5 : 0; out.x = at.tx * k; out.z = at.tz * k; } this.gateWait = true; this.stuckT = Math.max(0, this.stuckT - 1 / 60); return;
     }
   }
 }

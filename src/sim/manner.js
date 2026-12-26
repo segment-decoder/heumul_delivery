@@ -1,23 +1,12 @@
 // 부사의 버릇. 살짝·꽤·엄청·미친 듯이는 성질의 세기만 정하고, 나머지 부사는 "언제 날뛰는지"를 하나씩 맡는다.
 // 새 부사를 넣을 때는 맡는 순간이 서로 겹치지 않아야 한다.
 //   빠르게: 걸을 때 / 힘차게: 놓을 때 / 거세게: 부딪힐 때 / 느긋하게: 오래 들고 있을 때
+//   정중하게: 멈출 때 / 우아하게: 확 틀 때 / 은근슬쩍: 똑바로만 갈 때 (poise.js)
+import { Manner } from './mannerBase.js';
 import { V, clamp } from './mathx.js';
+import { Bow, Sneak, Twirl } from './poise.js';
 
 const _c = V();
-export class Manner {
-  constructor(g) { this.g = g; this.on = 0; }
-  get cg() { return this.g.cargo; }
-  live() { return this.g.phase === 'carry' && !!this.cg?.touched; }
-  walk() { return 1; }      // 든 사람 걸음 배수
-  tick() {}                 // 1/60초마다
-  sub() {}                  // 물리 서브스텝마다 (손힘을 준 다음)
-  released() {}             // 누가 손을 놓았다
-  impact() {}               // 물건이 어디 부딪혔다
-  flop() {}                 // 팔딱 튀었다
-  jumped() {}               // 든 사람이 뛰었다
-  landed() {}               // 든 채로 뛰었다가 내려앉았다
-}
-
 // 빠르게: 들면 발이 저절로 빨라지고, 멈추려 해도 주르륵 밀린다
 export class Fast extends Manner {
   walk() { return FAST.k; }
@@ -63,6 +52,7 @@ export const PUNCH = { min: 1.8, r: 2.7, cd: 0.9 };
 
 // 느긋하게: 한참 들고 있으면 하품을 하고 그 자리에서 쉰다. 그동안 당기면 손이 빠진다. 뛰면 깬다 (하품할 때 뛰면 아예 안 존다)
 export class Rest extends Manner {
+  get how() { return this.on > 0 ? 'rest' : null; }
   constructor(g) { super(g); this.t = 0; this.next = REST.first; this.warn = 0; }
   tick(dt) {
     const g = this.g, cg = this.cg; if (!cg) return; if (!this.live()) { cg.rest = false; this.on = 0; return; }
@@ -85,4 +75,4 @@ export class Rest extends Manner {
 }
 export const REST = { first: 5, every: 7, woke: 4.5, warn: 1.0, dur: 2.4, pull: 1.05 };
 
-export const makeManner = (g, combo) => new ({ fast: Fast, throw: Throw, punch: Punch, rest: Rest }[combo.adv.how] || Manner)(g);
+export const makeManner = (g, combo) => new ({ fast: Fast, throw: Throw, punch: Punch, rest: Rest, bow: Bow, twirl: Twirl, sneak: Sneak }[combo.adv.how] || Manner)(g);
