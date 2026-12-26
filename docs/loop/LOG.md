@@ -97,3 +97,11 @@
 - 고친 버그: "셋"이 빠지고 "하나, 둘, 점프!"로 세고 있었다(새 시험이 잡음). 점프!를 보고 누르면 늦은 것으로 치던 폭도 0.16초 → 0.3초
 - 배운 점: 예고가 창고 문틀 뒤에서 일어나면 없는 것과 같다. 대응해야 하는 신호는 맨 앞에 그리고, 이름표와 화면 가장자리를 피하게 한다. 벌의 크기는 "평지에 서서"와 "계단을 걸으며"를 함께 재야 한다(0~100으로 벌어져 있었다)
 - 참고: [박자 판정 폭](https://dev.to/skywalker_2de7de5f97df567/building-fair-rhythm-game-judgement-windows-in-javascript-1og9), [공격 예고](https://gamedeveloper.com/design/enemy-attacks-and-telegraphing)
+
+## 13바퀴: 살살 내려놓기 (손맛, 약점 53·17)
+
+- 완성 기준: "멈춰 서서 놓으면 어떤 물건이든 금이 안 가고 제자리에 서고, 움직이다 놓으면 툭 떨어진다. 일부러 내려놓은 것은 놓친 횟수에 안 들어간다". 나무늘보·물고기는 금은 안 가지만 놓인 뒤 눕기도 한다(새 `src/sim/setdown.js`)
+- 전후(36조합 평균 깎인 체력, 꽤): 서서 2.9 → 0, 둘이 같이 11.6 → 0, 걷다 8.1 → 5.1, 뛰다 9.2 그대로. "천천히, 동시에 내려놓기"가 요령이라던 기획서와 거꾸로 돌아가고 있었다. 재는 도구 `tools/probe-drop.mjs`
+- 비평(눈가림): 네 짝 모두 새 판이 이겼다. 지적대로 몸이 물건보다 먼저 숙고, 놓기까지 0.8초 → 0.65초, 착지 먼지(살살은 낮은 고리, 툭은 굵게)를 넣었다. 그 뒤로 다시 비평받지는 않았다
+- 배운 점: 멈출 때 사람은 걷는 키와 잡기 키를 같이 뗀다. 잡기를 0.1초 먼저 떼도 "멈추려는 뜻"으로 봐줘야 억울하지 않다. 둘이 걷다 같이 놓으면 나중에 처리된 사람만 세던 것도 진짜 키로 해 보고서야 찾았다
+- 참고: [같이 나르기의 놓기 설계](https://www.seeles.ai/resources/blogs/how-to-build-coordinated-carrying-for-an-original-game-inspired-by-moving-out-with-ai), [물건 나르기 개발기](https://pandaqi.itch.io/package-party/devlog/105069/4-the-problem-of-packages), [무게 드는 연기](https://www.animationmentor.com/?p=39151)

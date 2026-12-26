@@ -27,7 +27,7 @@ export class Player {
     this.checkpoint = 0; this.maxSection = 0; this.slips = 0; this.holdTime = 0; this.speedK = 1;
     this.groundVel = V(); this.leverHold = false; this.stepPhase = 0; this.lastJumpPress = false;
     this.load = 0; this.hoverK = 0; this.impactFall = 0;
-    this.blown = 0; this.skid = 0; this.hopped = false; this.looseBy = 'flop'; this.act = this.float = this.bub = null; this.wet = false; this.actT = 0; this.leapt = false; this.inHole = false; this.sink = false; this.wedge = null; // 스스로 뛰어서 떠 있는지, 빠진 발판 자리에 있는지, 거기 걸려 매달렸는지
+    this.blown = 0; this.skid = 0; this.hopped = false; this.looseBy = 'flop'; this.act = this.float = this.bub = null; this.wet = false; this.actT = 0; this.leapt = false; this.inHole = false; this.sink = false; this.wedge = null; this.lower = null; this.low = 0; // 스스로 뛰어서 떠 있는지, 빠진 발판 자리에 있는지, 거기 걸려 매달렸는지
   }
 
   get holding() { return !!this.grips; }
@@ -200,7 +200,7 @@ export class Player {
     this.gripCenter = best.p.clone(); this.gripQ = best.o.grip;
     // 바닥에서 한 뼘 뜰 만큼 든다. 높은 데를 잡았으면 팔도 높이 올라간다.
     let low = best.p.y; for (const part of cg.parts) for (const { col } of part.cols) { const q = col.projectPoint({ x: best.p.x, y: feet - 4, z: best.p.z }, true); if (q) low = Math.min(low, q.point.y); }
-    const hg = best.p.y - feet; this.liftH = clamp(best.p.y - Math.max(low, feet - 0.5) + (cg.lift > 0 ? 0.03 : 0.42), 1.0, 1.72); void hg;
+    this.baseH = clamp(best.p.y - low, 0.05, 1.3); /* 물건이 바닥에 놓였을 때 잡은 자리의 높이: 내려놓을 때 손이 여기까지 간다 */ const hg = best.p.y - feet; this.liftH = clamp(best.p.y - Math.max(low, feet - 0.5) + (cg.lift > 0 ? 0.03 : 0.42), 1.0, 1.72); void hg;
     this.liftK = 0; // 들어 올리는 중
     const r = best.o.part.body.rotation(); _q.setFromAxisAngle(UP, this.yaw).invert();
     this.relQ = _q.clone().multiply(new Quaternion(r.x, r.y, r.z, r.w));
@@ -222,7 +222,7 @@ export class Player {
     for (const gr of this.grips) {
       const p = cg.toWorld(gr.owner, gr.local, gr.world);
       const e = this.liftK * this.liftK * (3 - 2 * this.liftK);
-      _t.copy(this.pos).addScaledVector(_f, P.reach).addScaledVector(_s, gr.side * 0.27); _t.y = feet + this.liftH * e + (1 - e) * (p.y - feet); cg.handY = _t.y;
+      _t.copy(this.pos).addScaledVector(_f, P.reach).addScaledVector(_s, gr.side * 0.27); _t.y = feet + this.liftH * e + (1 - e) * (p.y - feet) - this.low; cg.handY = _t.y;
       if (over > 1.02) _t.y = Math.min(_t.y, feet + 0.75); else if (cg.sit > 0) _t.y -= Math.max(0, _t.y - feet - 0.75) * cg.sit; // 쉴 때는 스르르 내려앉는다
       if (this.tire > 0.35) _t.y -= 0.3 * game.strain.shake(this); // 팔에 힘이 빠지면 점점 처진다
       if (this.heave > 0) { _t.y += 0.3 * this.heave; _t.x += (this.wishX * 0.25 - this.wishZ * this.heaveSide * 0.3) * this.heave; _t.z += (this.wishZ * 0.25 + this.wishX * this.heaveSide * 0.3) * this.heave; }
@@ -244,6 +244,7 @@ export class Player {
     // 손목 힘: 혼자면 물건을 거의 수평으로, 둘이면 살짝만
     const part = this.grips[0].owner.part, cen = cg.center(_a), arm = Math.hypot(cen.x - c.x, cen.z - c.z);
     if (over < 1.02 && !this.groundCargo) {
+      game.setdown.level(this, dt);
       const b = part.body, r = b.rotation(), w = b.angvel();
       const root = cg.root.body.rotation();
       _q.setFromAxisAngle(UP, this.yaw).multiply(this.relQ); // 목표

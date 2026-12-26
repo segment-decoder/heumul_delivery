@@ -50,6 +50,12 @@ export class World {
     for (const c of this.chars) c.dispose(); this.chars = game.players.map((p) => new CharacterView(p.idx, this.stage.scene, (x, z, fy) => { const r = this.castDown(x, fy + 0.55, z, 1.3); return r; })); this.setCargo(null); this.debris.clear(); this.strays.clear(); this.rig.snap = true; this.mode = null; }
   setCargo(c) { this.cargo?.dispose(); this.cargo = null; if (c) this.cargo = new CargoView(this.stage.scene, this.stage, this.game.combo, c); }
   char(i) { return this.chars.find((c) => c.idx === i); }
+  // 물건이 바닥에 닿은 자리 둘레로 먼지 고리. 크기는 놓은 사람까지의 거리로 어림한다
+  ring(o, who, n, k, out = 1) {
+    const p = this.game.players.find((q) => q.idx === who), r = p ? clamp(Math.hypot(p.pos.x - o.x, p.pos.z - o.z) - 0.35, 0.45, 1.7) : 0.8;
+    for (let i = 0; i < n; i++) { const a = (i + Math.random() * 0.5) / n * 6.283, x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r, y = this.castDown(x, (p ? p.pos.y : o.y) + 0.3, z, 2.2); if (y === null) continue;
+      this.fx.add({ p: V(x, y + 0.07, z), v: V(Math.cos(a) * 1.1 * out * k, 0.18 + 0.25 * k * out, Math.sin(a) * 1.1 * out * k), drag: 3.2, life: 0.5 + Math.random() * 0.25, s0: 0.12 * k, s1: 0.5 * k, c: [0.93, 0.89, 0.8], a: 0.55 }); }
+  }
 
   event(e, snd) {
     const g = this.game, cg = this.cargo;
@@ -64,8 +70,10 @@ export class World {
       case 'holeSlip': this.char(e.p)?.squashHit(-3.4); this.char(e.p)?.gasp(0.35); this.fx.drops(_v.set(e.pos.x, e.pos.y + 0.7, e.pos.z), 5, 0.8, this.dropCol(e.p)); break;
       case 'land': { const p = g.players.find((q) => q.idx === e.p); this.char(e.p)?.squashHit(clamp(e.v * 0.75, 0.8, 7)); if (e.v > 2 && p) this.fx.dust(_v.set(p.pos.x, p.pos.y - 0.88, p.pos.z), 5, clamp(e.v / 6, 0.5, 1.3)); break; }
       case 'grab': this.fx.drops(e.pos, 4, 0.6, this.dropCol(e.p)); break;
-      case 'release': if (e.why === 'slip') { this.char(e.p)?.recoil(); this.fx.drops(e.pos, 12, 1.1, this.dropCol(e.p)); } break;
-      case 'hit': cg?.kick(clamp(e.v * (g.combo.adj.id === 'bouncy' ? 1.0 : 0.35), 0, 5), e.dir); if (e.v > 1.7) this.fx.dust(_v.copy(e.pos), 5, clamp(e.v / 5, 0.5, 1.4)); if (e.v > 3.4) this.rig.shake(clamp(e.v * 0.035, 0, 0.3)); break;
+      case 'release': if (e.why === 'slip') { this.char(e.p)?.recoil(); this.fx.drops(e.pos, 12, 1.1, this.dropCol(e.p)); } else if (e.why === 'release' && !g.holders) this.dropped = { t: g.time, p: e.p }; break;
+      case 'lower': for (const p of g.players) if (p.grips) this.char(p.idx)?.squashHit(1.4); break;
+      case 'put': { cg?.kick(-1.5, { x: 0, y: 1, z: 0 }); this.ring(e.pos, e.who[0], 12, 0.8); for (const i of e.who) { const c = this.char(i); if (c) { c.squashHit(-2.4); if (e.dur > 0.25) c.phew = 0.6; } } break; } // 살포시: 낮은 먼지가 물건 둘레로 동그랗게 퍼지고, 굽혔던 몸을 편다
+      case 'hit': if (this.dropped && g.time - this.dropped.t < 1.2 && e.v > 1.2) { this.ring(e.pos, this.dropped.p, 14, 1.25, 1.7); this.rig.shake(0.14); this.dropped = null; } /* 툭: 굵은 먼지가 확 퍼진다 */ cg?.kick(clamp(e.v * (g.combo.adj.id === 'bouncy' ? 1.0 : 0.35), 0, 5), e.dir); if (e.v > 1.7) this.fx.dust(_v.copy(e.pos), 5, clamp(e.v / 5, 0.5, 1.4)); if (e.v > 3.4) this.rig.shake(clamp(e.v * 0.035, 0, 0.3)); break;
       case 'crack': cg?.setHp(e.hp, e.pos); this.rig.shake(clamp(0.28 + e.dmg * 0.012, 0, 0.7)); for (const c of this.chars) c.gasp(0.8); this.fx.dust(_v.copy(e.pos), 6, 0.8, [0.97, 0.95, 0.92]); this.chips(e.pos, clamp(e.dmg / 5, 2, 10)); break;
       case 'bounce': cg?.kick(clamp(e.v * 1.1, 1, 6), e.dir); break;
       case 'strain': this.char(e.p)?.squashHit(1.2 + 1.6 * e.k); break;

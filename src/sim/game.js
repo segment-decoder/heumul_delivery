@@ -8,6 +8,7 @@ import { Blame } from './blame.js';
 import { makeManner, THROW } from './manner.js';
 import { Together, TOGETHER } from './together.js';
 import { Strain } from './strain.js';
+import { SetDown, DOWN } from './setdown.js';
 import { drawCombo, makeCombo } from './words.js';
 import { mulberry32 } from './rng.js';
 import { V, Quaternion, clamp, wrapPi, quatToRotVec } from './mathx.js';
@@ -33,7 +34,7 @@ export class Game {
     this.hazards = this.lv.hazards(this);
     this.players = [];
     for (let i = 0; i < this.nPlayers; i++) this.players.push(new Player(R, w, i, SPAWN[i]));
-    this.together = new Together(this); this.strain = new Strain(this); this.soloRules = this.nPlayers === 1;
+    this.together = new Together(this); this.strain = new Strain(this); this.setdown = new SetDown(this); this.soloRules = this.nPlayers === 1;
     this.phase = 'ready'; this.phaseT = 0; this.puller = 0; this.combo = null; this.prevCombo = null; this.cargo = null;
     this.streak = 0; this.best = 0; this.round = 0; this.hp = 100; this.scene = null;
     this.result = null; this.slips = []; this.giveUp = 0; this.holders = 0; this.dragging = false;
@@ -75,7 +76,7 @@ export class Game {
       const sp = retry ? { x: i ? -2.4 : 2.4, y: 12, z: 7, yaw: Math.PI + (i ? -0.6 : 0.6) } : SPAWN[this.players.length === 1 ? 0 : i === this.puller ? 0 : 1];
       p.teleport(sp); p.col.setFriction(0);
     });
-    if (this.players.length === 1) this.puller = 0; this.together.reset(); this.strain.reset();
+    if (this.players.length === 1) this.puller = 0; this.together.reset(); this.strain.reset(); this.setdown.reset();
     if (retry && this.combo) { this._reveal(); } else { this.combo = null; this.emit({ t: 'ready', puller: this.puller }); }
   }
 
@@ -112,13 +113,13 @@ export class Game {
   }
 
   // ── 손 ───────────────────────────────────
-  // why: 왜 놓았나 (slip 놓침, release 스스로, fall 넘어지거나 떨어짐). how: 영수증에 쓸 자세한 까닭
+  // why: 왜 놓았나 (slip 놓침, release 스스로 툭, put 살살 내려놓음, fall 넘어지거나 떨어짐). how: 영수증에 쓸 자세한 까닭
   // blame: 놓친 사람 말고 다른 사람 탓이면 그 사람 번호 (strain.js)
   release(p, why, how, blame) {
     if (!p.grips) return false;
-    p.grips = null; p.grabCd = why === 'slip' ? 0.55 : 0.16; p.stretchT = 0; p.wet = 0; p.lastSlip = this.time;
+    p.grips = null; p.grabCd = why === 'slip' ? 0.55 : 0.16; p.stretchT = 0; p.wet = 0; p.lastSlip = this.time; p.lower = null; p.low = 0;
     this.holders = this.players.filter((q) => q.grips).length;
-    if (why !== 'leave' && why !== 'end' && this.phase === 'carry') { this.slips.push({ t: this.time, p: p.idx, why, how: how || why, blame }); p.slips++; }
+    if (why !== 'leave' && why !== 'end' && this.phase === 'carry') { this.slips.push({ t: this.time, p: p.idx, why, how: how || why, blame }); const meant = why === 'put' || (why === 'release' && (this.holders > 0 || this.padT > 0)); if (!meant) { p.slips++; for (const q of this.players) if (q !== p && why === 'release' && this.time - (q.leftAt ?? -9) < 0.25) { q.slips++; q.leftAt = -9; } } p.leftAt = meant && why === 'release' && !(this.padT > 0) ? this.time : -9; } /* 거의 같이 놓아서 떨어졌으면 둘 다 센다 */ // 살살 내려놓은 것, 친구가 들고 있을 때 손만 뺀 것, 발판에 놓은 것은 놓친 횟수에 안 센다
     this.emit({ t: 'release', p: p.idx, why, stretch: p.stretch, pos: p.gripCenter.clone() }); this.manner?.released(p, why);
     return true;
   }
@@ -146,7 +147,7 @@ export class Game {
       const eff = cg.mass * cg.gScale * GRAV, cap = P.cap * Math.max(1, this.holders), over = eff / cap;
       this.dragging = over > 1.02;
       for (const p of this.players) {
-        let k = 1; if (p.grips) { k = 0.9 - 0.34 * clamp(over, 0, 1); if (over > 1) k = clamp(0.52 - (over - 1) * 0.14, 0.37, 0.52); k *= this.manner.walk(); }
+        let k = 1; if (p.grips) { k = 0.9 - 0.34 * clamp(over, 0, 1); if (over > 1) k = clamp(0.52 - (over - 1) * 0.14, 0.37, 0.52); k *= this.manner.walk(); if (p.lower !== null) k *= 0.25; }
         p.speedK += (k - p.speedK) * 0.2;
       }
       const f = cg.friction * (this.holders && this.dragging ? 0.22 : this.holders ? 0.7 : 1);
@@ -159,8 +160,9 @@ export class Game {
       if (cg) {
         for (const p of this.players) {
           if (p.input.grab && !p.grips && !frozen && (this.phase === 'carry' || (this.phase === 'reveal' && this.phaseT > 0.9))) { if (p.tryGrab(this)) { this.holders++; cg.tied = false; cg.touched = true; } }
-          else if (!p.input.grab && p.grips) this.release(p, 'release');
+          else if (p.grips) this.setdown.sub(p, dt);
         }
+        this.setdown.step(dt);
         for (const p of this.players) if (p.grips) p.applyGrips(dt, this);
         for (const d of cg.doors) d.gripped = this.players.some((p) => p.grips?.some((q) => q.owner.door === d));
         cg.substep(dt, this.holders, (e) => this.emit(e));
@@ -216,7 +218,7 @@ export class Game {
     // 충격량 = 온몸 운동량이 한 스텝에 바뀐 양 - 중력. 관절끼리 주고받는 힘은 합치면 0이라 바깥 충돌만 남는다.
     let jx = 0, jy = 0, jz = 0;
     cg.parts.forEach((q, i) => { const v = q.body.linvel(), a = v0[i]; jx += q.m * (v.x - a.x); jy += q.m * (v.y - a.y + GRAV * cg.gScale * dt); jz += q.m * (v.z - a.z); });
-    if (!touch) { jx = jy = jz = 0; }
+    if (!touch) { jx = jy = jz = 0; } this.setdown.feel(jy, dt);
     // 손으로 눌러 대는 힘은 부딪힘이 아니다: 손까지 합쳐서 실제로 속도가 바뀐 만큼만 센다
     const D = [0, 0, 0]; if (vb) cg.parts.forEach((q, i) => { const v = q.body.linvel(), a = vb[i]; D[0] += q.m * (v.x - a.x); D[1] += q.m * (v.y - a.y); D[2] += q.m * (v.z - a.z); });
     const tot = Math.hypot(jx, jy, jz), buf = this.impacts; buf.push([jx, jy, jz, ...D]); if (buf.length > 4) buf.shift();
@@ -243,7 +245,7 @@ export class Game {
       cg.bounceLeft = Math.max(0.12, cg.bounceLeft * (0.52 + cg.s * 0.1)); this.emit({ t: 'bounce', v: want, pos, dir });
     }
     const safe = this.phase !== 'carry' || !cg.active || !cg.touched; // 아무도 손대기 전에는 금이 안 간다
-    let tough = cg.tough; if (cg.calm > 0) tough += cg.flopV + 1.1; if (cg.adj === 'bouncy') tough += 0.5; if (cg.flyT > 0) tough += THROW.soft; tough += this.manner?.tough(dir) || 0; /* 로켓이 내려앉는 것까지는 받쳐 준다 */
+    let tough = cg.tough; if (cg.calm > 0) tough += cg.flopV + 1.1; if (cg.adj === 'bouncy') tough += 0.5; if (cg.flyT > 0) tough += THROW.soft; if (this.setdown.calm > 0 || this.setdown.on) tough += DOWN.soft; tough += this.manner?.tough(dir) || 0; /* 로켓이 내려앉는 것까지는 받쳐 준다 */
     // 손에 들려 있으면 말랑한 팔이 충격을 받아 준다. 놓쳐서 떨어뜨리면 그대로 다 맞는다.
     const held = this.holders > 0; if (held) tough += 0.75;
     const over = Math.max(dv - tough, this.manner?.least(dir, dv) || 0), top = Math.min(52 + (cg.adj === 'fragile' ? 9 * cg.s : 0), this.manner?.most() ?? 99);
