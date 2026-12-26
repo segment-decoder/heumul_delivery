@@ -53,7 +53,7 @@ export function terrainCut(x, z) {
     const dx = Math.max(x0 - x, 0, x - x1), dz = Math.max(z0 - z, 0, z - z1), d = Math.hypot(dx, dz);
     if (d < m) { const t = d / m; h = Math.min(h, (y - 0.5) * (1 - t) + h * t); }
   };
-  press(-7, 7, 0, 15.6, 12); press(-5, 4.8, -5.5, 0, 12);
+  press(-8.2, 7, 0, 16.6, 12); press(-5, 4.8, -5.5, 0, 12);
   for (let i = 0; i < 6; i++) press(-4.4, 4.6, -14.5 + i * 1.5, -13 + i * 1.5, 8.2 + i * 0.6);
   press(-4.4, 4.8, -19, -14.5, 8.4); press(-2, 2, -33.6, -19, 7.2); press(1.6, 21, -34.6, -28.7, 7.2);
   press(35, 39, -34.6, -28.7, 7.2);

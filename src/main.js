@@ -107,11 +107,13 @@ class App {
     if (this.push > 0.5) { a.x -= s; b.x += s; } a.el.style.setProperty('--tail', tail.toFixed(1) + 'px'); b.el.style.setProperty('--tail', (-tail).toFixed(1) + 'px');
     const [p, q] = a.y < b.y ? TG : [b, a], need = q.h * U1, over = Math.max(0, 1 - Math.abs(p.x - q.x) / ((big ? 13 : 9) * U1)); if (over > 0 && q.y - p.y < need) p.y -= (need - (q.y - p.y)) * Math.min(1, over * 3);
   }
+  // 물건에 손을 뻗어 볼 만한 거리인가. 경계에서 깜빡이지 않게 들어올 때보다 나갈 때 조금 더 봐준다
+  closeTo(p) { const n = this.game.cargo && this.game.nearCargo(p); return (p.close = !!n && n.d < (p.close ? 3 : 2.4)); }
   // 혼자 들다 힘이 빠지면 이름표가 말풍선이 되어 친구를 부른다 (sim/strain.js)
   yell(el, p) {
-    const g = this.game, on = g.phase === 'carry', m = g.players.find((q) => q !== p), k = on ? g.strain.shake(p) : 0, hot = p.alone && k > 0.55, call = on && m?.alone && g.strain.shake(m) > 0 && p.state === 'walk'; // call: 나를 부르고 있다
-    const say = !on ? '' : hot ? '놓친다!!' : p.alone && k > 0 ? (m.state === 'walk' ? '같이 들어!' : '빨리 와!') : p.saved > 0 ? '살았다!' : p.puff > 0.8 ? '으악!' : p.puff > 0 ? '헉헉…' : '', key = this.input.last === 'pad' ? 'X' : p.idx ? '/' : 'F', id = say || (call ? '@' + key : this.names[p.idx]);
-    if (el._id !== id) { el._id = id; if (call && !say) { el.innerHTML = '<kbd></kbd> 잡기'; el.firstChild.textContent = key; } else el.textContent = id; el.classList.toggle('yell', !!say); el.classList.toggle('hot', hot); el.classList.toggle('done', !!say && !p.alone); el.classList.toggle('call', call && !say); }
+    const g = this.game, on = g.phase === 'carry', m = g.players.find((q) => q !== p), k = on ? g.strain.shake(p) : 0, hot = p.alone && k > 0.55, call = on && m?.alone && g.strain.shake(m) > 0 && p.state === 'walk' && this.closeTo(p); // call: 나를 부르고 있고 손이 닿을 만하다
+    const say = !on ? '' : hot ? '놓친다!!' : p.alone && k > 0 ? (m.state === 'walk' && this.closeTo(m) ? '같이 들어!' : '빨리 와!') : p.saved > 0 ? '살았다!' : p.puff > 0.8 ? '으악!' : p.puff > 0 ? '헉헉…' : '', key = this.input.last === 'pad' ? 'X' : p.idx ? '/' : 'F', miss = p.input?.grab, id = say || (call ? (miss ? '더 가까이' : '@' + key) : this.names[p.idx]); // miss: 벌써 누르고 있는데 안 닿는다
+    if (el._id !== id) { el._id = id; if (call && !say && !miss) { el.innerHTML = '<kbd></kbd> 잡기'; el.firstChild.textContent = key; } else el.textContent = id; el.classList.toggle('yell', !!say); el.classList.toggle('hot', hot); el.classList.toggle('done', !!say && !p.alone); el.classList.toggle('call', call && !say); }
     if (say) el.style.setProperty('--k', p.alone ? (k * 100).toFixed(0) + '%' : '0%'); // 말풍선이 빨갛게 다 차면 놓친다
   }
   titleTick(dt) {

@@ -22,7 +22,7 @@ export function terrain(x, z) {
   return h;
 }
 export function terrainCut(x, z) {
-  const o = presser(terrain(x, z), x, z), p = o.press; p(-7, 7, 0, 15.6, 12); p(-5, 4.8, -5.5, 0, 12); const I = L.ice; for (let i = 0; i < 8; i++) { const z1 = I.z1 - i * 15 / 8, y = I.y1 - (i + 1) * 4.2 / 8; p(-3, 3, z1 - 15 / 8, z1, y); }
+  const o = presser(terrain(x, z), x, z), p = o.press; p(-8.4, 8.4, 0, 16.8, 12); /* 벽보다 격자 한 칸 넘게 넓혀 깎는다: 딱 맞추면 벽 밖 눈 더미의 비탈이 벽 속까지 이어져, 안에서 벽에 스치기만 해도 추락이 된다 */ p(-5, 4.8, -5.5, 0, 12); const I = L.ice; for (let i = 0; i < 8; i++) { const z1 = I.z1 - i * 15 / 8, y = I.y1 - (i + 1) * 4.2 / 8; p(-3, 3, z1 - 15 / 8, z1, y); }
   p(-3.6, 5.6, -28.8, -20.5, 7.8); for (let i = 0; i < 4; i++) p(5.5 + i * 4, 9.5 + i * 4, Z - 2.6, Z + 2.6, 7.8 + i * 0.2); p(21.5, 40, Z - 1.5, Z + 1.5, 8.6, 0.7); p(40, 44, Z - 2.8, Z + 2.8, 8.6); p(62, 76, Z - 4.4, Z + 4.4, 12.6);
   // 서쪽 낭떠러지(얼음 비탈 왼쪽), 눈길과 능선의 북쪽, 능선 남쪽
   const drop = (d, y, e) => { const t = sm(0, 0.7, d) * (1 - sm(10, 24, d)) * Math.min(1, Math.max(0, e)); o.h = o.h * (1 - t) + Math.min(o.h, y) * t; };

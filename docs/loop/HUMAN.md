@@ -18,3 +18,6 @@
 ## 정해 줘야 하는 것
 
 - **원본의 새 잡기를 따라갈까?** 원본 `main`은 `d635a86`과 똑같다(도구·영차 실험은 되돌림). 그런데 아직 `main`에 안 들어간 가지 `claude/charming-mccarthy-c0jjqj`에서 들기를 통째로 새로 만들고 있다(기울기, 손힘 고리, 살며시 내려놓기, 기린 고개 숙이기). 들어오면 `player.js`, `game.js`, `character.js`가 크게 겹친다. 추천: `main`에 들어온 것만 따라간다. 들어오면 원본의 손힘을 쓰고, 여기서 만든 "혼자 들면 힘이 빠진다"는 그 위에 "친구가 구경만 하면 더 빨리"로 얹는다. 그 가지까지 미리 따라가길 바라면 말해 줄 것.
+- **PR을 어디로 보낼까? (10바퀴)** "두 바퀴마다 PR, 그 전에 원본과 비교해 충돌을 없앨 것"은 원본 `yoonhlee/heumul_delivery`의 `main`으로 보내라는 뜻으로 읽었다. 그런데 이 세션에서는 원본에 PR을 열 수 없다. 이름이 같은 포크가 이미 붙어 있어 원본을 붙일 수 없기 때문이다(권한 문제인지는 확인 못 했다)
+  - 그래서 짝수 바퀴마다 충돌 검사(`node tools/upstream.mjs check`)를 통과한 뒤 내 레포 안에 `loop/polish → main` PR을 올린다. 병합은 하지 않는다
+  - 원본에 보내려면: https://github.com/yoonhlee/heumul_delivery/compare/main...segment-decoder:heumul_delivery:loop/polish?expand=1 을 열고 "Create pull request"를 누르면 된다. 추천: 원본 주인에게 먼저 한마디 하고 보내기. 새 들기 가지가 진행 중이라 14개 파일이 겹친다
