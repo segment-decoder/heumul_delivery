@@ -78,7 +78,8 @@ button:focus-visible,input:focus-visible{outline:calc(var(--u)*.45) solid var(--
 #paper .big span{color:#6b625a;white-space:nowrap}
 #paper .big strong{font:400 calc(var(--u)*6.4)/1.04 "Black Han Sans",sans-serif;text-align:right}
 #paper .big strong.long{font-size:calc(var(--u)*4.6)}
-#paper .why{text-align:right;color:#6b625a;margin-top:-.1em}
+#paper .why{text-align:right;font-weight:700;font-size:1.1em;margin-top:-.05em;word-break:keep-all}
+#paper .loyal{margin-top:.45em}
 #paper .say{text-align:center;font-weight:700;font-size:1.12em;margin:.35em 0 .15em;word-break:keep-all}
 #paper .stars{text-align:center;font-size:calc(var(--u)*6.6);line-height:1;letter-spacing:.08em;color:#d9d2c6;font-family:"Galmuri11"}
 #paper .stars b{color:#f2a900}

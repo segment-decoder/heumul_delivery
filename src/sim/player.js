@@ -102,7 +102,7 @@ export class Player {
       } else this.groundVel.set(0, 0, 0); this.ice = game.iceCols.has(g.col.handle);
       if (wasAir) {
         game.emit({ t: 'land', p: this.idx, v: -vy0 }); if (this.hopped && this.grips) game.manner?.landed(this, -vy0); this.hopped = false;
-        if (vy0 < -9.5) { this.knock(this.vel.x * 0.3, 1.2, this.vel.z * 0.3, game); return; }
+        if (vy0 < -9.5) { game.cause.hit(this.idx, 'drop'); this.knock(this.vel.x * 0.3, 1.2, this.vel.z * 0.3, game); return; }
       }
       this.air = 0;
       // 다리 스프링

@@ -60,8 +60,10 @@ npm start
 | 큰 물건을 들 때 카메라가 얼마나 비켜 서고 올라가는지 | `src/view/camera.js` 의 `SIDE` |
 | 두고 온 물건이 부르는 말풍선 | `src/ui/beckon.js`, 대사는 `src/ui/lines.js` |
 | 물건 모양의 충돌체와 무게 | `src/sim/cargo.js` |
-| 범인 고르는 규칙 | `src/sim/culprit.js` |
-| 영수증 한줄평 | `src/ui/lines.js` |
+| 범인과 의리상 고르는 규칙 | `src/sim/culprit.js` |
+| 무엇에 떠밀렸고 누구 발이 먼저 빠졌는지, 몇 초까지 그 탓으로 치는지 | `src/sim/cause.js` 의 `SPAN` |
+| 영수증의 범인 까닭 글 | `src/ui/reasons.js` |
+| 영수증 한줄평과 의리상 글 | `src/ui/lines.js` |
 | 난이도 네 단계의 피해량과 도움 | `src/sim/level.js` 의 `DIFFS` |
 | 동네의 길과 장애물 박자(난이도별 숫자 네 개씩) | `src/maps/*.js` |
 | 동네의 겉모습 | `src/view/maps/*.js` |
@@ -75,7 +77,7 @@ npm start
 npm test
 ```
 
-규칙 250가지쯤을 확인하고, 언덕 마을 보통맛에서 468가지 조합을 혼자와 둘이서 봇으로 끝까지 배달해 본다(5분쯤).
+규칙 280가지쯤을 확인하고, 언덕 마을 보통맛에서 468가지 조합을 혼자와 둘이서 봇으로 끝까지 배달해 본다(5분쯤).
 다른 동네와 난이도는 이렇게 고른다. 전부 돌리면 한두 시간 걸린다.
 
 ```bash
@@ -86,6 +88,12 @@ node tools/test-delivery.mjs 1,2 6 map=hill,snow,neon,canyon diff=0,1,2,3
 
 ```bash
 node tools/probe-camera.mjs 1,2
+```
+
+범인 규칙을 고쳤으면 서툰 사람을 흉내 내 일부러 망하게 하고, 실제로 떠민 것과 영수증 글을 견준다(1분쯤). `V=2`면 판마다 보여 준다.
+
+```bash
+node tools/probe-culprit.mjs 1,2 diff=1,2
 ```
 
 ## 라이선스

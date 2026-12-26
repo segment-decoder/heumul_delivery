@@ -3,7 +3,8 @@ import RAPIER from '../vendor/rapier.js';
 import { Game } from '../src/sim/game.js';
 import { Bot } from '../src/sim/bot.js';
 import { allCombos, drawCombo, makeCombo, ADVERBS, ADJECTIVES, NOUNS } from '../src/sim/words.js';
-import { findCulprit, GRADE } from '../src/sim/culprit.js';
+import { findCulprit, loyalOf, GRADE } from '../src/sim/culprit.js';
+import { SPAN } from '../src/sim/cause.js';
 import { DANCE } from '../src/sim/spirit.js';
 import { culpritText } from '../src/ui/lines.js';
 import { Vector3 } from '../src/sim/mathx.js';
@@ -132,7 +133,40 @@ function levelHole() { const g = new Game(RAPIER, { players: 1, seed: 1, map: 'h
 { const names = ['가', '나'], T = (how, solo) => culpritText({ solo, kind: 'break', culprit: C({ slips: [{ t: 9, p: 1, how }] }) }, names).join('/');
   ok(T('hole', false) === '나/구멍에서 안 뛰었어', '구멍 때문이면 그렇게 적는다', T('hole', false)); ok(T('release', true) === '너/그냥 손을 놨어', '스스로 놓았으면 그렇게 적는다', T('release', true));
   const all = ['hole', 'arm', 'wet', 'flop', 'release', 'knock', 'fell', 'flat', 'punch', 'rest', 'bow', 'twirl', 'sneak', 'dance', 'charge', 'pinch'].map((h) => T(h, true)); ok(new Set(all).size === 16, '까닭마다 말이 다르다', all.join(' '));
-  const H = (habit) => culpritText({ solo: true, kind: 'fall', culprit: C({ holding: [0], habit }) }, names).join('/'); ok(H('twirl') === '너/빙글 도는 걸 못 버텼어' && H(null) === '너/너밖에 없었어', '든 채로 망해도 날뛰던 버릇이 있으면 그 탓을 적는다', H('twirl')); }
+  const H = (habit) => culpritText({ solo: true, kind: 'fall', culprit: C({ holding: [0], habit }) }, names).join('/'); ok(H('twirl') === '너/물건이 빙글 도는 걸 못 버텼어' && H(null) === '너/너밖에 없었어', '든 채로 망해도 날뛰던 버릇이 있으면 그 탓을 적는다', H('twirl')); }
+
+// 억울하지 않은 범인: 무엇에 떠밀렸는지 적고, 물건을 길 밖으로 데리고 나간 사람을 고른다 (sim/cause.js)
+{ const names = ['가', '나'], F = (o) => { const r = { kind: 'fall', failT: 10, slips: [], holding: [], offs: [], ...o }, c = findCulprit(r); return { c, text: culpritText({ kind: r.kind, solo: o.solo, culprit: c }, names).join('/'), loyal: loyalOf({ ...r, culprit: c, players: o.solo ? 1 : 2 }).map((l) => l.p + l.how).join() }; }, off = (p, t, by) => ({ p, t, by, held: true }), S = (p, t, how, by) => ({ p, t, how, by });
+  const a = F({ offs: [off(0, 8.6, 'wind')], slips: [S(1, 9.4, 'arm')], holding: [0] }); ok(a.text === '가/칼바람에 날아갔어' && a.loyal === '1arm', '바람에 날려 간 사람이 범인이고, 끌려가다 팔이 끊어진 친구는 의리상', `${a.text} ${a.loyal}`);
+  const b = F({ offs: [off(1, 9.1, 'self')], slips: [S(0, 8.9, 'fell', 'self')], holding: [1] }); ok(b.text === '나/길 밖으로 걸어 나갔어', '먼저 떨어진 친구보다 물건을 들고 걸어 나간 사람이 범인', b.text);
+  const d = F({ offs: [off(0, 9.2, 'drag')], slips: [S(1, 8.8, 'wet')], holding: [0] }); ok(d.text === '나/손이 미끄러졌어' && d.loyal === '0held', '물건에 끌려 떨어진 사람은 범인이 아니다', `${d.text} ${d.loyal}`);
+  const e = F({ offs: [off(0, 7.3, 'self')], slips: [S(0, 7.9, 'fell', 'self'), S(1, 9.7, 'arm')] }); ok(e.text === '나/팔이 끝까지 늘어났어', '한참 전에 떨어진 사람 탓으로 돌리지 않는다', e.text);
+  const f = F({ offs: [off(0, 9.2, 'self'), off(1, 9.3, 'sand')], holding: [0, 1] }); ok(f.text === '가, 나/둘 다 모래에 쓸려 갔어' && !f.loyal, '거의 같이 빠졌으면 공동이고, 떠민 것이 있으면 그 이름을 적는다', f.text);
+  const h = F({ kind: 'break', by: 'bike', slips: [S(0, 9, 'arm')], holding: [1] }); ok(h.text === '나/오토바이를 못 피했어', '들고 있는 물건을 오토바이가 깼으면 그때 들고 있던 사람', h.text);
+  ok(F({ by: 'ball' }).text === '중력/두고 간 사이 눈덩이가 치고 갔어' && F({}).text === '중력/아무도 안 잡고 있었어', '아무도 안 잡았어도 무엇이 가져갔는지 적는다'); ok(F({ slips: [S(0, 9.8, 'fell', 'drag'), S(1, 9.7, 'arm')] }).text === '가, 나/물건에 같이 끌려갔어', '둘 다 끌려가다 놓쳤으면 손을 놓은 게 아니라고 적는다');
+  const L = (o) => F({ offs: [off(0, 8.6, 'wind'), ...(o.o || [])], slips: o.s || [], holding: o.h || [0, 1] }).loyal; ok(L({ o: [off(1, 9.2, 'drag')] }) === '1held' && L({ o: [off(1, 9.2, 'self')] }) === '1follow', '끌려간 것과 따라 걸어 나간 것은 다르게 적는다');
+  ok(!L({ o: [off(1, 9.2, 'wind')] }) && !L({ s: [S(1, 8.7, 'arm')], h: [0] }) && !L({ s: [S(1, 9.3, 'release')], h: [0] }), '자기도 떠밀렸거나, 동시에 놓쳤거나, 제 손으로 놓았으면 의리상은 없다');
+  const g8 = F({ kind: 'break', slips: [S(0, 9.7, 'dance', 'gate'), S(1, 9.7, 'dance', 'gate')] }); ok(g8.text === '가, 나/둘 다 대문에 치여 놓쳤어', '물건이 얻어맞는 바람에 놓쳤으면 때린 것을 적는다', g8.text);
+  { const w = (n) => culpritText({ kind: 'fall', combo: makeCombo('slyly', 'bouncy', n), culprit: { who: [0], why: 'slip', how: 'fell', by: 'sneak' } }, names)[1]; ok(w('glass') === '유리잔이 옆으로 새는 걸 못 봤어' && w('cake') === '케이크가 옆으로 새는 걸 못 봤어', '물건 버릇 탓이면 물건 이름을 부른다', `${w('glass')} ${w('cake')}`); }
+  const j = F({ offs: [off(1, 9.2, 'dance')], slips: [S(0, 9.3, 'dance'), S(1, 9.3, 'dance')], holding: [0] }); ok(j.c.who.join() === '0,1' && !j.loyal, '둘이 같은 순간에 같은 까닭으로 놓쳤으면 공동 범인', j.text);
+  const k = F({ offs: [off(0, 7.8, 'self')], slips: [S(0, 9.8, 'fell', 'self'), S(1, 9.9, 'arm')] }); ok(k.text === '가/길 밖으로 걸어 나갔어' && k.loyal === '1arm', '나간 사람이 오래 매달려 있었어도 데리고 나간 사람이 범인', `${k.text} ${k.loyal}`);
+  const by = Object.keys(SPAN), txt = by.map((k) => F({ solo: true, offs: [off(0, 9.2, k)], holding: [0] }).text); ok(new Set(txt).size === by.length && !txt.some((t) => /먼저 떨어|너밖에/.test(t)), '떠미는 것마다 말이 다르다', txt.join(' '));
+  // 진짜 장애물로: 물건을 든 채 그 자리에 세워 두거나 걷게 한다
+  const real = (map, at, act, { diff = 2, players = 1, adj = 'heavy', noun = 'cake', sec = 9, pre } = {}) => { const g = new Game(RAPIER, { players, seed: 7, map, diff }); g.stage(makeCombo('quite', adj, noun)); step(g, { ...NONE, grab: true }, 3, (q) => q.players.every((p) => p.grips)); if (!g.players.every((p) => p.grips)) { g.world.free(); return { text: '못 잡음' }; }
+    const c = g.cargo.root.body.translation(), P = at(g), dx = P.x - c.x, dy = P.y - (g.players[0].pos.y - 0.9), dz = P.z - c.z; for (const q of [...g.cargo.parts.map((q) => q.body), ...g.players.map((p) => p.body)]) { const t = q.translation(); q.setTranslation({ x: t.x + dx, y: t.y + dy + 0.03, z: t.z + dz }, true); } pre?.(g);
+    for (let i = 0; i < sec * 60 && g.phase === 'carry'; i++) g.step(g.players.map((p, k) => ({ ...NONE, grab: true, ...act(g, i / 60, k, p) }))); const t = g.result && culpritText(g.result, names).join('/'); const r = { text: t, kind: g.result?.kind, loyal: g.result?.loyal, tail: g.slips.map((q) => q.how + ':' + q.by).join() }; g.world.free(); return r; };
+  const uv = (id, u, v) => (g) => { const h = g[id], [x, z] = h.F.at(u, v); return { x, z, y: h.c.y ?? 0 }; };
+  const w = real('snow', uv('wind', 7, 0), () => ({}), { sec: 14 }); ok(w.text === '너/칼바람에 날아갔어', '능선에 가만히 서 있으면 칼바람 탓', `${w.text} ${w.tail}`);
+  const out = real('snow', uv('wind', 7, 0), () => ({ z: 1 }), { pre: (g) => { g.wind.step = () => {}; } }); ok(/걸어 나갔어|밖으로 내밀었어/.test(out.text), '바람이 없는데 옆으로 걸어 나가면 제 탓', `${out.text} ${out.tail}`);
+  const dol = real('canyon', (g) => { const it = g.crumble.items.find((q) => !q.solid && q.i > 3); return { x: it.x, y: g.crumble.c.y, z: it.z }; }, () => ({}), { noun: 'fridge', pre: (g) => { for (const q of g.crumble.items) { q.solid = false; g.crumble._press(q, g); } } }); ok(/돌이 꺼/.test(dol.text), '무너지는 돌 위에 서 있으면 돌이 꺼진 탓', `${dol.text} ${dol.tail}`);
+  { const g = new Game(RAPIER, { players: 1, seed: 7, map: 'hill', diff: 1 }); g.stage(makeCombo('quite', 'heavy', 'cake')); step(g, { ...NONE, grab: true }, 3, (q) => q.players[0].grips); g.cause.hit(0, 'ball'); step(g, { ...NONE, grab: true }, 0.5); const still = g.cause.of(0); g.release(g.players[0], 'slip', 'arm'); step(g, { ...NONE, grab: true }, 2, (q) => q.players[0].grips); ok(still === 'ball' && !!g.players[0].grips && !g.cause.of(0), '다시 잡고 나면 아까 치인 것은 핑계가 못 된다', `${still} ${g.cause.of(0)}`); g.world.free(); }
+  // 곤돌라: 관우가 먼저 떨어졌어도, 가는 중에 물건을 들고 걸어 나간 윤형이 범인이다. 움찔하는 바닥에서 발이 잠깐 뜬 것은 세지 않는다
+  for (const [map, name] of [['snow', '곤돌라'], ['neon', '승강기']]) for (const side of [0, 1]) {
+    const g = new Game(RAPIER, { players: 2, seed: 7, map, diff: 2 }); g.stage(makeCombo('quite', 'heavy', 'cake')); const [x, y, z] = g.ride.pos, c = g.cargo.root.body.translation(), go = () => g.ride.st === 'go';
+    for (const q of g.cargo.parts) { const t = q.body.translation(); q.body.setTranslation({ x: t.x + x - c.x, y: t.y + y + 0.6 - c.y, z: t.z + z - c.z }, true); } g.players.forEach((p, i) => p.teleport({ x: x + (i ? -1.3 : 1.3), y: y + 0.05, z, yaw: i ? Math.PI / 2 : -Math.PI / 2 }));
+    step(g, (p) => (p.idx ? { ...NONE, grab: !go(), z: go() ? 1 : 0 } : { ...NONE, grab: true, [side ? 'z' : 'x']: go() && g.ride.t > 1 ? -1 + 2 * !side : 0 }), 16, (q) => q.phase !== 'carry');
+    const t = g.result ? culpritText(g.result, names).join('/') : g.phase; ok(t === `가/${name}가 가는데 내렸어`, `${name}가 가는 중에 ${side ? '옆' : '앞'}으로 걸어 나가면 그 사람이 범인이고 까닭도 적는다`, `${t} ${JSON.stringify(g.cause.offs)}`); g.world.free(); }
+  const ball = real('snow', (g) => { const it = g.balls.items[0], [x, z] = g.balls.F.at(it.l.u, 0); return { x, z, y: g.lv.project(x, z).y }; }, () => ({}), { adj: 'fragile', diff: 3, sec: 12 }); ok(/눈덩이/.test(ball.text), '눈덩이 길 한가운데 서 있으면 눈덩이 탓', `${ball.text} ${ball.tail}`); }
 
 // 혼자서는 힘이 빠진다: 둘이 하는 판에서 한 명만 들고 있으면 떨리다가 놓친다 (sim/strain.js)
 { const lift = (noun, adj, mate, sec = 12, players = 2, walk = 0) => { const g = new Game(RAPIER, { players, seed: 7, map: 'hill', diff: 1 }); g.stage(makeCombo('slightly', adj, noun)); const ev = []; let t0 = -1;

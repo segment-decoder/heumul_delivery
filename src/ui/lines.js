@@ -1,4 +1,5 @@
-// 영수증 글: 범인 이유와 한줄평
+// 영수증 글: 한줄평과 물건이 부르는 말 (범인 이유는 reasons.js)
+export { culpritText } from './reasons.js';
 const recent = []; // 최근에 나온 말은 피한다
 const pick = (l, r) => { const f = l.filter((x) => !recent.includes(x)), m = f.length ? f : [...l].sort((a, b) => recent.lastIndexOf(a) - recent.lastIndexOf(b)).slice(0, Math.ceil(l.length / 2)), v = m[Math.floor(r() * m.length) % m.length]; recent.push(v); if (recent.length > 8) recent.shift(); return v; };
 const LINES = {
@@ -42,26 +43,14 @@ export function oneLiner(res, rnd) {
   const sea = res.map === 'hill' && res.wet, n = (own?.[res.kind] || []).filter((x) => sea || res.kind !== 'fall' || !SEA.test(x)); if (n.length && rnd() < 0.45) return pick(n, rnd);
   if (res.kind === 'fall' && !sea) return pick(LINES.fall.filter((x) => !SEA.test(x)).concat(res.wet ? FALL.river : FALL[res.map]), rnd); return pick(LINES[res.kind], rnd);
 }
-// 어떻게 놓쳤는지: 왜 망했는지 한마디로 말할 수 있어야 한다
-const HOW = {
-  hole: '구멍에서 안 뛰었어', arm: '팔이 끝까지 늘어났어', wet: '손이 미끄러졌어', flop: '팔딱이는 바람에 놓쳤어',
-  punch: '주먹에 맞고 놓쳤어', rest: '쉬는 애를 잡아끌었어',
-  bow: '절하는 이마에 받혔어', twirl: '빙글 돌다 놓쳤어', sneak: '옆으로 새는 데 딸려 갔어',
-  dance: '점프 박자를 놓쳤어', charge: '벽에 들이받고 놓쳤어', pinch: '벽 사이에 꼈어',
-  tired: '손힘이 다 풀렸어', watch: '구경만 하고 안 들어 줬어', absent: '떨어져서 자리를 비웠어',
-  release: '그냥 손을 놨어', put: '하필 거기 내려놨어', knock: '부딪혀 넘어졌어', fell: '먼저 떨어졌어', flat: '밟혀서 납작해졌어',
+// 의리상: 어떻게 버텨 줬는지 (sim/culprit.js의 loyalOf)
+const LOYAL = {
+  held: ['같이 끌려가 줌', '놓을 수 있었는데 안 놓음', '끝까지 같이 가 줌'],
+  arm: ['팔 빠질 때까지 버팀', '팔이 먼저 포기함', '놓은 게 아니라 뽑힘'],
+  follow: ['말없이 따라 나감', '왜 가는지도 모르고 따라감', '뒤따라 걸어 나가 줌'],
 };
-// 끝까지 들고 있었는데도 망했으면, 그때 물건이 무슨 버릇을 부리고 있었는지
-const HELD = { bow: '절하는 걸 못 말렸어', twirl: '빙글 도는 걸 못 버텼어', sneak: '옆으로 새는 걸 못 봤어', rest: '쉬는 걸 못 깨웠어', dance: '신나서 뛰는 걸 못 따라갔어', charge: '들이받는 걸 못 말렸어' };
-export function culpritText(res, names) {
-  const c = res.culprit, how = (res.combo?.adv.how === 'throw' && c.how === 'release' ? '놓으면 날아간다니까' : HOW[c.how]) || '마지막으로 손을 놨어';
-  if (c.why === 'giveup') return ['공동 포기', ''];
-  if (c.why === 'gravity') return ['중력', '아무도 안 잡고 있었어'];
-  if (res.solo) return ['너', c.why === 'slip' ? how : HELD[c.how] || '너밖에 없었어'];
-  const n = c.who.map((i) => names[i]).join(', '), both = c.who.length > 1;
-  if (c.why === 'slip') return [n, both ? '거의 동시에 손을 놨어' : how];
-  return [n, HELD[c.how] ? HELD[c.how] : both ? '끝까지 들고 있었어' : '그때 혼자 들고 있었어'];
-}
+export const loyalText = (res, names, rnd) => (res.loyal || []).map((l) => `${names[l.p]} (${pick(LOYAL[l.how], rnd)})`).join(', ');
+
 export const mmss = (t) => `${Math.floor(t / 60)}분 ${String(Math.floor(t % 60)).padStart(2, '0')}초`;
 // 두고 가면 물건이 부르는 말. 물건마다 한마디씩, 번갈아 나온다
 const LOST = {
