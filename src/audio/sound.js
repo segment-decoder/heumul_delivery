@@ -94,6 +94,10 @@ export class Sound {
       case 'gateHit': S.shot('gateslam', { g: 0.8, r: 1.1 }); break;
       case 'hole': S.shot('creak', { g: 0.55 * a.k, r: 1.35, p: a.p }); S.shot('strain' + (e.p % 2), { g: 0.5, d: 0.34, r: R(1.1, 1.2), p: a.p, v: true }); vo('gasp', e.p, { g: 0.6 }); break;
       case 'holeSlip': S.shot('stretch', { g: 0.5 * a.k, r: 0.9 + e.n * 0.22, p: a.p }); S.shot('strain' + (e.p % 2), { g: 0.42, r: 1.05 + e.n * 0.14, p: a.p, v: true }); break;
+      // 혼자 들다 힘이 빠진다: 갈수록 높고 잦게 낑낑, 놓치면 헉헉
+      case 'strain': S.shot('strain' + (e.p % 2), { g: 0.26 + 0.2 * e.k, r: (0.92 + 0.3 * e.k) * R(0.97, 1.03), p: a.p, v: true }); break;
+      case 'tired': for (let i = 0; i < 2; i++) S.shot('gasp' + (e.p % 2), { g: 0.34 - i * 0.08, r: 0.74, d: 0.5 + i * 0.42, p: a.p, v: true }); break;
+      case 'relief': S.shot('yay' + (e.p % 2), { g: 0.4, r: 1.12, p: a.p, v: true }); break;
       case 'heave': if (S.gate('hv' + e.p, 0.7)) S.shot('strain' + (e.p % 2), { g: 0.34, r: R(1.05, 1.2), v: true }); break;
       case 'bonk': case 'doorHit': S.shot('bonk', { g: 0.75, p: a.p }); S.shot('splat', { g: 0.45, d: 0.12, p: a.p }); vo('oof', e.p, { d: 0.02 }); break;
       case 'leave': S.shot('splat', { g: 0.4, p: a.p }); break;

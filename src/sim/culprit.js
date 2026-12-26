@@ -5,9 +5,9 @@ export function findCulprit({ kind, failT, slips, holding, habit }) {
   if (kind === 'giveup') return { who: [], why: 'giveup' };
   const last = slips[slips.length - 1];
   if (last && (kind === 'ascend' || failT - last.t <= 2.5)) {
-    const who = [last.p];
+    const who = [last.blame ?? last.p];
     // 거의 동시에 (0.25초 안) 놓쳤으면 공동 범인
-    for (let i = slips.length - 2; i >= 0; i--) if (last.t - slips[i].t <= 0.25 && !who.includes(slips[i].p)) who.push(slips[i].p);
+    for (let i = slips.length - 2; i >= 0; i--) if (last.blame === undefined && last.t - slips[i].t <= 0.25 && !who.includes(slips[i].p)) who.push(slips[i].p);
     return { who: who.sort(), why: 'slip', how: last.how };
   }
   if (holding.length) return { who: [...holding].sort(), why: 'holding', how: habit || undefined };

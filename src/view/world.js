@@ -67,6 +67,9 @@ export class World {
       case 'hit': cg?.kick(clamp(e.v * (g.combo.adj.id === 'bouncy' ? 1.0 : 0.35), 0, 5), e.dir); if (e.v > 1.7) this.fx.dust(_v.copy(e.pos), 5, clamp(e.v / 5, 0.5, 1.4)); if (e.v > 3.4) this.rig.shake(clamp(e.v * 0.035, 0, 0.3)); break;
       case 'crack': cg?.setHp(e.hp, e.pos); this.rig.shake(clamp(0.28 + e.dmg * 0.012, 0, 0.7)); for (const c of this.chars) c.gasp(0.8); this.fx.dust(_v.copy(e.pos), 6, 0.8, [0.97, 0.95, 0.92]); this.chips(e.pos, clamp(e.dmg / 5, 2, 10)); break;
       case 'bounce': cg?.kick(clamp(e.v * 1.1, 1, 6), e.dir); break;
+      case 'strain': this.char(e.p)?.squashHit(1.2 + 1.6 * e.k); break;
+      case 'tired': this.char(e.p)?.squashHit(5); this.rig.shake(0.35); if (cg) { cg.kick(5, { x: 0, y: 1, z: 0 }); const c = cg.cur[0].p; this.fx.dust(_v.set(c.x, c.y + 0.2, c.z), 10, 1.3, [0.97, 0.95, 0.92]); this.chips(_v.set(c.x, c.y + 0.9, c.z), 9, 1.2); } { const c = this.char(e.p); if (c) for (let i = 0; i < 7; i++) this.sweat(c, 1); } break;
+      case 'relief': for (const i of [e.p, e.by]) this.char(i)?.squashHit(-4.6); cg?.kick(4.5, { x: 0, y: 1, z: 0 }); this.fx.spark(_v.copy(e.pos), 26, [1, 0.92, 0.5], 1.4); break;
       case 'heave': this.char(e.p)?.squashHit(-2.6); { const p = g.players.find((q) => q.idx === e.p); if (p) this.fx.dust(_v.set(p.pos.x, p.pos.y - 0.86, p.pos.z), 3, 0.6); } break;
       case 'flop': this.fx.dust(_v.copy(cg.cur[0].p), 6, 1); break;
       case 'bonk': case 'doorHit': this.rig.shake(0.3); { const p = g.players.find((q) => q.idx === e.p); if (p) this.fx.spark(p.pos, 8, [1, 0.9, 0.5]); } break;
@@ -108,12 +111,14 @@ export class World {
 
   tick(dt) { // 물리 한 틱마다
     const g = this.game; this.time += dt; for (const v of this.views) v.tick(v === this.bridge ? g.bridge : v === this.gate ? g.gate : g, dt, this); this.map.tick?.(g, dt, this); this.slot.tick(dt); if (this.customer.on && this.customer.t < 1.4 && g.cargo) g.cargo.center(this.customer.from); this.customer.tick(dt); this.fx.step(dt); for (const c of this.crowns) c.step(dt); this.debris.step(dt); this.strays.step(dt);
-    for (const c of this.chars) { const p = g.players.find((q) => q.idx === c.idx); if (p) c.tick(p, dt, g); }
+    for (const c of this.chars) { const p = g.players.find((q) => q.idx === c.idx); if (!p) continue; c.tick(p, dt, g); const k = c.st.weak || 0; if (k > 0.08 && Math.random() < 0.10 + 0.22 * k) this.sweat(c, k); }
     if (this.cargo && g.cargo && g.cargo.parts.length) { this.cargo.tick(g.cargo, dt); this.lastCargo = this.cargo.cur[0].p.clone(); this.lastCargo.y += 0.7; this.cargo.trait.tick(dt, this, g.cargo); this.cargo.habit?.tick(dt, this, g.cargo); if (g.combo.rare && g.frame % 5 === 0 && Math.random() < 0.6) { const b = this.cargo.cur[0].p; this.fx.spark(_v.set(b.x, b.y + 0.9, b.z), 1, [1, 0.8, 0.3], 0.5); } }
     if (this.goldT && !(this.darkT > 0) && Math.random() < 0.3) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 1.7; this.fx.add({ p: V(Math.cos(a) * r, 12.3 + Math.random() * 5, 6.2 + Math.sin(a) * r), v: V(0, -0.25, 0), life: 1.6, s0: 0.045, s1: 0.02, kind: 1, c: [1.6, 1.15, 0.4], wob: 0.4, drag: 0.2 }); }
     // 창고 불: 희귀 조합이면 꺼졌다가 황금빛
     if (this.darkT > 0) this.darkT -= dt; const wantG = this.goldT && !(this.darkT > 0) ? 1 : 0, wantL = this.goldT ? 0 : 1; this.gold += (wantG - this.gold) * 0.07; this.light += ((this.darkT > 0 ? 0 : wantL) - this.light) * 0.35; if (g.phase === 'carry' && g.phaseT > 3 && this.goldT) this.goldT = 0;
   }
+  // 땀방울: 머리 옆으로 톡톡 튄다
+  sweat(c, k) { c.headPos(1, _v); const s = Math.random() < 0.5 ? -1 : 1, h = c.st.hyaw; this.fx.add({ p: V(_v.x + Math.cos(h) * 0.27 * s, _v.y - 0.12, _v.z - Math.sin(h) * 0.27 * s), v: V(Math.cos(h) * s * (0.7 + Math.random() * 0.6), 1.3 + Math.random() * 0.9 + k * 0.5, -Math.sin(h) * s * (0.7 + Math.random() * 0.6)), g: 9, drag: 0.4, life: 0.55 + Math.random() * 0.2, s0: 0.05 + 0.03 * k, s1: 0.03, kind: 0, c: [0.72, 0.92, 1.1] }); }
   names(i) { return this.char(i); }
   render(al, rdt, simDt, water) {
     const g = this.game, st = this.stage; U.uTime.value = water; U.uIndoor.value = this.light; U.uGold.value = this.gold; this.beam.visible = this.gold > 0.02; this.beam.material.uniforms.k.value = this.gold;

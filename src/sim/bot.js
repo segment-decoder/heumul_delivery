@@ -23,7 +23,7 @@ export class Bot {
     }
     if (g.phase === 'spin') return out;
     const cg = g.cargo; if (!cg || (g.phase !== 'carry' && g.phase !== 'reveal')) return out;
-    const c = cg.root.body.worldCom(), cs = L.project(c.x, c.z).s, duo = g.players.length > 1;
+    const c = cg.root.body.worldCom(), cs = L.project(c.x, c.z).s, duo = g.players.length > 1 && !this.o.alone; // alone: 친구는 구경만 하고 혼자 다 나른다
     const other = duo ? g.players.find((q) => q !== p) : null;
     const inR = (q) => !!q && cs0(g) > q[0] && cs0(g) < q[1], onBr = inR(B.slow);
     // 끌고 가야 하는 물건은 다리에서 앞에 서서 당긴다. 둘 다 뒤에 남았으면 같이 뒤에서 민다.
@@ -39,6 +39,9 @@ export class Bot {
     if (cs > this.bestS + 0.35) { this.bestS = cs; this.stuckT = 0; } else this.stuckT += 1 / 60;
     if (this.stuckT > (this.gateWait || onBr ? (this.gates.length ? 14 : 9) : 4.5)) { this.stuckT = 0; this.bestS = cs - 0.2; this.tries++; this.regrip = 0.5; this.angle = [0, 0.7, -0.7, 1.2, -1.2, 0.35, -0.35][this.tries % 7]; }
 
+    // 혼자 들다 팔이 떨리면 안전한 데서 내려놓고 쉰다
+    if (p.tire > 0.8 && p.grips && g.holders === 1 && cg.lift <= 0 && g.combo.adv.how !== 'throw' && !this.gates.some((w) => Math.max(my.s, cs) + 1.2 > w.s0 && Math.min(my.s, cs) - 1.2 < w.s1)) this.breath = true;
+    if (this.breath) { if (p.tire > 0.12 && (this.o.alone || !other?.grips)) { this.stuckT = 0; return out; } this.breath = false; }
     if (!p.grips) {
       this.held = 0;
       if (this.regrip > 0) { this.regrip -= 1 / 60; go(p.pos.x - at.tx * 0.5 * (front ? -1 : 1), p.pos.z - at.tz * 0.5 * (front ? -1 : 1), 0.7); return out; }

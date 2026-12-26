@@ -95,11 +95,25 @@ class App {
   hud() { const g = this.game, ui = this.ui, w = this.world, a = this._a ||= {}; if (this.scene !== 'play') { ui.setHp(100, false); ui.tagEls.forEach((t) => ui.place(t, 0, 0, false)); return; }
     const cg = w.cargo, on = !!cg && g.phase === 'carry' && !this.beckon.tick(); /* 멀리 있는 물건의 체력 막대는 접어 둔다 */ if (cg) { const p = cg.prev[0].p.clone().lerp(cg.cur[0].p, this.acc / DT); p.y += { giraffe: 2.4, cake: 2.35, sloth: 2.35, fridge: 2.55, fish: 1.6, glass: 2.45 }[cg.id]; w.project(p, a); const m = w.stage.h * 0.115; a.y = Math.max(a.y, m); this.hpAt = [a.x, a.y]; } ui.setHp(g.hp, on); if (this.nameC && w.stage.cam.position.z < 6.4) { ui.setName(this.nameC); this.nameC = null; ui.after(2600, () => ui.name.classList.add('sm')); } /* 창고 안에서는 큰 간판이 이름을 보여 주니, 간판이 화면 밖으로 나갈 때 이름표를 띄운다 */
     let lift = 0; const U1 = Math.min(w.stage.h, w.stage.w * (w.stage.w / w.stage.h <= 0.75 ? 1.75 : 1.35)) / 100, H = this.hpAt;
-    const party = g.phase === 'ending' && (g.result?.ok || g.scene?.beat), TG = []; g.players.forEach((p) => { const el = ui.tagEls[p.idx], show = g.players.length > 1 && (p.state !== 'gone' || p.float) && (g.phase === 'carry' || g.phase === 'ready' || party); if (show) { w.project(w.char(p.idx).headPos(this.acc / DT, new T.Vector3()), a); if (a.on) TG.push({ el, x: a.x, y: a.y }); else ui.place(el, 0, 0, false); } else ui.place(el, 0, 0, false); });
-    if (TG.length > 1) { const [p, q] = TG[0].y < TG[1].y ? TG : [TG[1], TG[0]], need = 3.3 * U1, over = Math.max(0, 1 - Math.abs(p.x - q.x) / (9 * U1)); if (over > 0 && q.y - p.y < need) p.y -= (need - (q.y - p.y)) * Math.min(1, over * 3); } // 두 이름이 겹치면 뒤쪽 이름이 위로 비킨다
-    for (const o of TG) { ui.place(o.el, o.x, o.y, true); if (on && Math.abs(o.x - H[0]) < 11 * U1 && o.y > H[1] - 3.4 * U1 && o.y - 3.3 * U1 < H[1]) lift = Math.max(lift, H[1] - o.y + 3.6 * U1); }
+    const party = g.phase === 'ending' && (g.result?.ok || g.scene?.beat), TG = []; g.players.forEach((p) => { const el = ui.tagEls[p.idx], show = g.players.length > 1 && (p.state !== 'gone' || p.float) && (g.phase === 'carry' || g.phase === 'ready' || party); this.yell(el, p); if (show) { w.project(w.char(p.idx).headPos(this.acc / DT, new T.Vector3()), a); if (a.on) TG.push({ el, x: a.x, y: a.y, h: el.classList.contains('yell') || el.classList.contains('call') ? 7 : 3.3 }); else ui.place(el, 0, 0, false); } else ui.place(el, 0, 0, false); });
+    if (TG.length > 1) this.spread(TG, U1);
+    for (const o of TG) { ui.place(o.el, o.x, o.y, true); if (on && Math.abs(o.x - H[0]) < (o.h > 4 ? 15 : 11) * U1 && o.y > H[1] - 3.4 * U1 && o.y - o.h * U1 < H[1]) lift = Math.max(lift, H[1] - o.y + (o.h + 0.3) * U1); }
     // 이름과 겹치면 체력 막대가 살짝 비켜 준다
     if (cg) { this.lift = (this.lift || 0) + (lift - (this.lift || 0)) * 0.22; ui.hp.style.transform = `translate(${H[0].toFixed(1)}px,${Math.max(H[1] - this.lift, w.stage.h * 0.112).toFixed(1)}px) translate(-50%,-100%)`; } }
+  // 두 이름이 겹치면 뒤쪽 이름이 위로 비킨다. 말풍선은 넓으니 좌우로 벌어지고, 꼬리는 제 주인을 가리킨다
+  spread(TG, U1) {
+    const [a, b] = TG, big = a.h > 4 || b.h > 4, d = b.x - a.x, want = 17 * U1; if (Math.abs(d) > 2 * U1 || !this.sideT) this.sideT = d >= 0 ? 1 : -1;
+    const push = big && Math.abs(a.y - b.y) < 8 * U1 ? Math.max(0, want - d * this.sideT) / 2 : 0; this.push = (this.push || 0) + (push - (this.push || 0)) * 0.3; const s = this.push * this.sideT, tail = Math.max(-3.2 * U1, Math.min(3.2 * U1, s));
+    if (this.push > 0.5) { a.x -= s; b.x += s; } a.el.style.setProperty('--tail', tail.toFixed(1) + 'px'); b.el.style.setProperty('--tail', (-tail).toFixed(1) + 'px');
+    const [p, q] = a.y < b.y ? TG : [b, a], need = q.h * U1, over = Math.max(0, 1 - Math.abs(p.x - q.x) / ((big ? 13 : 9) * U1)); if (over > 0 && q.y - p.y < need) p.y -= (need - (q.y - p.y)) * Math.min(1, over * 3);
+  }
+  // 혼자 들다 힘이 빠지면 이름표가 말풍선이 되어 친구를 부른다 (sim/strain.js)
+  yell(el, p) {
+    const g = this.game, on = g.phase === 'carry', m = g.players.find((q) => q !== p), k = on ? g.strain.shake(p) : 0, hot = p.alone && k > 0.55, call = on && m?.alone && g.strain.shake(m) > 0 && p.state === 'walk'; // call: 나를 부르고 있다
+    const say = !on ? '' : hot ? '놓친다!!' : p.alone && k > 0 ? (m.state === 'walk' ? '같이 들어!' : '빨리 와!') : p.saved > 0 ? '살았다!' : p.puff > 0.8 ? '으악!' : p.puff > 0 ? '헉헉…' : '', key = this.input.last === 'pad' ? 'X' : p.idx ? '/' : 'F', id = say || (call ? '@' + key : this.names[p.idx]);
+    if (el._id !== id) { el._id = id; if (call && !say) { el.innerHTML = '<kbd></kbd> 잡기'; el.firstChild.textContent = key; } else el.textContent = id; el.classList.toggle('yell', !!say); el.classList.toggle('hot', hot); el.classList.toggle('done', !!say && !p.alone); el.classList.toggle('call', call && !say); }
+    if (say) el.style.setProperty('--k', p.alone ? (k * 100).toFixed(0) + '%' : '0%'); // 말풍선이 빨갛게 다 차면 놓친다
+  }
   titleTick(dt) {
     const g = this.game, w = this.world, V = T.Vector3, t = g.lv.title; this.titleT += dt; const c = g.cargo && g.phase === 'carry' ? w.lastCargo : null, tall = innerWidth < innerHeight; if (c) (this.tcam ??= new V()).copy(c);
     if (g.phase !== 'carry' || this.titleT > 60 || (c && (t.done ? t.done(c) : c.x > t.end))) this.titleEnd += dt; if (this.titleEnd > (g.phase === 'carry' ? 0 : 1.6)) return this.titleNext();

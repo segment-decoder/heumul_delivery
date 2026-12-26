@@ -99,6 +99,20 @@ function levelHole() { const g = new Game(RAPIER, { players: 1, seed: 1, map: 'h
   const all = ['hole', 'arm', 'wet', 'flop', 'release', 'knock', 'fell', 'flat', 'punch', 'rest', 'bow', 'twirl', 'sneak'].map((h) => T(h, true)); ok(new Set(all).size === 13, '까닭마다 말이 다르다', all.join(' '));
   const H = (habit) => culpritText({ solo: true, kind: 'fall', culprit: C({ holding: [0], habit }) }, names).join('/'); ok(H('twirl') === '너/빙글 도는 걸 못 버텼어' && H(null) === '너/너밖에 없었어', '든 채로 망해도 날뛰던 버릇이 있으면 그 탓을 적는다', H('twirl')); }
 
+// 혼자서는 힘이 빠진다: 둘이 하는 판에서 한 명만 들고 있으면 떨리다가 놓친다 (sim/strain.js)
+{ const lift = (noun, adj, mate, sec = 12, players = 2, walk = 0) => { const g = new Game(RAPIER, { players, seed: 7, map: 'hill', diff: 1 }); g.stage(makeCombo('slightly', adj, noun)); const ev = []; let t0 = -1;
+    for (let i = 0; i < sec * 60; i++) { const [a, b] = g.players; if (t0 < 0 && a.grips) t0 = g.time; const t = t0 < 0 ? -1 : g.time - t0; g.step(g.players.map((p, k) => (k ? { ...NONE, ...(mate?.(t, g, b) || {}) } : { ...NONE, grab: true, x: t < 0 ? 0 : walk }))); for (const e of g.drain()) ev.push({ ...e, at: g.time - t0 }); if (ev.some((e) => e.t === 'tired')) break; }
+    const r = { ev, slips: g.slips.map((q) => q.how), blame: g.slips.map((q) => q.blame), tire: g.players[0].tire, n: g.players[0].slips, held: !!g.players[0].grips, has: (t) => ev.filter((e) => e.t === t) }; r.drop = r.has('tired')[0]?.at; g.world.free(); return r; };
+  const idle = lift('cake', 'fragile'); ok(idle.drop > 5 && idle.drop < 12, '친구가 구경만 하면 끝내 놓친다', idle.drop?.toFixed(1)); ok(idle.slips.join() === 'watch' && idle.blame[0] === 1 && idle.n === 1, '구경만 한 친구 탓이고, 놓친 횟수는 든 사람에게 센다', idle.slips.join() + ' ' + idle.n);
+  const w0 = idle.has('strain')[0]; ok(w0 && idle.drop - w0.at > 2, '놓치기 2초 전부터 떨며 낑낑댄다', w0 && (idle.drop - w0.at).toFixed(1));
+  const heavy = lift('sloth', 'heavy'); ok(heavy.drop < idle.drop - 1, '무거울수록 빨리 빠진다', `${heavy.drop?.toFixed(1)} / ${idle.drop?.toFixed(1)}`);
+  const both = lift('cake', 'fragile', () => ({ grab: true }), 14); ok(both.drop === undefined && both.tire === 0 && !both.has('strain').length, '둘이 들면 힘이 빠지지 않는다', both.tire);
+  const late = lift('cake', 'fragile', (t) => ({ grab: t > 6.5 }), 14); ok(late.has('strain').length > 0 && late.has('relief').length === 1 && late.drop === undefined && late.tire === 0, '떨릴 때 친구가 잡아 주면 살아난다', late.ev.map((e) => e.t).filter((t) => /strain|relief|tired/.test(t)).join());
+  const solo = lift('cake', 'fragile', null, 14, 1); ok(solo.drop === undefined && solo.held && solo.tire === 0, '혼자 하는 판에는 없다', solo.tire);
+  const gone = lift('cake', 'fragile', (t, g, b) => { if (t > 0.2 && b.state !== 'gone') { b.state = 'gone'; b.stateT = 0; b.fellT = g.time; } if (b.state === 'gone') b.goneT = 0; return {}; }, 25); ok(gone.drop > idle.drop * 1.4 && gone.slips.join() === 'absent', '친구가 떨어져 있는 동안은 더 버티고, 놓치면 자리를 비운 친구 탓이다', `${gone.drop?.toFixed(1)} ${gone.slips.join()}`);
+  const T = (how, blame) => culpritText({ kind: 'break', culprit: C({ slips: [{ t: 9, p: 0, how, blame }] }) }, ['가', '나']).join('/');
+  ok(T('watch', 1) === '나/구경만 하고 안 들어 줬어' && T('absent', 1) === '나/떨어져서 자리를 비웠어' && T('tired') === '가/손힘이 다 풀렸어', '영수증에 누가 왜인지 적힌다', T('watch', 1)); }
+
 // 망한 뒤 연기: 범인은 움츠리고, 다른 사람은 범인을 콕 집는다. 떨어진 사람도 빠지지 않는다
 { const act = (setup, sec = 1.6, players = 2) => { const g = new Game(RAPIER, { players, seed: 5, map: 'hill', diff: 1 }); g.stage(makeCombo('quite', 'heavy', 'sloth')); step(g, { ...NONE, grab: true }, 0.8); setup(g); const ev = step(g, { ...NONE, x: 1, grab: true }, sec); return { g, ev, acts: g.players.map((p) => p.act).join() }; };
   const smash = (g, who) => { for (const i of who) g.release(g.players[i], 'slip', 'arm'); g._damage(500, g.cargo.center(V3()), null); }, V3 = () => new Vector3();

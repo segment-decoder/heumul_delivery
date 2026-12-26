@@ -74,9 +74,13 @@ export class CharacterView {
     const tilt = _q.copy(p.tilt).clone(), base = V(p.pos.x, feetY, p.pos.z), cen = V(p.pos.x, p.pos.y, p.pos.z);
     const yq = new T.Quaternion().setFromAxisAngle(UP, p.yaw), body = tilt.clone().multiply(yq);
     const W = (x, y, z) => V(x, y - 0.9, z).applyQuaternion(body).add(cen);
+    // 혼자 들다 힘이 빠지면 부들부들 떨리고 얼굴이 달아오른다. 놓친 다음에는 헉헉댄다 (sim/strain.js)
+    const weak = p.grips && game?.strain ? game.strain.shake(p) : 0, pant = !p.grips && p.puff > 0 && !down && !gone ? Math.min(1, p.puff) : 0; s.weak = (s.weak || 0) + (weak - (s.weak || 0)) * 0.2; s.pant = (s.pant || 0) + (pant - (s.pant || 0)) * 0.15; s.hot = Math.max(s.weak, (s.hot || 0) - dt * 0.5);
+    const puff = s.pant * Math.sin(this.t * 15), qk = s.weak * 0.034;
     // 출렁이는 윗몸: 스프링에 매달린 점 두 개가 늦게 따라온다
     const act = down || gone || p.state === 'flat' ? null : p.act, sorry = act === 'sorry' ? clamp(p.actT / 0.3, 0, 1) : 0, shr = act === 'shrug' ? Math.pow(Math.max(0, Math.sin((p.actT - (p.idx ? 0.25 : 0)) * 5.2)), 0.6) * Math.exp(-p.actT * 0.35) : 0, sag = act === 'shrug' ? clamp((p.actT - LOOK[1]) / 0.22, 0, 1) : 0, low2 = Math.max(sorry, sag * 1.25), wag = act === 'shrug' ? 0.13 * Math.sin(p.actT * 2.6 + p.idx * 1.6) * (1 - sag) : 0;
     const cT = W(0, 1.0 - 0.03 * low2, 0.02 * low2), hT = W(wag, 1.46 - 0.07 * low2 - (act === 'gasp' ? 0.03 : 0), 0.02 + 0.085 * low2 - (act === 'gasp' ? 0.05 : 0));
+    cT.x += Math.sin(this.t * 71 + this.idx) * qk; cT.z += Math.sin(this.t * 83 + 1) * qk; hT.x += Math.sin(this.t * 77 + 2) * qk * 1.5; hT.y -= 0.05 * s.weak + s.pant * 0.07 - puff * 0.035; { const f = V(Math.sin(p.yaw), 0, Math.cos(p.yaw)); hT.addScaledVector(f, s.pant * 0.12 - s.weak * 0.17); cT.addScaledVector(f, -s.weak * 0.09); } // 뒤로 젖혀 버틴다
     if (fresh) { s.chest.copy(cT); s.head.copy(hT); s.chestV.set(0, 0, 0); s.headV.set(0, 0, 0); s.yaw = s.hyaw = p.yaw; s.feet.forEach((f, i) => { f.copy(W(i ? -0.16 : 0.16, 0.075, 0.03)); s.from[i].copy(f); s.swing[i] = 1; }); }
     const sp = (x, v, t, w, z, ff) => { v.addScaledVector(_v.subVectors(t, x), w * w * dt).addScaledVector(_v2.copy(v).sub(ff), -2 * z * w * dt); x.addScaledVector(v, dt); };
     const pv = V(vx, p.vel.y, vz).multiplyScalar(0.86);
@@ -86,7 +90,7 @@ export class CharacterView {
     const dy = wrapPi(p.yaw - s.hyaw); s.hyawV += (dy * 95 - s.hyawV * 7.5) * dt; s.hyaw = wrapPi(s.hyaw + s.hyawV * dt); if (Math.abs(wrapPi(s.hyaw - p.yaw)) > 1.25) s.hyaw = p.yaw + Math.sign(wrapPi(s.hyaw - p.yaw)) * 1.25;
     // 위아래 찌부
     s.sqV += (-s.sq * 260 - s.sqV * 11) * dt; s.sq = clamp(s.sq + s.sqV * dt, -0.42, 0.35);
-    const load = p.load * 0.06 + 0.06 * sorry, bob = p.grounded && hv > 0.4 ? Math.abs(Math.sin(p.stepPhase * Math.PI)) * 0.045 - 0.02 : Math.sin(this.t * 2.1 + this.idx) * 0.006, hy = clamp(s.sq * 0.4 + bob - load, -0.2, 0.14);
+    const load = p.load * 0.06 + 0.06 * sorry + s.weak * (0.10 + 0.025 * Math.sin(this.t * 31)) + 0.03 * s.pant, bob = p.grounded && hv > 0.4 ? Math.abs(Math.sin(p.stepPhase * Math.PI)) * 0.045 - 0.02 : Math.sin(this.t * 2.1 + this.idx) * 0.006, hy = clamp(s.sq * 0.4 + bob - load, -0.2, 0.14);
     // 발: 디딘 발은 땅에 박혀 있고, 내딛는 발만 앞으로 간다
     const right = V(1, 0, 0).applyQuaternion(body), fwd = V(0, 0, 1).applyQuaternion(body), free = !p.grounded || down || gone, low = act ? feetY - 0.13 : -1e9; // 연기 중에는 아래 계단까지 다리가 늘어지지 않게
     for (let i = 0; i < 2; i++) {
@@ -125,6 +129,7 @@ export class CharacterView {
       else if (p.cheer && !down && !gone) { const k = Math.sin(this.t * 13 + a.side * 0.6 + this.idx * 1.7); hand = W(a.side * (0.40 + 0.07 * k), 1.80 + 0.05 * Math.cos(this.t * 13), 0.06); stiff = 0.34; }
       a.tip += ((jab ? 1 : 0) - a.tip) * 0.35; const L = holding ? Math.max(ARM, sh.distanceTo(hand)) : jab ? Math.max(ARM * 0.55, sh.distanceTo(hand) + 2.5 * p.arc * p.arc / Math.max(0.5, sh.distanceTo(hand))) : ARM, seg = L / (NODES - 1); a.thick += ((holding || jab ? clamp(Math.pow(ARM / L, jab ? 0.4 : 0.62), jab ? 0.62 : 0.42, 1) : 1) - a.thick) * 0.35;
       for (let i = 1; i < NODES; i++) { const n = a.n[i], o = a.o[i], dx = (n.x - o.x) * 0.975, dy2 = (n.y - o.y) * 0.975, dz = (n.z - o.z) * 0.975; o.copy(n); const vm = Math.hypot(dx, dy2, dz), lim = 0.3, k = vm > lim ? lim / vm : 1; n.x += dx * k; n.y += dy2 * k - (holding ? 7 : 15) * dt * dt; n.z += dz * k; }
+      if (holding && s.weak > 0.01) for (let i = 2; i < NODES - 1; i++) { const q = this.t * 88 + i * 1.9 + a.side, j = s.weak * 0.018; a.n[i].x += Math.sin(q) * j; a.n[i].y += Math.sin(q * 1.13 + 1) * j; }
       a.n[0].copy(sh); if (hand) { const h = a.n[NODES - 1]; if (stiff === 1) { h.copy(hand); if (jab) for (let i = 1; i < NODES - 1; i++) { _v.copy(sh).lerp(hand, i / (NODES - 1)); _v.y += Math.sin(i / (NODES - 1) * Math.PI) * p.arc; a.n[i].lerp(_v, 0.5); } } else { h.lerp(hand, stiff); if (reach || p.cheer || act) for (let i = 1; i < NODES - 1; i++) a.n[i].lerp(_v.copy(sh).lerp(hand, i / (NODES - 1)), 0.22); } }
       for (let it = 0; it < 9; it++) {
         for (let i = 0; i < NODES - 1; i++) { const A = a.n[i], B = a.n[i + 1]; _v.subVectors(B, A); const d = _v.length() || 1e-6, e = (d - seg) / d; const wa = i === 0 ? 0 : 0.5, wb = i + 1 === NODES - 1 && stiff === 1 ? 0 : 0.5, w = wa + wb || 1; A.addScaledVector(_v, e * wa / w); B.addScaledVector(_v, -e * wb / w); }
@@ -136,7 +141,7 @@ export class CharacterView {
     // 표정
     const F = this.face; this.blinkT -= dt; if (this.blinkT < 0) this.blinkT = 1.6 + ((this.t * 7.3) % 1) * 3; const bl = this.blinkT < 0.13 ? 1 : 0; F.blink += (bl - F.blink) * 0.6; this.shock = Math.max(0, this.shock - dt);
     this.poke = Math.max(0, this.poke - dt);
-    const sq = p.state === 'flat' || this.poke > 0 ? 1 : act ? 0 : p.cheer ? (Math.sin(this.t * 2.6 + this.idx) > -0.35 ? 1 : 0) : holding ? (p.wedge?.t > 0.6 ? 1 : clamp((p.stretch - 0.35) * 1.7, 0, 1)) : down ? 1 : this.arms[0].slap > 0 ? 1 : 0; F.squint += (sq - F.squint) * 0.3; const jt = act === 'point' ? p.actT - (p.lag || 0) : -1, yell = jt > 0.3 && Math.sin(this.t * 17) > -0.45 && jt < 2.2 ? 0.75 : 0; F.gasp += ((act === 'gasp' || gone ? 1 : act ? yell : this.shock > 0 ? 1 : 0) - F.gasp) * 0.4;
+    const sq = p.state === 'flat' || this.poke > 0 ? 1 : act ? 0 : p.cheer ? (Math.sin(this.t * 2.6 + this.idx) > -0.35 ? 1 : 0) : holding ? (p.wedge?.t > 0.6 || s.weak > 0.1 ? 1 : clamp((p.stretch - 0.35) * 1.7, 0, 1)) : down ? 1 : this.arms[0].slap > 0 ? 1 : 0; F.squint += (sq - F.squint) * 0.3; const jt = act === 'point' ? p.actT - (p.lag || 0) : -1, yell = jt > 0.3 && Math.sin(this.t * 17) > -0.45 && jt < 2.2 ? 0.75 : 0; F.gasp += ((act === 'gasp' || gone ? 1 : act ? yell : this.shock > 0 ? 1 : s.pant > 0.05 ? clamp(0.45 + 0.55 * puff, 0, 1) : s.weak > 0.3 ? 0.35 + 0.2 * Math.sin(this.t * 23) : 0) - F.gasp) * 0.4;
     // 눈썹과 눈길: 찌르는 사람은 노려보고, 범인은 찌르는 사람 반대쪽으로 눈을 돌린다
     let lx = 0, ly = 0, br = 0; if (act === 'point') { br = 1; lx = clamp(((p.aim.x - p.pos.x) * right.x + (p.aim.z - p.pos.z) * right.z) * 0.05, -0.05, 0.05); } else if (act === 'sorry') { br = -1; ly = -0.012; const q = p.by; lx = q ? -Math.sign((q.pos.x - p.pos.x) * right.x + (q.pos.z - p.pos.z) * right.z) * 0.045 : 0.05 * Math.sign(Math.sin(p.actT * 2.6 + 0.6)); } else if (act === 'shrug') { br = -0.7; ly = p.actT > LOOK[1] ? -0.045 : 0.02; }
     F.look[0] += (lx - F.look[0]) * 0.25; F.look[1] += (ly - F.look[1]) * 0.25; F.brow += (br - F.brow) * 0.3; F.wide += ((act === 'gasp' ? 1 : 0) - F.wide) * 0.4;
@@ -146,7 +151,7 @@ export class CharacterView {
     void dt; this.group.visible = true;
     for (let i = 0; i < REST.length; i++) { const a = this.prev[i], b = this.cur[i]; _v.copy(a.p).lerp(b.p, al); _q.copy(a.q).slerp(b.q, al); _v2.copy(a.s).lerp(b.s, al); this.bones[i].matrix.compose(_v, _q, _v2); this.bones[i].matrixWorldNeedsUpdate = true; }
     for (const a of this.arms) this._arm(a, al);
-    this._flat(al); const u = this.mat.userData.u, F = this.face; u.uFace.value.set(F.blink, F.squint, F.gasp, 1); u.uMood.value.set(F.look[0], F.look[1], F.brow, F.wide); u.uYaw.value = this.st.yaw;
+    this._flat(al); const u = this.mat.userData.u, F = this.face; u.uFace.value.set(F.blink, F.squint, F.gasp, 1); u.uMood.value.set(F.look[0], F.look[1], F.brow, F.wide); u.uYaw.value = this.st.yaw; u.uHot.value = this.st.hot || 0;
   }
   // 쿵돌이에게 밟히면: 뒤로 벌렁 누운 채 부침개가 됐다가, 풍선처럼 볼록 되살아난다 (정점 셰이더의 uDef로 누른다)
   _flat(al) {

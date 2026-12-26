@@ -183,9 +183,9 @@ vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92
 
 // ── 젤리 몸 ─────────────────────────────────────────────
 export function jellyMaterial(color, o = {}) {
-  const uniforms = { uR: { value: o.arm ? 0.085 : 0.31 }, uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) }, uMood: { value: new T.Vector4(0, 0, 0, 0) }, uYaw: { value: 0 }, uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 } };
+  const uniforms = { uR: { value: o.arm ? 0.085 : 0.31 }, uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uHot: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) }, uMood: { value: new T.Vector4(0, 0, 0, 0) }, uYaw: { value: 0 }, uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 } };
   const m = mk({ uniforms, defines: o.face ? { FACE: 1, WOB: 1 } : { WOB: 1 }, vertexShader: DYN_V, fragmentShader: COMMON + AMB + /* glsl */`
-    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit, uYaw, uR, uPz, uJrOn; uniform vec4 uFace, uMood; uniform sampler2D uJr;
+    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit, uHot, uYaw, uR, uPz, uJrOn; uniform vec4 uFace, uMood; uniform sampler2D uJr;
     float seg2(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * sat(dot(pa, ba) / dot(ba, ba))); }
     // 얼굴: 점 눈 두 개. 힘들면 > < , 놀라면 커지고 입이 벌어진다. 반환: x=검은 정도, y=눈빛
     vec3 face(vec3 q){ if (q.z < 0.05) return vec3(0.0); float aa = fwidth(q.x) + fwidth(q.y) + 1e-5; q.xy -= uMood.xy; vec2 p = vec2(abs(q.x), q.y); float big = 1.0 + 0.32 * uFace.z + 0.30 * uMood.w; vec2 c = vec2(0.122, 1.245);
@@ -200,7 +200,7 @@ export function jellyMaterial(color, o = {}) {
       vec3 N = normalize(vN), V = normalize(uEye - vP), Lc = uSunDir; float nv = sat(dot(N, V)), nl = dot(N, Lc);
       float sh = min(shadowS(vP, N, sat(nl), gl_FragCoord.xy), mix(1.0, shadowD(vP, N, sat(nl), gl_FragCoord.xy, 0.05), 0.75));
       // 젤리: 두꺼운 곳은 진하고 얇은 가장자리는 맑다. 빛은 몸속에서 꺾여 해의 반대쪽 아랫배에 맺힌다
-      vec3 col = uCol, ab = -log(clamp(col, 0.02, 0.97)); vec3 rf = refract(-V, N, 0.735); float len = max(dot(-N, rf), 0.0);
+      vec3 col = mix(uCol, vec3(0.86, 0.02, 0.07), uHot * 0.62 * smoothstep(0.86, 1.22, vO.y)), ab = /* 힘을 주면 머리로 피가 몰린다 */ -log(clamp(col, 0.02, 0.97)); vec3 rf = refract(-V, N, 0.735); float len = max(dot(-N, rf), 0.0);
       vec3 T1 = exp(-ab * (0.22 + 1.15 * len)), T2 = exp(-ab * 0.42);
       float wrap = sat((nl + 0.6) / 1.6); wrap *= wrap; vec3 amb = ambAt(vP, N);
       vec3 body = mix(T1, col, 0.42);

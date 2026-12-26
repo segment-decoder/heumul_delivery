@@ -28,6 +28,16 @@ button:focus-visible,input:focus-visible{outline:calc(var(--u)*.45) solid var(--
 @keyframes shk{50%{margin-left:calc(var(--u)*.25)}}
 .tag{position:absolute;left:0;top:0;font-size:calc(var(--u)*3.1);--sw:.62;line-height:1;white-space:nowrap;will-change:transform}
 .tag.p0{color:#ffb1a8}.tag.p1{color:#aadcff}
+/* 혼자 들다 힘이 빠지는 사람의 외침: 이름표가 흔들리는 말풍선이 되고, 놓칠 때까지 남은 만큼 빨갛게 찬다. 친구 머리 위에는 누를 키가 뜬다 */
+.tag.yell,.tag.call{color:var(--ink);background:linear-gradient(90deg,#e3372c var(--k,0%),rgba(43,26,20,.16) var(--k,0%)) 0 100%/100% .3em no-repeat var(--cream);overflow:visible;border-radius:.7em;padding:.32em .6em .44em;-webkit-text-stroke:0;text-shadow:none;box-shadow:0 .12em 0 rgba(0,0,0,.32);font-size:calc(var(--u)*3.5)}
+.tag.yell{animation:yell .16s infinite alternate}
+.tag.yell::after,.tag.call::after{content:"";position:absolute;left:calc(50% + var(--tail,0px));top:97%;border:.32em solid transparent;border-top-color:var(--cream);transform:translateX(-50%)}
+.tag.yell.hot{color:#fff;background:#e3372c;font-size:calc(var(--u)*4.4);animation-duration:.07s}.tag.yell.hot::after{border-top-color:#e3372c}
+.tag.yell.done{background:var(--cream);padding-bottom:.26em}
+.tag.call{background:#ffd84a;font-size:calc(var(--u)*3.6);animation:nudge .32s infinite alternate ease-in-out}.tag.call::after{border-top-color:#ffd84a}
+.tag kbd{font:inherit;display:inline-block;min-width:1.25em;text-align:center;background:#fff;border:.1em solid var(--ink);border-bottom-width:.24em;border-radius:.28em;padding:.1em .2em 0;margin-right:.1em}
+@keyframes nudge{from{translate:0 0}to{translate:0 -.35em}}
+@keyframes yell{from{rotate:-2deg}to{rotate:2deg}}
 
 /* 두고 온 물건이 부르는 말풍선 */
 #lost{position:absolute;left:0;top:0;display:flex;gap:.45em;align-items:baseline;background:var(--cream);color:var(--ink);font-size:calc(var(--u)*3);line-height:1.1;padding:.42em .7em .36em;border-radius:.75em;box-shadow:0 .12em 0 rgba(43,26,20,.85);white-space:nowrap;opacity:0;transition:opacity .2s;will-change:transform;-webkit-text-stroke:0}
