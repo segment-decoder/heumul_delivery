@@ -3,7 +3,7 @@
 
 // 떠밀리고 나서 이만큼(초) 안에 벌어진 일이면 그 탓으로 친다
 export const SPAN = {
-  ball: 1.6, bike: 1.6, swing: 1.6, stomp: 1.6, gate: 1.2, door: 1.2, cargo: 1.2, drop: 1.2, twister: 0.9, // 한 번 세게 친다
+  ball: 1.6, bike: 1.6, swing: 1.6, stomp: 1.6, gate: 1.2, door: 1.2, cargo: 1.2, drop: 1.2, snap: 0.9, twister: 0.9, // 한 번 세게 친다
   crumble: 0.45, gondola: 0.3, gondola0: 0.3, lift: 0.3, lift0: 0.3,                                       // 밟고 선 바닥
   wind: 0.25, sand: 0.25, belt: 0.25,                                                                      // 계속 민다: 밀리는 쪽으로 갔을 때만
 };

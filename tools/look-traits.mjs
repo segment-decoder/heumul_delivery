@@ -1,8 +1,8 @@
-// 형용사 소품 비교판: 같은 자리, 같은 카메라에서 형용사와 세기만 바꿔 찍어 한 장에 모은다.
+// 형용사 비교판: 같은 자리, 같은 카메라에서 형용사와 세기만 바꿔 찍어 한 장에 모은다.
 //   node tools/look-traits.mjs noun=giraffe,cake adv=slightly,crazy adj=fragile,floaty side=game|side|front out=폴더 blind=1(이름 대신 번호) root=다른폴더
 import path from 'node:path'; import os from 'node:os'; import { open, sheet } from './shot.mjs';
 const A = Object.fromEntries(process.argv.slice(2).map((s) => s.split('='))), L = (k, d) => (A[k] || d).split(',');
-const adjs = L('adj', 'fragile,slippery,flopping,floaty,heavy,bouncy'), out = A.out || path.join(os.tmpdir(), 'heumul-traits');
+const adjs = L('adj', 'fragile,slippery,flopping,floaty,heavy,bouncy,sticky'), out = A.out || path.join(os.tmpdir(), 'heumul-traits');
 const G = await open({ map: A.map || 'hill', seed: 7, diff: 0, root: A.root, size: '640x640' }); await G.begin(1); const files = [], names = [];
 for (const n of L('noun', 'giraffe,cake')) for (const a of L('adv', 'slightly,crazy')) for (const j of adjs) {
   await G.page.evaluate(async ([a, j, n, side]) => {

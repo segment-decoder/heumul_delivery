@@ -1,6 +1,6 @@
 // 내려놓기: 멈춰 서서 손을 떼면 물건을 바닥까지 살살 내린 다음 놓는다. 걷거나 뛰다가 떼면 예전처럼 그 자리에서 툭 떨어진다.
 //   둘이 들었으면 거의 같이 떼야 한다. 한 명만 떼면 그 사람 손만 빠지고 한쪽이 기운다
-//   둥둥 뜨는 것은 내려놓을 수 없고, "힘차게"는 언제 놓아도 날아간다
+//   떠오르는 것은 내려놓을 수 없고, 끈적이는 것은 손을 떼도 조금 뒤에 떨어진다
 import { Quaternion, V } from './mathx.js';
 import { GRAV } from './cargoBody.js';
 
@@ -20,18 +20,19 @@ const _q = new Quaternion(), _u = V(), UP = V(0, 1, 0);
 export class SetDown {
   constructor(g) { this.g = g; this.reset(); }
   reset() { this.calm = 0; this.on = 0; for (const p of this.g.players) { p.lower = null; p.low = 0; p.leftAt = -9; } }
-  // 살살 내려놓을 수 없는 때: 떠 있거나, 구멍에 걸렸거나, 둥둥 뜨거나, 놓으면 날아가는 물건
+  // 살살 내려놓을 수 없는 때: 떠 있거나, 구멍에 걸렸거나, 떠오르는 물건
   never(p) { const g = this.g; return g.phase !== 'carry' || !p.grounded || p.wedge || p.inHole || g.cargo.lift > 0; }
   // 걷는 키와 잡기 키를 거의 같이 떼는 손버릇까지는 봐준다: 잠깐 기다려 보고 그래도 걷고 있으면 툭
   steady(p) { return (p.wish || 0) < DOWN.still && Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) < DOWN.v; }
   // 물건을 쥔 사람마다, 물리 서브스텝마다
   sub(p, dt) {
     const g = this.g;
-    if (p.input.grab) { p.lower = null; p.low = Math.max(0, p.low - dt * 1.6); return; } // 다시 쥐면 도로 들어 올린다
-    if (this.never(p)) return g.release(p, 'release'); // 내리다 말고 뛰어도 툭
+    if (p.input.grab) { p.unstick = 0; p.lower = null; p.low = Math.max(0, p.low - dt * 1.6); return; } // 다시 쥐면 도로 들어 올린다
+    const drop = () => g.sticky.hand(p, dt) || g.release(p, 'release');
+    if (this.never(p)) return drop(); // 내리다 말고 뛰어도 툭
     p.lower = (p.lower ?? 0) + dt; if (this.on) return;
-    if (!this.steady(p)) { if (p.lower > ((p.wish || 0) < DOWN.still ? DOWN.slide : DOWN.grace)) g.release(p, 'release'); return; }
-    const mate = g.players.find((q) => q !== p && q.grips); if (mate && mate.lower === null) { if (p.lower > DOWN.wait) g.release(p, 'release'); return; } // 짝이 아직 들고 있으면 내 손만 뺀다
+    if (!this.steady(p)) { if (p.lower > ((p.wish || 0) < DOWN.still ? DOWN.slide : DOWN.grace)) drop(); return; }
+    const mate = g.players.find((q) => q !== p && q.grips); if (mate && mate.lower === null) { if (p.lower > DOWN.wait) drop(); return; } // 짝이 아직 들고 있으면 내 손만 뺀다
     if (mate && !this.steady(mate)) return;
     this.on = 1; this.restT = 0; this.t = 0; g.emit({ t: 'lower', p: p.idx });
   }

@@ -1,7 +1,7 @@
 // 튀는 것들: 먼지, 물방울, 반짝이, 색종이, 그리고 도자기 조각.
 import * as T from '../../vendor/three.module.js';
 import { U, COMMON } from './glsl.js';
-import { cargoMaterial, AMB, mk } from './materials.js';
+import { cargoMaterial, AMB, mk, SKIN_KEYS } from './materials.js';
 
 const V = (...a) => new T.Vector3(...a), _v = V(), _q = new T.Quaternion(), ONE = V(1, 1, 1), rnd = () => Math.random();
 export class Particles {
@@ -53,7 +53,7 @@ export class Debris {
   clear() { for (const s of this.L) { this.g.remove(s.m); s.m.geometry.dispose(); } this.L = []; this.casters.length = 0; this.mat?.dispose(); this.mat = null; }
   // 조각을 흩뿌린다. 세 조각은 일부러 카메라 쪽으로.
   burst(view, pos, vel, cam, onHit, power = 1, lensN = 4) {
-    this.clear(); view.render(1); const sh = view.shape; const mat = this.mat = cargoMaterial({ inner: sh.inner, kind: sh.kind === 'GLASS' ? null : sh.kind, shard: true }); const s = view.u; for (const k of ['uWet', 'uIron', 'uFrag', 'uJel', 'uPuff', 'uStTex', 'uStN', 'uStP', 'uStD', 'uStU']) mat.userData.u[k].value = s[k].value; if (view.isGlass) { mat.transparent = true; mat.userData.u.uTint.value.set('#dff3f2'); } this.onHit = onHit; this.t = 0;
+    this.clear(); view.render(1); const sh = view.shape; const mat = this.mat = cargoMaterial({ inner: sh.inner, kind: sh.kind === 'GLASS' ? null : sh.kind, shard: true }); const s = view.u; for (const k of SKIN_KEYS) mat.userData.u[k].value = s[k].value; if (view.isGlass) { mat.transparent = true; mat.userData.u.uTint.value.set('#dff3f2'); } this.onHit = onHit; this.t = 0;
     const F = view.fracture(), toCam = V().subVectors(cam, pos).normalize(); const order = F.map((f, i) => i).filter((i) => !F[i].face).sort((a, b) => F[a].rad - F[b].rad), lens = new Set(order.slice(2, 2 + lensN));
     F.forEach((f, i) => { const m = new T.Mesh(f.geo, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; this.g.add(m); for (const e of f.eyes) { const em = new T.Mesh(e.geo, view.eyeMat.clone()); em.material.uniforms = { ...view.eyeMat.uniforms, uDef: { value: new T.Matrix3() }, uDefO: { value: V() }, uOff: { value: V() } }; em.matrixAutoUpdate = false; em.matrix.copy(new T.Matrix4().makeTranslation(-f.c.x, -f.c.y, -f.c.z).multiply(e.mat)); em.frustumCulled = false; m.add(em); }
       const d = V().subVectors(f.c, pos); const l = d.length() || 1; d.divideScalar(l); const sp = (2.2 + rnd() * 3.2) * power; const v = d.multiplyScalar(sp).add(V(vel.x * 0.35, 1.6 + rnd() * 2.8, vel.z * 0.35)); let lensed = false;

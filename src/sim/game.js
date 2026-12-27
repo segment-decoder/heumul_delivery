@@ -10,6 +10,7 @@ import { Bump } from './bump.js';
 import { Together, TOGETHER } from './together.js';
 import { Strain } from './strain.js';
 import { SetDown } from './setdown.js';
+import { Sticky } from './sticky.js';
 import { drawCombo, makeCombo } from './words.js';
 import { mulberry32 } from './rng.js';
 import { V, Quaternion, clamp, wrapPi, quatToRotVec } from './mathx.js';
@@ -35,7 +36,7 @@ export class Game {
     this.hazards = this.lv.hazards(this);
     this.players = [];
     for (let i = 0; i < this.nPlayers; i++) this.players.push(new Player(R, w, i, SPAWN[i]));
-    this.together = new Together(this); this.strain = new Strain(this); this.setdown = new SetDown(this); this.cause = new Cause(this); this.bump = new Bump(this); this.soloRules = this.nPlayers === 1;
+    this.together = new Together(this); this.strain = new Strain(this); this.setdown = new SetDown(this); this.sticky = new Sticky(this); this.cause = new Cause(this); this.bump = new Bump(this); this.soloRules = this.nPlayers === 1;
     this.phase = 'ready'; this.phaseT = 0; this.puller = 0; this.combo = null; this.prevCombo = null; this.cargo = null;
     this.streak = 0; this.best = 0; this.round = 0; this.hp = 100; this.scene = null;
     this.result = null; this.slips = []; this.giveUp = 0; this.holders = 0; this.dragging = false;
@@ -76,7 +77,7 @@ export class Game {
       const sp = retry ? { x: i ? -2.4 : 2.4, y: 12, z: 7, yaw: Math.PI + (i ? -0.6 : 0.6) } : SPAWN[this.players.length === 1 ? 0 : i === this.puller ? 0 : 1];
       p.teleport(sp); p.col.setFriction(0);
     });
-    if (this.players.length === 1) this.puller = 0; this.together.reset(); this.strain.reset(); this.setdown.reset(); this.cause.reset();
+    if (this.players.length === 1) this.puller = 0; this.together.reset(); this.strain.reset(); this.setdown.reset(); this.sticky.reset(); this.cause.reset();
     if (retry && this.combo) { this._reveal(); } else { this.combo = null; this.emit({ t: 'ready', puller: this.puller }); }
   }
 
@@ -154,6 +155,7 @@ export class Game {
       if (f !== this._cf) { this._cf = f; for (const [h] of cg.colOwner) this.world.getCollider(h)?.setFriction(f); }
     } else for (const p of this.players) p.speedK += (1 - p.speedK) * 0.2;
 
+    this.sticky.look(DT); if (cg?.riseMax) this._rise(cg);
     for (let s = 0; s < SUB; s++) {
       const dt = DT / SUB, vb = cg ? cg.parts.map((q) => q.body.linvel()) : null;
       for (const p of this.players) p.update(dt, this);
@@ -165,7 +167,7 @@ export class Game {
         this.setdown.step(dt);
         for (const p of this.players) if (p.grips) p.applyGrips(dt, this);
         for (const d of cg.doors) d.gripped = this.players.some((p) => p.grips?.some((q) => q.owner.door === d));
-        cg.substep(dt, this.holders, (e) => this.emit(e));
+        cg.substep(dt, this.holders, (e) => this.emit(e)); this.sticky.step(dt);
         if (cg.flopKick) { cg.flopKick = 0; for (const p of this.players) if (p.grips) p.loose += 0.2 * cg.s * Math.min(1, Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / 2); }
       }
       this.subT = s * dt; for (const h of this.hazards) h.step(dt, this);
@@ -174,6 +176,18 @@ export class Game {
       this.bump.step(dt, v0, vb);
     }
     this._after();
+  }
+
+  // 떠오르는 물건은 들고 있어도 상한까지 둥실 떠오른다. 낮은 문틀이나 천장 밑에서는 그만큼만 뜨고, 내려놓을 때는 가라앉는다
+  _rise(cg) {
+    const on = this.holders > 0 && !this.players.some((p) => p.grips && p.lower !== null); let top = cg.riseMax * (1 - clamp(1.6 * Math.max(0, ...this.players.map((p) => (p.grips ? p.stretch : 0))), 0, 1)); cg.bob += DT; // 팔이 팽팽해지면 더 안 뜬다
+    if (cg.hover) { const c = cg.center(_a), dn = { x: c.x, y: c.y - 6, z: c.z }; let y = c.y; for (const [h] of cg.colOwner) { const pr = this.world.getCollider(h)?.projectPoint(dn, true); if (pr) y = Math.min(y, pr.point.y); } cg.low = null; for (const d of [0, 0.25, -0.25]) { const hit = this.world.castRay(new this.R.Ray({ x: c.x + d, y: c.y, z: c.z + d }, { x: 0, y: -1, z: 0 }), 5, true, undefined, GR.worldRay); if (hit) { cg.low = y - (c.y - hit.timeOfImpact); break; } } } // 바닥 이음매에 딱 걸리면 옆을 다시 본다
+    if (on) {
+      const c = cg.center(_a), v = cg.root.body.linvel(), l = Math.hypot(v.x, v.z), far = { x: c.x, y: c.y + 6, z: c.z }; let y = c.y; for (const [h] of cg.colOwner) { const pr = this.world.getCollider(h)?.projectPoint(far, true); if (pr) y = Math.max(y, pr.point.y); }
+      let roof = 9; for (const d of [0, -0.45, 0.45, 0.9, 1.35, 1.8]) { const k = l > 0.3 ? d / l : 0, hit = this.world.castRay(new this.R.Ray({ x: c.x + v.x * k, y: c.y, z: c.z + v.z * k }, { x: 0, y: 1, z: 0 }), 4, true, undefined, GR.worldRay); if (hit) roof = Math.min(roof, cg.rise + c.y + hit.timeOfImpact - y - 0.22); if (l <= 0.3) break; }
+      if (roof < cg.riseMax && roof <= (cg.roofT > 0 ? cg.roof : 9)) { cg.roof = roof; cg.roofT = 0.45; } else cg.roofT = Math.max(0, (cg.roofT || 0) - DT); if (cg.roofT > 0) top = Math.min(top, cg.roof); // 문틀을 다 지날 때까지 낮춘 채로
+    }
+    const to = on ? Math.max(0, top) * (0.76 + 0.24 * Math.sin(cg.bob * 2.7)) : 0; cg.rise += clamp(to - cg.rise, -1.5 * DT, 0.8 * DT);
   }
 
   // ── 장애물이 쓰는 도구 ─────────────────────
@@ -305,7 +319,7 @@ export class Game {
       if (this.rescueT > 0) this._float(cg);
       // 배달 발판
       const on = Math.hypot(c.x - this.pad.x, c.z - this.pad.z) < this.pad.r + 0.25 && c.y < this.pad.y + 3.4;
-      if (on && cg.lift > 0 && !this.holders) this._moor(cg);
+      if (on && (cg.lift > 0 || cg.hover) && !this.holders) this._moor(cg);
       if (on) { if (!this.padT) this.emit({ t: 'pad' }); this.padT += DT; const k = Math.floor(this.padT); if (k > 0 && k < 3 && k !== Math.floor(this.padT - DT)) this.emit({ t: 'padTick', k }); } else this.padT = Math.max(0, this.padT - DT * 1.5);
       if (this.padT >= 3) this._succeed();
     } else if (this.phase === 'ending' && this.result && !this.result.ok) {

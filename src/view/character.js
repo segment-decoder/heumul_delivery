@@ -83,6 +83,7 @@ export class CharacterView {
     // 살살 내려놓을 때: 무릎을 굽히고 물건 쪽으로 몸을 숙인다 (sim/setdown.js)
     s.stoop = (s.stoop || 0) + ((p.low > 0 && p.lower !== null ? clamp(0.55 + p.low / 0.6, 0, 1) : 0) - (s.stoop || 0)) * (p.low > 0 ? 0.32 : 0.16); /* 몸이 물건보다 먼저 숙는다 */ if (s.stoop > 0.01) { const f = V(Math.sin(p.yaw), 0, Math.cos(p.yaw)); cT.addScaledVector(f, 0.10 * s.stoop); hT.addScaledVector(f, 0.24 * s.stoop); cT.y -= 0.16 * s.stoop; hT.y -= 0.27 * s.stoop; }
     cT.x += Math.sin(this.t * 71 + this.idx) * qk; cT.z += Math.sin(this.t * 83 + 1) * qk; hT.x += Math.sin(this.t * 77 + 2) * qk * 1.5; hT.y -= 0.05 * s.weak + s.pant * 0.07 - puff * 0.035; { const f = V(Math.sin(p.yaw), 0, Math.cos(p.yaw)); hT.addScaledVector(f, s.pant * 0.12 - s.weak * 0.17); cT.addScaledVector(f, -s.weak * 0.09); } // 뒤로 젖혀 버틴다
+    s.haul = (s.haul || 0) + ((p.grips && game?.cargo?.adj === 'heavy' ? 0.45 + 0.22 * game.cargo.s : 0) - (s.haul || 0)) * 0.12; if (s.haul > 0.01) { const f = V(Math.sin(p.yaw), 0, Math.cos(p.yaw)), r = 0.05 * s.haul * Math.sin(p.stepPhase * Math.PI); cT.addScaledVector(f, -0.07 * s.haul); hT.addScaledVector(f, -0.17 * s.haul); cT.y -= 0.07 * s.haul; hT.y -= 0.12 * s.haul; cT.x += f.z * r; cT.z -= f.x * r; hT.x += f.z * r * 2; hT.z -= f.x * r * 2; } // 무거운 것을 들면 허리를 낮추고 뒤로 버티며 뒤뚱거린다
     if (fresh) { s.chest.copy(cT); s.head.copy(hT); s.chestV.set(0, 0, 0); s.headV.set(0, 0, 0); s.yaw = s.hyaw = p.yaw; s.feet.forEach((f, i) => { f.copy(W(i ? -0.16 : 0.16, 0.075, 0.03)); s.from[i].copy(f); s.swing[i] = 1; }); }
     const sp = (x, v, t, w, z, ff) => { v.addScaledVector(_v.subVectors(t, x), w * w * dt).addScaledVector(_v2.copy(v).sub(ff), -2 * z * w * dt); x.addScaledVector(v, dt); };
     const pv = V(vx, p.vel.y, vz).multiplyScalar(0.86);
@@ -92,7 +93,7 @@ export class CharacterView {
     const dy = wrapPi(p.yaw - s.hyaw); s.hyawV += (dy * 95 - s.hyawV * 7.5) * dt; s.hyaw = wrapPi(s.hyaw + s.hyawV * dt); if (Math.abs(wrapPi(s.hyaw - p.yaw)) > 1.25) s.hyaw = p.yaw + Math.sign(wrapPi(s.hyaw - p.yaw)) * 1.25;
     // 위아래 찌부
     s.sqV += (-s.sq * 260 - s.sqV * 11) * dt; s.sq = clamp(s.sq + s.sqV * dt, -0.42, 0.35);
-    const load = p.load * 0.06 + 0.06 * sorry + s.weak * (0.10 + 0.025 * Math.sin(this.t * 31)) + 0.03 * s.pant + 0.17 * s.stoop, bob = p.grounded && hv > 0.4 ? Math.abs(Math.sin(p.stepPhase * Math.PI)) * 0.045 - 0.02 : Math.sin(this.t * 2.1 + this.idx) * 0.006, hy = clamp(s.sq * 0.4 + bob - load, -0.2 - 0.05 * s.stoop, 0.14);
+    const load = p.load * 0.06 + 0.06 * sorry + s.weak * (0.10 + 0.025 * Math.sin(this.t * 31)) + 0.03 * s.pant + 0.17 * s.stoop + s.haul * (0.085 + 0.02 * Math.sin(p.stepPhase * Math.PI * 2)), bob = p.grounded && hv > 0.4 ? Math.abs(Math.sin(p.stepPhase * Math.PI)) * 0.045 - 0.02 : Math.sin(this.t * 2.1 + this.idx) * 0.006, hy = clamp(s.sq * 0.4 + bob - load, -0.2 - 0.05 * s.stoop, 0.14);
     // 발: 디딘 발은 땅에 박혀 있고, 내딛는 발만 앞으로 간다
     const right = V(1, 0, 0).applyQuaternion(body), fwd = V(0, 0, 1).applyQuaternion(body), free = !p.grounded || down || gone, low = act ? feetY - 0.13 : -1e9; // 연기 중에는 아래 계단까지 다리가 늘어지지 않게
     for (let i = 0; i < 2; i++) {
