@@ -44,6 +44,7 @@ export class World {
   room(p, d, max) { const g = this.game, h = g?.world.castRay(new g.R.Ray(p, d), max, true, undefined, GR.propRay); return h ? h.timeOfImpact : max; }
   castDown(x, y, z, max = 9) { const g = this.game; if (!g) return null; const h = g.world.castRay(new g.R.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), max, true, undefined, GR.worldRay); return h ? y - h.timeOfImpact : null; }
   attach(game) {
+    game.sight = (x, y, z, a, b, c, far) => far * (this.solid?.reach(x, y, z, a * far, b * far, c * far) ?? 1); game.close = (x, y, z, a, b, c) => !!this.solid?.near(x, y, z, a, b, c); // 망한 뒤 연기에서 카메라 자리를 고를 때 (sim/blame.js)
     this.game = game; const key = `${game.lv.id}/${game.diff.id}`; if (this.viewKey !== key) { // 난이도마다 장애물 모양이 조금씩 다르다
       this.dropGame(); this.viewKey = key; const G = this.gameG = new T.Group(); this.stage.scene.add(G); if (game.gate) this.views.push(this.gate = new GateView(G, game.gate.c)); else this.gate = null; if (game.bridge) this.views.push(this.bridge = new BridgeView(G, game.bridge.c)); else this.bridge = null;
       this.views.push(...makeHazards(G, game, this)); this.views.push(new Bubbles(G)); if (game.diff.rails) this.views.push(new Rails(G, game)); if (game.diff.rescue) this.views.push(new Balloon(G, game)); }
@@ -72,6 +73,7 @@ export class World {
       case 'grab': this.fx.drops(e.pos, 4, 0.6, this.dropCol(e.p)); break;
       case 'release': if (e.why === 'slip') { this.char(e.p)?.recoil(); this.fx.drops(e.pos, 12, 1.1, this.dropCol(e.p)); } else if (e.why === 'release' && !g.holders) this.dropped = { t: g.time, p: e.p }; break;
       case 'lower': for (const p of g.players) if (p.grips) this.char(p.idx)?.squashHit(1.4); break;
+      case 'moor': cg?.kick(-1.2, { x: 0, y: 1, z: 0 }); this.fx.dust(e.pos, 8, 0.8, [0.98, 0.86, 0.45]); break; // 매트에 줄이 걸렸다: 덜컥 멈추고 내려앉는다
       case 'put': { cg?.kick(-1.5, { x: 0, y: 1, z: 0 }); this.ring(e.pos, e.who[0], 12, 0.8); for (const i of e.who) { const c = this.char(i); if (c) { c.squashHit(-2.4); if (e.dur > 0.25) c.phew = 0.6; } } break; } // 살포시: 낮은 먼지가 물건 둘레로 동그랗게 퍼지고, 굽혔던 몸을 편다
       case 'hit': if (this.dropped && g.time - this.dropped.t < 1.2 && e.v > 1.2) { this.ring(e.pos, this.dropped.p, 14, 1.25, 1.7); this.rig.shake(0.14); this.dropped = null; } /* 툭: 굵은 먼지가 확 퍼진다 */ cg?.kick(clamp(e.v * (g.combo.adj.id === 'bouncy' ? 1.0 : 0.35), 0, 5), e.dir); if (e.v > 1.7) this.fx.dust(_v.copy(e.pos), 5, clamp(e.v / 5, 0.5, 1.4)); if (e.v > 3.4) this.rig.shake(clamp(e.v * 0.035, 0, 0.3)); break;
       case 'crack': cg?.setHp(e.hp, e.pos); this.rig.shake(clamp(0.28 + e.dmg * 0.012, 0, 0.7)); for (const c of this.chars) c.gasp(0.8); this.fx.dust(_v.copy(e.pos), 6, 0.8, [0.97, 0.95, 0.92]); this.chips(e.pos, clamp(e.dmg / 5, 2, 10)); break;

@@ -10,6 +10,15 @@ export const pokeAt = (n) => (n < 3 ? 0.36 + n * 0.4 : 1.16 + (n - 2) * 1.7); //
 const _p = V(), _d = V();
 const flat = (v) => { v.y = 0; const l = v.length(); return l > 1e-4 ? v.multiplyScalar(1 / l) : v.set(0, 0, 1); };
 
+// p의 (발에서 가운데까지 뺀) 높이 y에서 카메라로 가는 줄(dx, dy, dz)이 q의 몸을 스치나 = 카메라에서 보면 p가 q 뒤에 있나
+const KNEE = -0.12; // 무릎 위로만 트이면 된다. 발은 턱이나 난간에 좀 가려도 표정이 보이는 쪽이 낫다
+const SEEN = [[0.42, 0.5], [0.05, 0.5], [-0.42, 0.15]]; // 얼굴, 가슴, 발의 높이와 저마다의 무게
+const BODY = { r: 0.62, lo: -0.6, hi: 0.72 }; // 몸통 반지름 0.33에 얼굴 반쪽을 더한 너비: 얼굴이 반만 보여도 가린 것으로 친다
+const behind = (p, q, y, dx, dy, dz) => {
+  const l2 = dx * dx + dz * dz, t = clamp(((q.x - p.x) * dx + (q.z - p.z) * dz) / l2, 0, 1); if (t <= 0.02) return false;
+  const h = p.y + y + dy * t - q.y; return h > BODY.lo && h < BODY.hi && Math.hypot(p.x + dx * t - q.x, p.z + dz * t - q.z) < BODY.r;
+};
+
 export class Blame {
   constructor(g, kind, culprit, item) {
     this.g = g; this.kind = kind; this.why = culprit.why; this.who = culprit.who; this.beat = 0; this.t = 0; this.t1 = kind === 'break' ? 0.5 : kind === 'ascend' ? 1.05 : 1.5;
@@ -23,17 +32,34 @@ export class Blame {
     this.dir = kind === 'fall' ? this.front(from, null, flat(flat(V(item.x - at.x, 0, item.z - at.z)).addScaledVector(back, 0.6)), 2.8, 9, [0.36, 0.7]) : kind === 'ascend' ? this.front(from, null, back, 1.2, 8, [0.06, 0.3, 0.6, 0.9]) : back;
     for (const p of near) { p.act = 'gasp'; p.actT = 0; p.aim = this.item.clone(); }
   }
-  // 배우들이 바라볼 쪽 = 카메라가 설 쪽. 트여 있고, 두 사람이 서로를 가리지 않는 데를 고른다.
+  // 배우들이 바라볼 쪽 = 카메라가 설 쪽. 트여 있고, 두 사람이 서로를 가리지 않고, 거기 서면 얼굴이 정말 보이는 데를 고른다.
   // 눈둑이나 계단이 아랫몸을 가리면 더 높은 데(el = 오르는 기울기)에서 내려다본다
-  front(from, axis, prefer, w, max, els = [0.12, 0.4, 0.75]) {
-    const { R, world } = this.g; let best = -1e9; const out = V(0, 0, 1);
+  front(from, axis, prefer, w, max, els = [0.12, 0.4, 0.75], star = null) {
+    const mid = V(); for (const p of from) mid.addScaledVector(p, 1 / from.length); let best = -1e9; const out = V(0, 0, 1);
     for (let i = 0; i < 24; i++) for (const el of els) {
-      const a = i / 24 * Math.PI * 2, x = Math.sin(a), z = Math.cos(a), l = Math.hypot(1, el); let free = max;
-      for (const at of from) for (const y of [-0.42, 0.5]) { const h = world.castRay(new R.Ray({ x: at.x, y: at.y + y, z: at.z }, { x: x / l, y: el / l, z: z / l }), max, true, undefined, GR.viewRay); if (h) free = Math.min(free, h.timeOfImpact); }
-      const s = clamp((free - 1.6) / (max * 0.75 - 1.6), 0, 1) * 3 + (axis ? 1.5 * (1 - Math.abs(x * axis.x + z * axis.z)) : 0) + w * (x * prefer.x + z * prefer.z) - el * 1.2;
+      const a = i / 24 * Math.PI * 2, l = Math.hypot(1, el), x = Math.sin(a), z = Math.cos(a), ray = [x / l, el / l, z / l]; let free = max;
+      for (const p of [...from, mid]) for (const y of [KNEE, 0.5]) free = Math.min(free, this.open(p.x, p.y + y, p.z, ...ray, max));
+      const D = Math.min(7.6, Math.max(2.8, free * 0.92)), hid = this.hidden(from, mid, ray, D), late = star ? this.hidden(from, _p.set(z, 0, -x).multiplyScalar(0.33 * D * Math.sign((mid.x - star.x) * z - (mid.z - star.z) * x)).add(star), ray, D) : hid; // 영수증이 올라오면 카메라가 범인 옆으로 비켜선다
+      const s = clamp((free - 1.6) / (max * 0.75 - 1.6), 0, 1) * 3 - (hid + late) * 5 + (axis ? 3 * (1 - Math.abs(x * axis.x + z * axis.z)) : 0) + w * (x * prefer.x + z * prefer.z) - el * 1.2;
       if (s > best) { best = s; out.set(x, 0, z); this.free = free; this.el = el; }
     }
     return out;
+  }
+  // 가운데 c에서 ray 쪽으로 D만큼 물러선 카메라에서, 얼굴과 가슴이 얼마나 가려지나 (0 다 보임 ~ 1 다 가림).
+  // 바위나 노점뿐 아니라 앞에 선 친구가 가리는 것도 센다
+  hidden(from, c, ray, D) {
+    const ex = c.x + ray[0] * D, ey = c.y + 0.24 + ray[1] * D, ez = c.z + ray[2] * D; let n = 0;
+    for (const p of from) for (const [y, k] of SEEN) {
+      const dx = ex - p.x, dy = ey - p.y - y, dz = ez - p.z, L = Math.hypot(dx, dy, dz);
+      if (from.some((q) => q !== p && behind(p, q, y, dx, dy, dz)) || this.open(p.x, p.y + y, p.z, dx / L, dy / L, dz / L, L) < L - 0.01) n += k;
+      else if (this.g.close?.(ex, ey, ez, -dx / L, -dy / L, -dz / L)) n += k * 0.6;
+    }
+    return n / from.length;
+  }
+  // 이쪽으로 얼마나 트였나. 바위나 노점 그림에는 충돌체가 없으니, 화면이 있으면 그림도 재 본다 (sight와 close는 view/world.js가 붙인다)
+  open(x, y, z, a, b, c, far) {
+    const { R, world, sight } = this.g, h = world.castRay(new R.Ray({ x, y, z }, { x: a, y: b, z: c }), far, true, undefined, GR.viewRay);
+    const d = h ? h.timeOfImpact : far; return sight ? Math.min(d, sight(x, y, z, a, b, c, far)) : d;
   }
   landed() { if (this.kind === 'fall' && !this.beat) this.t1 = Math.min(this.t1, Math.max(0.85, this.t + 0.4)); }
   get end() { return this.beat === 3 ? this.t1 + 0.35 : this.beat ? this.t1 + PAUSE + HOLD : 99; }
@@ -87,7 +113,7 @@ export class Blame {
   cut() {
     if (!this.cast.length) this.wash(); else this.gather(); const L = this.cast, guilty = L.filter((p) => this.who.includes(p.idx)); this.beat = 1; this.star = guilty.length ? guilty : L; this.extra = L.filter((p) => !this.star.includes(p));
     const a = L[0], b = L[1], ax = b ? flat(V(b.pos.x - a.pos.x, 0, b.pos.z - a.pos.z)) : null;
-    this.dir = this.front(L.map((p) => p.pos), ax, this.dir, this.kind === 'fall' ? 1.1 : 0.45, 5.2);
+    this.dir = this.front(L.map((p) => p.pos), ax, this.dir, this.kind === 'fall' ? 1.1 : 0.45, 5.2, undefined, b && this.star.length === 1 ? this.star[0].pos : null);
     // 화면이 바뀌는 순간 이미 반쯤 돌아서 있다 (등부터 보이지 않게)
     for (const p of L) if (p.state === 'walk' || p.float) { const y = this.gaze(p); p.yaw = wrapPi(y + clamp(wrapPi(p.yaw - y), -0.5, 0.5)); }
     // 코앞에 붙어 있으면 손가락이 안 보인다: 뒤가 안전한 사람이 한 걸음 물러선다

@@ -56,7 +56,7 @@ export class UI {
   giving(k, both) { this.give.classList.toggle('on', k > 0.02); this.give.firstChild.textContent = both ? '포기하는 중' : '둘 다 눌러야 포기돼요'; $('b', this.give).style.transform = `scaleX(${Math.min(1, k)})`; }
   receipt(res, names, no, rnd, onPrint, keys) {
     const [who, why] = res.ok ? [null, ''] : culpritText(res, names), nm = (l) => l.map((i) => names[i]).join(', '); const d = new Date(), z = (n) => String(n).padStart(2, '0');
-    const row = (a, b) => `<dt>${a}</dt><dd>${esc(b)}</dd>`; const most = res.most ? `${res.solo ? '너' : nm(res.most.who)}, ${res.most.n}번` : '아무도 안 놓침';
+    const row = (a, b) => `<dt>${a}</dt><dd>${esc(b)}</dd>`; const most = res.most ? `${res.solo ? '너' : nm(res.most.who)}, ${res.most.n}번` : !res.ok && res.culprit?.how === 'release' ? '안 놓침, 놓음' : '아무도 안 놓침';
     const rode = Math.max(0, ...(res.rides || [])), bus = rode ? `${nm(res.rides.flatMap((k, i) => (k === rode ? [i] : [])))}, ${rode}번` : ''; // 처져서 비눗방울에 실려 온 사람
     const big = (a, b, t = b) => `<div class="big"><span>${a}</span><strong class="${t.length > 5 ? 'long' : ''}">${esc(b)}</strong></div>`, loyal = res.ok ? '' : loyalText(res, names, rnd);
     const facts = [['품명', res.combo.name], ['상태', res.state], ['버틴 시간', mmss(res.time)], ['어디서', res.ok ? '고객님 댁 앞' : res.section], ['난이도', DIFFS[res.diff].name + (res.rescued ? ' (풍선 1개)' : '')], ['뽑은 사람', res.solo ? '너' : names[res.puller]], ['제일 많이 놓친 손', most], bus && ['버스 탄 사람', bus]];

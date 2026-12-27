@@ -128,9 +128,12 @@ export class Belt extends Haz {
       const col = g.world.createCollider(d, body); g.own(col, this); return { l, body, col, home: { x: p[0], y, z: p[1] }, k: c.on ? 0 : 1, warn: 0, hx, hz };
     });
   }
+  reset() { for (const it of this.items) it.hv = 1; }
   step(dt, g) {
     const c = this.c, R = this.F.r; for (const it of this.items) {
-      const q = g.dragging && g.phase === 'carry' ? g.cargo?.root.body.worldCom() : null, on = q && Math.abs(q.x - it.home.x) < it.hx + 0.6 && Math.abs(q.z - it.home.z) < it.hz + 0.6; it.hv = (it.hv ?? 1) + ((on ? c.on ? 0.4 : 0.5 : 1) - (it.hv ?? 1)) * 0.08; // 끌어야 할 만큼 무거운 것이 올라오면 벨트도 모래도 버거워서 느려진다
+      const q = g.dragging && g.phase === 'carry' ? g.cargo?.root.body.worldCom() : null, on = q && Math.abs(q.x - it.home.x) < it.hx + 0.6 && Math.abs(q.z - it.home.z) < it.hz + 0.6;
+      const want = !c.on && (g.phase === 'ending' || g.phase === 'receipt') ? 0 : on ? c.on ? 0.4 : 0.5 : 1; // 망하면 벨트는 비상 정지: 혼나는 사람이 화면 밖으로 실려 가지 않게. 끌어야 할 만큼 무거운 것이 올라오면 벨트도 모래도 버거워서 느려진다
+      it.hv = (it.hv ?? 1) + (want - (it.hv ?? 1)) * 0.08;
       if (c.on) { const b = pulse(g.now, { ...c, phase: it.l.phase }); if (b.k > 0 && it.k === 0) g.emit({ t: 'pour', pos: it.home, dur: c.on }); if (b.warn > 0 && !it.w) g.emit({ t: 'pourWarn', pos: it.home }); it.w = b.warn > 0; it.k = b.k; it.warn = b.warn; }
       else it.k = it.hv;
       it.body.setTranslation(it.home, false); const v = c.speed * it.l.dir * it.k * (c.on ? it.hv : 1); it.body.setLinvel({ x: R[0] * v, y: 0, z: R[1] * v }, true);

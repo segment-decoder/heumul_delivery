@@ -59,7 +59,7 @@ export class Game {
     if (this.diff.rails) for (const [xa, za, xb, zb, ya, yb] of lv.rails) { const len = Math.hypot(xb - xa, zb - za), yaw = Math.atan2(-(zb - za), xb - xa), pit = Math.atan2(yb - ya, len), q = new Quaternion().setFromAxisAngle(UPV, yaw).multiply(_q.setFromAxisAngle(_a.set(0, 0, 1), pit)); world.createCollider(R.ColliderDesc.cuboid(Math.hypot(len, yb - ya) / 2, 0.55, 0.06).setTranslation((xa + xb) / 2, (ya + yb) / 2 + 0.55, (za + zb) / 2).setRotation(q).setFriction(0.3).setCollisionGroups(GR.static), fixed); }
     // 길 밖 산비탈
     const [x0, x1, z0, z1, n] = lv.box, verts = [], idx = [];
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * j / n; verts.push(x, lv.terrainCut(x, z), z); }
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * j / n; verts.push(x, (lv.offCut || lv.terrainCut)(x, z), z); }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
     const off = world.createCollider(R.ColliderDesc.trimesh(new Float32Array(verts), new Uint32Array(idx)).setFriction(0.8).setCollisionGroups(GR.off), fixed);
     this.offCols.add(off.handle);
@@ -370,6 +370,7 @@ export class Game {
       if (this.rescueT > 0) this._float(cg);
       // 배달 발판
       const on = Math.hypot(c.x - this.pad.x, c.z - this.pad.z) < this.pad.r + 0.25 && c.y < this.pad.y + 3.4;
+      if (on && cg.lift > 0 && !this.holders) this._moor(cg);
       if (on) { if (!this.padT) this.emit({ t: 'pad' }); this.padT += DT; const k = Math.floor(this.padT); if (k > 0 && k < 3 && k !== Math.floor(this.padT - DT)) this.emit({ t: 'padTick', k }); } else this.padT = Math.max(0, this.padT - DT * 1.5);
       if (this.padT >= 3) this._succeed();
     } else if (this.phase === 'ending' && this.result && !this.result.ok) {
@@ -397,6 +398,12 @@ export class Game {
     this.impacts.length = 0; this._pend = null; this.emit({ t: 'rescue', pos: V(sp.x, sp.y + 4, sp.z), section: this.stat.section });
   }
   _float(cg) { this.rescueT -= DT; if (this.holders) this.rescueT = 0; this._hitT = this.time; this._pend = null; for (const p of cg.parts) { const v = p.body.linvel(), w = p.body.angvel(); p.body.setLinvel({ x: v.x * 0.9, y: Math.max(v.y, -1.9), z: v.z * 0.9 }, true); p.body.setAngvel({ x: w.x * 0.9, y: w.y * 0.9, z: w.z * 0.9 }, true); } cg.root.body.applyTorqueImpulse({ x: 0, y: 0, z: 0 }, true); }
+
+  // 매트 위에서 놓은 뜨는 물건은 줄이 매트에 걸려 천천히 내려앉는다. "여기에 놓기"라고 적힌 데서 놓았는데 날아가 버리면 억울하다.
+  _moor(cg) {
+    if (!cg.tied) { cg.tied = true; this.emit({ t: 'moor', pos: cg.center(V()) }); }
+    for (const { body } of cg.parts) { const v = body.linvel(); body.setLinvel({ x: v.x * 0.9, y: clamp(v.y, -1.2, 0.6), z: v.z * 0.9 }, true); }
+  }
 
   _pose() { return this.cargo.parts.map((p) => { const t = p.body.translation(), r = p.body.rotation(), v = p.body.linvel(), w = p.body.angvel(); return { name: p.name, p: [t.x, t.y, t.z], q: [r.x, r.y, r.z, r.w], v: [v.x, v.y, v.z], w: [w.x, w.y, w.z] }; }); }
   drain() { const e = this.events; this.events = []; return e; }
