@@ -326,4 +326,43 @@ for (const map of ['hill', 'snow', 'neon', 'canyon']) {
   for (let s = 0; s < lv.len; s += 0.4) { const a = lv.at(s, {}); for (let d = -2; d <= 2; d += 0.5) look(a.x - a.tz * d, a.y, a.z + a.tx * d); }
   ok(!poke.length, `산비탈이 바닥 위로 나오지 않는다: ${map}`, poke.slice(0, 6)); g.world.free();
 }
+// 돌아서다 스친 것과 걸어가 박은 것 (예전에는 매운맛 골목에서 한 번 스치면 체력이 절반 날아갔다)
+{
+  const { BUMP } = await import('../src/sim/bump.js'), { P } = await import('../src/sim/player.js'), { wallName } = await import('../src/ui/thud.js');
+  // 길의 s미터에 물건을 놓고, 앞에 서서 잡은 다음 길 방향에서 deg도 튼 쪽으로 1.2초 걷는다
+  const scrape = (map, noun, s, deg, diff = 2) => {
+    const g = new Game(RAPIER, { players: 1, seed: 7, map, diff }); g.stage(makeCombo('quite', 'heavy', noun)); const a = g.lv.at(s, {}), t0 = g.cargo.root.body.translation(), up = a.y - g.lv.demo.y - (g.lv.demo.fall ?? 1.2) + 0.25;
+    for (const q of g.cargo.parts) { const t = q.body.translation(); q.body.setTranslation({ x: a.x + t.x - t0.x, y: t.y + up, z: a.z + t.z - t0.z }, true); }
+    g.players[0].teleport({ x: a.x + a.tx * 1.5, y: a.y + 0.1, z: a.z + a.tz * 1.5, yaw: Math.atan2(-a.tx, -a.tz) }); step(g, { ...NONE, grab: true }, 2.5);
+    const f = Math.atan2(a.tx, a.tz) + deg / 57.3, ev = step(g, { ...NONE, grab: true, x: Math.sin(f), z: Math.cos(f) }, 1.2); g.world.free(); return ev.filter((e) => e.t === 'crack');
+  };
+  for (const [map, noun, s, deg, what] of [['hill', 'cake', 26, 0, '벽'], ['canyon', 'cake', 35, 0, '담'], ['snow', 'cake', 23, 45, '눈 담'], ['neon', 'cake', 44, 0, '난간']]) {
+    const c = scrape(map, noun, s, deg)[0]; ok(c && c.dmg > 3 && c.dmg < 30 && c.how === 'swing', `매운맛에서 돌다가 한 번 스치면 금은 가도 3분의 1을 넘지 않는다: ${map}`, c ? `${c.how} -${c.dmg.toFixed(0)}` : '안 부딪힘'); ok(c && wallName(c.what, c.how) === what, `무엇에 박았는지 안다: ${what}`, c?.what);
+  }
+  const g = new Game(RAPIER, { players: 1, seed: 7, map: 'hill', diff: 2 }); g.stage(makeCombo('quite', 'heavy', 'cake')); step(g, { ...NONE, grab: true }, 3, (q) => q.players[0].grips); const B = g.bump, away = { x: 1, y: 0, z: 0 }, W = P.walk; // away: 벽이 물건을 밀어낸 쪽
+  const going = (v) => { B.went = [[{ x: -v, y: 0, z: 0 }]]; }, lost = (o) => { g.hp = 100; g.phase = 'carry'; B.hit({ dir: away, what: 'wall', ...o }); g.drain(); return 100 - g.hp; };
+  going(2); ok(B.swung(6, away) === 6 - W && B.swung(W, away) === 0, '걷는 빠르기까지는 걸어가 박은 것과 같다'); going(6); ok(B.swung(6, away) === 0, '미끄러지거나 달려가 박은 것은 휘두른 것이 아니다');
+  going(2); const swing = lost({ dv: 6 }), whirl = lost({ dv: 12 }), walk = lost({ dv: W }), haz = lost({ dv: 6, haz: true }); going(6); const slide = lost({ dv: 6 });
+  ok(walk < swing && swing < slide && slide === haz, '같은 세기라도 휘두른 것 < 미끄러져 박은 것 = 장애물에 맞은 것', [walk, swing, slide, haz].map((x) => x.toFixed(0)).join(' ')); ok(whirl < walk + 25, '아무리 세게 휘둘러도 한 번에 크게 깨지지는 않는다', whirl.toFixed(0));
+  going(2); ok(B.swung(6, { x: 0, y: 1, z: 0 }) === 0, '바닥에 떨어뜨린 것은 그대로 다 센다'); g.players[0].grips = null; g.holders = 0; ok(B.swung(6, away) === 0, '손을 놓친 뒤에 부딪힌 것도 그대로 다 센다'); g.world.free();
+  // 영수증
+  const T = (hurt, what) => culpritText({ solo: true, kind: 'break', combo: makeCombo('quite', 'heavy', 'giraffe'), culprit: C({ holding: [0], hurt, what }) }, ['가'])[1];
+  ok(T('swing', 'cliff') === '홱 돌다가 절벽에 박았어' && T('wall', 'rail') === '기린을 난간에 박았어' && T('floor', 'stair') === '든 채로 계단에 찧었어' && T('floor', 'road') === '든 채로 바닥에 찧었어', '영수증에 무엇에 박았는지 적힌다', [T('swing', 'cliff'), T('wall', 'rail'), T('floor', 'stair')].join(' / '));
+  // 벽 이름표에 빠진 말이 없다 (없으면 "턱"이 된다)
+  const FLAT = new Set(['floor', 'ramp', 'slope', 'road', 'deck', 'roof', 'plank', 'sand', 'ice', 'under', undefined]), miss = [];
+  for (const map of ['hill', 'snow', 'neon', 'canyon']) { const q = new Game(RAPIER, { players: 1, seed: 7, map, diff: 0 }); for (const t of new Set(q.tagOf.values())) if (!FLAT.has(t) && wallName(t, 'wall') === '턱') miss.push(`${map}:${t}`); for (const h of q.hazards) if (!['wind', 'sand'].includes(h.id) && wallName(h.id, 'wall') === '턱') miss.push(`${map}:${h.id}`); q.world.free(); }
+  ok(!miss.length, '벽과 장애물마다 부르는 이름이 있다', miss.join(' '));
+  // 곤돌라를 타고 가다 벽에 박아 깨졌으면 "밖으로 내밀었어"가 아니다
+  const r = new Game(RAPIER, { players: 1, seed: 7, map: 'snow', diff: 1 }); r.stage(makeCombo('quite', 'heavy', 'cake')); r.cause.hit('cargo', 'gondola'); ok(r.cause.cargo('break') === undefined && r.cause.cargo('fall') === 'gondola', '타고 가다 깨진 것과 밖으로 떨어뜨린 것을 가른다'); r.world.free();
+}
+// 맞은 자리의 잔금과 "쿵!" 글자의 자리
+{
+  const T3 = await import('../vendor/three.module.js'), { crackOf } = await import('../src/view/cargoView.js'), { Scars, scarUniforms } = await import('../src/view/scars.js'), { Thud } = await import('../src/ui/thud.js'), { withJosa } = await import('../src/ui/josa.js');
+  ok(crackOf(100) === 0 && crackOf(90) > 0 && crackOf(71) < crackOf(69) && crackOf(36) < crackOf(34), '기획서대로 70~100에도 잔금이 가고, 깎일수록 는다', [100, 90, 71, 69, 36, 34].map((h) => crackOf(h).toFixed(2)).join(' '));
+  // 뼈 둘(몸통, 1m 위의 머리)짜리 물건: 머리가 옆으로 꺾인 채 맞으면 머리에 자국이 남는다
+  const V3 = (...a) => new T3.Vector3(...a), at = (x, y, z) => new T3.Matrix4().makeTranslation(x, y, z), seeds = [Object.assign(V3(0.3, 0, 0), { bone: 0 }), Object.assign(V3(0.3, 1, 0), { bone: 1 })], u = scarUniforms(), sc = new Scars({ seeds, bones: [at(0, 0, 0), at(0, 1, 0)] }, u), M = [at(5, 0, 0), at(7, 0.5, 0)];
+  sc.hit(V3(7.3, 0.5, 0), 15, M); const h = u.uScar.value[0]; ok(Math.hypot(h.x - 0.3, h.y - 1, h.z) < 1e-6 && h.w > 0.6 && h.w < 0.95, '움직인 물건도 맞은 부위에 자국이 남는다', [h.x, h.y, h.z, h.w].map((x) => x.toFixed(2)).join()); sc.hit(V3(5.3, 0, 0), 2, M); ok(u.uScar.value[1].w === 0, '살짝 스친 것은 자국이 없다');
+  const d = Thud.prototype.clear(100, 100, [1, 0], 40, 10, [[100, 100], [130, 95], [100, 300]]); ok(d >= 76 && d < 84, '글자는 물건을 안 가릴 만큼만 벽 쪽으로 비킨다', d); ok(Thud.prototype.clear(100, 100, [0, -1], 40, 10, [[300, 300]]) === 0, '가리는 것이 없으면 그 자리에 뜬다');
+  ok(withJosa('벽', '과') === '벽과' && withJosa('돌머리', '과') === '돌머리와' && withJosa('기린', '을') === '기린을', '받침에 맞는 조사');
+}
 console.log(bad ? `규칙 ${n}개 중 ${bad}개 어긋남` : `규칙 ${n}개 모두 통과`); process.exit(bad ? 1 : 0);

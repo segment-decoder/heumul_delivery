@@ -35,6 +35,8 @@ button:focus-visible,input:focus-visible{outline:calc(var(--u)*.45) solid var(--
 .tag.yell.hot{color:#fff;background:#e3372c;font-size:calc(var(--u)*4.4);animation-duration:.07s}.tag.yell.hot::after{border-top-color:#e3372c}
 .tag.yell.done{background:var(--cream);padding-bottom:.26em}
 .tag.call{background:#ffd84a;font-size:calc(var(--u)*3.6);animation:nudge .32s infinite alternate ease-in-out}.tag.call::after{border-top-color:#ffd84a}
+/* 어디에 부딪혔는지: 그 자리에서 튀어나왔다 사라진다 */
+#thud{position:absolute;left:0;top:0;font-size:calc(var(--u)*(3.8 + 2.4*var(--big,0)));line-height:1;white-space:nowrap;color:#ffd84a;opacity:0;pointer-events:none;will-change:transform}
 .tag kbd{font:inherit;display:inline-block;min-width:1.25em;text-align:center;background:#fff;border:.1em solid var(--ink);border-bottom-width:.24em;border-radius:.28em;padding:.1em .2em 0;margin-right:.1em}
 @keyframes nudge{from{translate:0 0}to{translate:0 -.35em}}
 @keyframes yell{from{rotate:-2deg}to{rotate:2deg}}

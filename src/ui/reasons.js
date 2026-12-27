@@ -1,8 +1,10 @@
 // 영수증의 범인 칸: 왜 망했는지 한마디로. 까닭은 sim/cause.js가 적어 두고 sim/culprit.js가 고른다
 
+import { withJosa } from './josa.js';
+import { wallName } from './thud.js';
+
 // {이} {을} {과} {}: 물건 이름을 넣는 자리
-const JOSA = { 이: '이가', 을: '을를', 과: '과와' };
-const fill = (t, noun = '물건') => t && t.replace(/\{(.?)\}/g, (_, k) => noun + (k ? JOSA[k][(noun.charCodeAt(noun.length - 1) - 0xac00) % 28 ? 0 : 1] : ''));
+const fill = (t, noun = '물건') => t && t.replace(/\{(.?)\}/g, (_, k) => (k ? withJosa(noun, k) : noun));
 
 // 어떻게 놓쳤는지
 const HOW = {
@@ -15,8 +17,11 @@ const HOW = {
 };
 // 끝까지 들고 있었는데도 망했으면, 그때 물건이 무슨 버릇을 부리고 있었는지
 const HELD = { bow: '{이} 절하는 걸 못 말렸어', twirl: '{이} 빙글 도는 걸 못 버텼어', sneak: '{이} 옆으로 새는 걸 못 봤어', rest: '쉬는 {을} 못 깨웠어', dance: '{이} 신나서 뛰는 걸 못 따라갔어', charge: '{이} 들이받는 걸 못 말렸어', echo: '{이} 뒤늦게 뛰는 걸 깜빡했어' };
-// 버릇도 까닭도 없으면 물건이 어디에 부딪혔는지
-const HURT = { floor: '든 채로 바닥에 찧었어', wall: '든 채로 들이박았어', out: '물건을 길 밖으로 내밀었어' };
+// 버릇도 까닭도 없으면 물건이 어디에 부딪혔는지. 돌아서다가 휘둘러 박은 것과 걸어가 박은 것을 가른다
+const HURT = {
+  floor: (c) => `든 채로 ${wallName(c.what, 'floor')}에 찧었어`, wall: (c) => (c.what ? `{을} ${wallName(c.what)}에 박았어` : '든 채로 들이박았어'),
+  swing: (c) => `홱 돌다가 ${wallName(c.what)}에 박았어`, out: () => '물건을 길 밖으로 내밀었어',
+};
 // 발이 길에서 빠진 까닭 (무엇에 떠밀린 게 아닐 때)
 const FELL = { self: '길 밖으로 걸어 나갔어', jump: '뛰다가 길 밖으로 나갔어', ice: '얼음에 미끄러졌어', weep: '눈물에 미끄러졌어', drag: '물건에 끌려 떨어졌어', gap: '돌이 꺼진 자리로 걸어갔어', hole: '다리 구멍에 빠졌어', ...HELD };
 // 무엇에 떠밀렸는지. fell 발이 빠짐, knock 넘어짐, arm 팔이 끊어짐, held 든 채로 망함, free 아무도 안 잡고 있었음
@@ -44,7 +49,7 @@ function slipText(c, combo) {
   return BY[c.by]?.[c.how] || (c.how === 'fell' ? FELL[c.by] : BY[c.by]?.arm) || HOW[c.how] || '마지막으로 손을 놨어';
 }
 const together = (c, combo) => ({ arm: BY[c.by]?.arm || '서로 잡아당기다 놓쳤어', release: '거의 동시에 손을 놨어', both: '거의 동시에 손을 놨어', pulled: '물건에 같이 끌려갔어' }[c.how] || `둘 다 ${slipText(c, combo)}`);
-const heldText = (c) => BY[c.by]?.held || HELD[c.how] || HURT[c.hurt];
+const heldText = (c) => BY[c.by]?.held || HELD[c.how] || HURT[c.hurt]?.(c);
 
 export function culpritText(res, names) { const [who, why] = reason(res, names); return [who, fill(why, res.combo?.noun.ko)]; }
 function reason(res, names) {

@@ -12,6 +12,7 @@ const JOLT = 0.7;   // 든 물건이 세게 맞고 이만큼(초) 안에 발이 
 const OLD = 0.3;     // 물건을 다시 잡았으면 그 전에(초) 치인 것은 떨쳐 낸 것이다
 const WILL = 0.25;  // 걷는 키와 가는 쪽이 이만큼은 맞아야 제 발로 나간 것이다
 
+const RIDES = new Set(['gondola', 'gondola0', 'lift', 'lift0']);
 const CALM = new Set(['release', 'put', 'watch', 'absent']); // 물건이 얻어맞았는지와 상관없이 손을 놓은 것
 
 export class Cause {
@@ -69,7 +70,10 @@ export class Cause {
     if (!CALM.has(how)) return this.jolt(); // 물건이 얻어맞는 바람에 놓쳤다
   }
   // 물건이 다쳤다: 어디에 부딪혔는지
-  hurt(dir) { this.last = { t: this.g.time, how: dir && Math.abs(dir.y) > 0.6 ? 'floor' : 'wall' }; }
+  hurt(by) { this.last = { t: this.g.time, how: by?.how, what: by?.what }; }
   // 망한 순간 물건 쪽 까닭: 막 친 것이 있으면 그것
-  cargo(kind) { const v = this.g.cargo?.root.body.linvel(); return this.of('cargo', v?.x, v?.z, kind === 'fall' ? 1 : 0); }
+  cargo(kind) {
+    const v = this.g.cargo?.root.body.linvel(), id = this.of('cargo', v?.x, v?.z, kind === 'fall' ? 1 : 0);
+    return kind === 'break' && RIDES.has(id) ? undefined : id; // 타고 가는 중에 깨진 것은 밖으로 내민 것이 아니다. 어디에 박았는지로 말한다
+  }
 }

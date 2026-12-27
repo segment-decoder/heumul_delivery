@@ -6,7 +6,7 @@ const CHILI = '<svg viewBox="0 0 20 20"><path class="c" d="M5 5.2c3.6-1.7 7 .2 7
 const PICKER = () => `<div id="maps" class="nav" role="radiogroup" aria-label="배달할 동네">${MAP_IDS.map((id) => `<button class="stamp" role="radio" data-map="${id}"><span class="paper"><i class="pic m-${id}"></i><span class="nm">${levelOf(id).name}</span><span class="dots">${DIFFS.map((d) => `<i class="h${d.id}" title="${d.name}">${d.name[0]}</i>`).join('')}</span></span><span class="mark" aria-hidden="true"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="25"/><circle cx="30" cy="30" r="17"/><path d="M20 31l7 7 13-15"/></svg></span></button>`).join('')}</div>
 <div id="diffs" class="nav" role="radiogroup" aria-label="난이도">${DIFFS.map((d) => `<button class="heat h${d.id}" role="radio" data-diff="${d.id}"><span class="ch">${d.id ? CHILI.repeat(d.id) : CHILI.replace('<svg', '<svg class="mild"')}</span>${d.name}</button>`).join('')}</div><div id="pline" class="out" aria-live="polite"></div>`;
 const HTML = () => `<div id="veil"><i></i><div class="blob"></div></div>
-<div id="name" class="disp" aria-live="polite"></div><div id="hp"><i></i><b></b></div><div id="tags"></div><div id="lost" class="out"><i></i><span></span><b></b></div>
+<div id="name" class="disp" aria-live="polite"></div><div id="hp"><i></i><b></b></div><div id="tags"></div><div id="thud" class="disp out" aria-hidden="true"></div><div id="lost" class="out"><i></i><span></span><b></b></div>
 <div id="stamp" class="disp"><span class="out"></span><span class="out"></span><span class="out"></span></div>
 <div id="hint"></div><div id="give" class="out"><span>포기하는 중</span><div><b></b></div></div>
 <div id="touch"><div id="stick"><i><b></b></i></div><button class="tb" id="tj">점프</button><button class="tb" id="tg">잡기</button></div>
@@ -18,7 +18,7 @@ const HTML = () => `<div id="veil"><i></i><div class="blob"></div></div>
 <div id="load"><div class="blob"></div><div>창고 문 여는 중</div><div class="bar"><b></b></div></div>`;
 export class UI {
   constructor(root) {
-    this.root = root; root.innerHTML = HTML(); for (const k of ['name', 'hp', 'tags', 'lost', 'stamp', 'hint', 'give', 'rcp', 'paper', 'btns', 'title', 'corner', 'pause', 'load', 'touch', 'veil']) this[k] = $('#' + k, root); this.hpB = $('#hp b', root); this.hpI = $('#hp i', root); this.lag = 1; this.words = [...this.stamp.children]; this.T = [];
+    this.root = root; root.innerHTML = HTML(); for (const k of ['name', 'hp', 'tags', 'thud', 'lost', 'stamp', 'hint', 'give', 'rcp', 'paper', 'btns', 'title', 'corner', 'pause', 'load', 'touch', 'veil']) this[k] = $('#' + k, root); this.hpB = $('#hp b', root); this.hpI = $('#hp i', root); this.lag = 1; this.words = [...this.stamp.children]; this.T = [];
     const tch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches;
     if (tch) { $('#k1').innerHTML = '왼쪽 <b>동그라미</b>로 걷기<br>오른쪽 <b>점프</b> · <b>잡기</b> 단추'; $('#k2').innerHTML = '한 화면에서 같이 해요<br><b>키보드</b>나 <b>패드</b>를 연결해 주세요'; }
     else $('#k1').innerHTML = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기<br><kbd>스페이스</kbd> 점프 &nbsp;<kbd>F</kbd> 꾹 눌러 잡기', $('#k2').innerHTML = '둘째는 <kbd>방향키</kbd> 걷기<br><kbd>.</kbd> 점프 &nbsp;<kbd>/</kbd> 꾹 눌러 잡기';

@@ -1,5 +1,6 @@
 import * as T from '../../vendor/three.module.js';
 import { U, COMMON, CUTAWAY } from './glsl.js';
+import { SCAR, scarUniforms } from './scars.js';
 
 const mk = (o) => { const m = new T.ShaderMaterial({ ...o, uniforms: { ...U, ...(o.uniforms || {}) } }); return m; };
 
@@ -291,11 +292,12 @@ vec4 sticker(vec3 o){
 export function cargoMaterial(o = {}) {
   const uniforms = o.u || {
     uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 }, uRipF: { value: new T.Vector4() }, ...stickerUniforms(),
-    uSeed: { value: Array.from({ length: NSEED }, () => new T.Vector3(0, -99, 0)) }, uCrack: { value: 0 }, uGone: { value: new Float32Array(NSEED) },
+    uSeed: { value: Array.from({ length: NSEED }, () => new T.Vector3(0, -99, 0)) }, uCrack: { value: 0 }, ...scarUniforms(), uGone: { value: new Float32Array(NSEED) },
     uWet: { value: 0 }, uGlow: { value: 0 }, uTint: { value: new T.Color(1, 1, 1) }, uIron: { value: 0 }, uFrag: { value: 0 }, uPuff: { value: 0 }, uJel: { value: 0 }, uFlash: { value: 0 }, uFlashP: { value: new T.Vector3() }, uInner: { value: new T.Color(o.inner || '#f4efe6') },
   };
   const m = mk({ defines: { WOB: 1, DQ: 1, NS: NSEED, PUFF: o.fur ? '0.16' : '0.55', ...(o.kind ? { ['K_' + o.kind]: 1 } : {}), ...(o.shard ? { SHARD: 1 } : {}), ...(o.fur ? { FUR: o.fur, FURF: (o.furF || 46).toFixed(1) } : {}), ...(o.eye ? { EYE: 1 } : {}) }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: COMMON + AMB + PAINT + STICKER + /* glsl */`
     varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uSeed[NS]; uniform float uGone[NS]; uniform float uCrack, uWet, uGlow, uIron, uFrag, uPuff, uJel, uFlash; uniform vec3 uTint, uFlashP, uInner;
+    ${SCAR}
     float h2(float a, float b){ return fract(sin(min(a, b) * 12.99 + max(a, b) * 78.23) * 4375.85); }
 #ifdef FUR
     varying vec3 vOn; varying vec2 vF;
@@ -313,12 +315,13 @@ export function cargoMaterial(o = {}) {
       if (backf) { backf = false; } alb *= mix(0.42, 1.28, fh) * (0.82 + 0.36 * fr3.z); N = normalize(N + (fr3 - 0.5) * 0.75); rough = 0.78;
 #endif
       float line = 0.0, dark = 0.0;
-      if (uCrack > 0.001 && !inner) {
+      float ck = max(uCrack, scar(vO));
+      if (ck > 0.001 && !inner) {
         vec3 p = vO + (texture2D(uNoise, vO.xy * 0.55 + vO.z * 0.4).rgb - 0.5) * 0.16; float d1 = 1e9, d2 = 1e9; int a = 0, b = 0;
         for (int i = 0; i < NS; i++) { vec3 q = p - uSeed[i]; float d = dot(q, q); if (d < d1) { d2 = d1; b = a; d1 = d; a = i; } else if (d < d2) { d2 = d; b = i; } }
         if (uGone[a] > 0.5) discard;
         float e = (d2 - d1) / (2.0 * max(length(uSeed[a] - uSeed[b]), 1e-3)); float hh = h2(float(a), float(b));
-        float on = smoothstep(hh * 0.92, hh * 0.92 + 0.10, uCrack); float wd = mix(0.004, 0.016, uCrack) * on; float aa = fwidth(e) + 1e-4;
+        float on = smoothstep(hh * 0.92, hh * 0.92 + 0.10, ck); float wd = mix(0.004, 0.016, ck) * on; float aa = fwidth(e) + 1e-4;
         line = on * (1.0 - smoothstep(wd, wd + aa * 1.4, e)); dark = on * (1.0 - smoothstep(wd, wd + 0.05, e)) * 0.35;
       }
       if (backf) { alb = uInner * 0.8; rough = 0.8; }
@@ -355,18 +358,20 @@ export function cargoMaterial(o = {}) {
 
 // 유리: 뒤 장면을 꺾어서 비춘다
 export function glassMaterial(refrTex) {
-  const uniforms = { uRefr: { value: refrTex }, uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 }, uRipF: { value: new T.Vector4() }, ...stickerUniforms(), uSeed: { value: Array.from({ length: NSEED }, () => new T.Vector3(0, -99, 0)) }, uCrack: { value: 0 }, uGone: { value: new Float32Array(NSEED) },
+  const uniforms = { uRefr: { value: refrTex }, uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 }, uRipF: { value: new T.Vector4() }, ...stickerUniforms(), uSeed: { value: Array.from({ length: NSEED }, () => new T.Vector3(0, -99, 0)) }, uCrack: { value: 0 }, ...scarUniforms(), uGone: { value: new Float32Array(NSEED) },
     uWet: { value: 0 }, uGlow: { value: 0 }, uTint: { value: new T.Color(1, 1, 1) }, uIron: { value: 0 }, uFrag: { value: 0 }, uPuff: { value: 0 }, uJel: { value: 0 }, uFlash: { value: 0 }, uFlashP: { value: new T.Vector3() } };
   const m = mk({ defines: { WOB: 1, NS: NSEED }, uniforms, side: T.DoubleSide, transparent: true, depthWrite: true, vertexShader: DYN_V, fragmentShader: COMMON + AMB + STICKER + /* glsl */`
     varying vec3 vP, vN, vC, vO; varying float vM; uniform sampler2D uRefr; uniform vec3 uSeed[NS]; uniform float uGone[NS]; uniform float uCrack, uWet, uGlow, uIron, uFrag, uPuff, uJel, uFlash; uniform vec3 uTint, uFlashP;
+    ${SCAR}
     float h2(float a, float b){ return fract(sin(min(a, b) * 12.99 + max(a, b) * 78.23) * 4375.85); }
     void main(){
       vec3 N = normalize(vN), V = normalize(uEye - vP); if (dot(N, V) < 0.0) N = -N; float nv = sat(dot(N, V)); float line = 0.0, frost = 0.0;
-      if (uCrack > 0.001) {
+      float ck = max(uCrack, scar(vO));
+      if (ck > 0.001) {
         vec3 p = vO + (texture2D(uNoise, vO.xy * 0.55 + vO.z * 0.4).rgb - 0.5) * 0.16; float d1 = 1e9, d2 = 1e9; int a = 0, b = 0;
         for (int i = 0; i < NS; i++) { vec3 q = p - uSeed[i]; float d = dot(q, q); if (d < d1) { d2 = d1; b = a; d1 = d; a = i; } else if (d < d2) { d2 = d; b = i; } }
-        if (uGone[a] > 0.5) discard; float e = (d2 - d1) / (2.0 * max(length(uSeed[a] - uSeed[b]), 1e-3)); float hh = h2(float(a), float(b)); float on = smoothstep(hh * 0.92, hh * 0.92 + 0.10, uCrack);
-        float wd = mix(0.004, 0.013, uCrack); line = on * (1.0 - smoothstep(wd, wd + fwidth(e) * 1.4 + 1e-4, e)); frost = on * (1.0 - smoothstep(wd, wd + 0.10, e)) * 0.5;
+        if (uGone[a] > 0.5) discard; float e = (d2 - d1) / (2.0 * max(length(uSeed[a] - uSeed[b]), 1e-3)); float hh = h2(float(a), float(b)); float on = smoothstep(hh * 0.92, hh * 0.92 + 0.10, ck);
+        float wd = mix(0.004, 0.013, ck); line = on * (1.0 - smoothstep(wd, wd + fwidth(e) * 1.4 + 1e-4, e)); frost = on * (1.0 - smoothstep(wd, wd + 0.10, e)) * 0.5;
       }
       vec2 suv = gl_FragCoord.xy / uRes; vec3 vn = normalize((viewMatrix * vec4(N, 0.0)).xyz); float ed = pow(1.0 - nv, 1.6);
       vec2 off = -vn.xy * (0.012 + 0.075 * ed) * vec2(uRes.y / uRes.x, 1.0); vec3 bg = textureLod(uRefr, clamp(suv + off, 0.002, 0.998), uFrag * 1.0 + frost * 3.0 + uJel * 1.6).rgb;

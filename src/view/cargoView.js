@@ -4,15 +4,27 @@ import { cargoShape } from './cargoShapes.js';
 import { cargoMaterial, glassMaterial, NSEED } from './materials.js';
 import { makeTrait } from './traits.js';
 import { makeHabit } from './habits.js';
+import { Scars } from './scars.js';
 
 const V = (...a) => new T.Vector3(...a), _v = V(), _q = new T.Quaternion(), _m = new T.Matrix4(), _m2 = new T.Matrix4(), ONE = V(1, 1, 1), _s = V(), _n = V();
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-export const crackOf = (hp) => (hp >= 70 ? 0 : hp >= 35 ? 0.16 + (70 - hp) / 35 * 0.32 : 0.55 + (35 - hp) / 35 * 0.42);
+// 체력마다 온몸에 번진 금. 기획서 8번: 70~100은 깨끗하거나 잔금 한두 줄, 35~69는 큰 금, 그 아래는 온몸에 금
+export const crackOf = (hp) => (hp > 97 ? 0 : hp >= 70 ? 0.04 + (100 - hp) / 30 * 0.09 : hp >= 35 ? 0.16 + (70 - hp) / 35 * 0.32 : 0.55 + (35 - hp) / 35 * 0.42);
 
 // 금 갈 자리: 겉면에서 서로 멀리 떨어진 점 30개. 얼굴 가운데에 하나를 꼭 둔다.
 function seeds(shape) {
-  if (shape.seeds) return shape.seeds; const p = shape.geo.attributes.position, out = [shape.face.clone()], d = new Float32Array(p.count).fill(1e9); let r = 13;
-  for (let k = 0; k < NSEED - 1; k++) { const s = out[out.length - 1]; let b = 0, bd = -1; for (let i = 0; i < p.count; i += 3) { const q = (p.getX(i) - s.x) ** 2 + (p.getY(i) - s.y) ** 2 + (p.getZ(i) - s.z) ** 2; if (q < d[i]) d[i] = q; r = (r * 16807) % 2147483647; const w = d[i] * (0.55 + 0.45 * r / 2147483647) - (out.length < 12 && _v.fromBufferAttribute(p, i).distanceTo(shape.face) < shape.faceR ? 9 : 0); if (w > bd) { bd = w; b = i; } } out.push(V().fromBufferAttribute(p, b)); }
+  if (shape.seeds) return shape.seeds;
+  const { position: p, skinIndex: SI, skinWeight: SW } = shape.geo.attributes, out = [shape.face.clone()], d = new Float32Array(p.count).fill(1e9); let r = 13;
+  // 꼭짓점이 제일 크게 따르는 뼈
+  const boneOf = (v) => { let b = 0, w = -1; if (SI) for (let q = 0; q < 4; q++) if (SW.getComponent(v, q) > w) { w = SW.getComponent(v, q); b = SI.getComponent(v, q); } return b; };
+  for (let k = 0; k < NSEED - 1; k++) {
+    const s = out[out.length - 1]; let b = 0, bd = -1, near = 0, nd = 1e9;
+    for (let i = 0; i < p.count; i += 3) {
+      const q = (p.getX(i) - s.x) ** 2 + (p.getY(i) - s.y) ** 2 + (p.getZ(i) - s.z) ** 2; if (q < d[i]) d[i] = q; if (q < nd) { nd = q; near = i; }
+      r = (r * 16807) % 2147483647; const w = d[i] * (0.55 + 0.45 * r / 2147483647) - (out.length < 12 && _v.fromBufferAttribute(p, i).distanceTo(shape.face) < shape.faceR ? 9 : 0); if (w > bd) { bd = w; b = i; }
+    }
+    if (!k) s.bone = boneOf(near); const v = V().fromBufferAttribute(p, b); v.bone = boneOf(b); out.push(v);
+  }
   return (shape.seeds = out);
 }
 
@@ -31,11 +43,11 @@ export class CargoView {
     if (a === 'slippery') u.uWet.value = 0.55 + 0.45 * k; if (a === 'floaty') u.uPuff.value = 0.5 + 0.7 * k; if (a === 'heavy') u.uIron.value = 0.4 + 0.6 * k; if (a === 'fragile') u.uFrag.value = 0.55 + 0.45 * k; if (a === 'bouncy') u.uJel.value = 0.62 + 0.38 * k;
     this.n = body.parts.length; this.prev = []; this.cur = []; for (let i = 0; i < this.n; i++) { this.prev.push({ p: V(), q: new T.Quaternion() }); this.cur.push({ p: V(), q: new T.Quaternion() }); }
     this.pa = [0, 0]; this.ca = [0, 0]; this.jig = 0; this.jigV = 0; this.jd = V(0, 1, 0); this.sq = 0; this.psq = 0; this.pjig = 0; this.crack = 0; this.crackT = 0; this.flash = 0; this.body = body; this.fresh = true; this.rip = 0;
-    this.nap = 0; this.wave = 0; u.uRipF.value.set(sh.face.x, sh.face.y, sh.face.z, sh.eyes.length ? sh.faceR : 0);
+    this.scars = new Scars(sh, this.u); this.nap = 0; this.wave = 0; u.uRipF.value.set(sh.face.x, sh.face.y, sh.face.z, sh.eyes.length ? sh.faceR : 0);
     this.trait = makeTrait(this, combo); this.habit = makeHabit(this, combo); this.casters.push(...this.trait.casters, ...(this.habit?.casters || [])); scene.add(this.group);
   }
   kick(v, dir) { this.jigV -= v; if (dir) this.jd.set(dir.x, dir.y, dir.z).normalize(); this.rip = Math.min(0.05, this.rip + v * 0.004); }
-  setHp(hp, pos) { this.crackT = crackOf(hp); if (pos) { this.u.uFlashP.value.copy(pos); this.flash = 1; } }
+  setHp(hp, pos, dmg = 0) { this.crackT = crackOf(hp); if (pos) { this.u.uFlashP.value.copy(pos); this.flash = 1; this.scars.hit(pos, dmg, this.M); } }
   tick(body, dt) {
     body.parts.forEach((p, i) => { const a = this.prev[i], b = this.cur[i], t = p.body.translation(), r = p.body.rotation(); if (this.fresh) { a.p.set(t.x, t.y, t.z); a.q.set(r.x, r.y, r.z, r.w); } else { a.p.copy(b.p); a.q.copy(b.q); } b.p.set(t.x, t.y, t.z); b.q.set(r.x, r.y, r.z, r.w); });
     this.pa = this.ca; this.ca = body.doors.map((d) => d.side * d.a); if (this.fresh) this.pa = this.ca; this.fresh = false; this.psq = this.sq; this.sq = body.squash; this.pjig = this.jig;

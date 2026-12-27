@@ -59,6 +59,9 @@ npm start
 | 둘 중 한 명만 들 때 몇 초 버티고 어떻게 놓치는지 | `src/sim/strain.js` 의 `STRAIN` |
 | 멈춰서 놓으면 얼마나 빨리, 얼마나 살살 내려가는지 | `src/sim/setdown.js` 의 `DOWN` |
 | 큰 물건을 들 때 카메라가 얼마나 비켜 서고 올라가는지 | `src/view/camera.js` 의 `SIDE` |
+| 부딪히면 얼마나 깎이는지, 돌다가 휘둘려 박은 것은 얼마나 덜 세는지 | `src/sim/bump.js` 의 `BUMP` |
+| "담에 쿵!" 글자와 벽·장애물 이름 | `src/ui/thud.js` |
+| 맞은 자리의 잔금 | `src/view/scars.js` |
 | 두고 온 물건이 부르는 말풍선 | `src/ui/beckon.js`, 대사는 `src/ui/lines.js` |
 | 물건 모양의 충돌체와 무게 | `src/sim/cargo.js` |
 | 범인과 의리상 고르는 규칙 | `src/sim/culprit.js` |
@@ -95,6 +98,12 @@ node tools/probe-camera.mjs 1,2
 
 ```bash
 node tools/probe-culprit.mjs 1,2 diff=1,2
+```
+
+깎이는 양을 고쳤으면 길 곳곳에서 아무 쪽으로나 걸어 보고, 스침·박음·찧음마다 얼마나 깎이는지 잰다(1분쯤).
+
+```bash
+node tools/probe-bump.mjs 1 diff=2
 ```
 
 지형이나 절벽 그림을 고쳤으면 "안 보이는 벽"이 생겼는지 잰다(동네마다 10초쯤).
