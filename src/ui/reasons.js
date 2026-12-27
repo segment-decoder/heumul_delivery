@@ -1,14 +1,21 @@
 // 영수증의 범인 칸: 왜 망했는지 한마디로. 까닭은 sim/cause.js가 적어 두고 sim/culprit.js가 고른다
 
 import { withJosa } from './josa.js';
-import { wallName } from './thud.js';
+
+// 벽의 이름표(sim/kit.js가 붙인 tag)와 장애물 이름을 사람 말로
+const NAME = {
+  wall: '벽', lintel: '문틀', curb: '담', house: '집 벽', stair: '계단', cliff: '절벽', rock: '바위', bank: '눈 담', cushion: '눈 더미', rail: '난간', stall: '좌판', off: '비탈',
+  gate: '대문', bridge: '다리', gondola: '곤돌라', lift: '승강기', crumble: '돌다리', belt: '벨트', bike: '오토바이', swing: '간판', ball: '눈덩이', stomp: '돌머리', twister: '회오리',
+};
+// 무엇에 부딪혔나. 바닥으로 깔린 것의 옆면에 걸렸으면 턱이다
+export const wallName = (what, how) => (how === 'floor' ? (what === 'stair' ? '계단' : '바닥') : NAME[what] || '턱');
 
 // {이} {을} {과} {}: 물건 이름을 넣는 자리
 const fill = (t, noun = '물건') => t && t.replace(/\{(.?)\}/g, (_, k) => (k ? withJosa(noun, k) : noun));
 
 // 어떻게 놓쳤는지
 const HOW = {
-  hole: '구멍에서 안 뛰었어', arm: '팔이 끝까지 늘어났어', wet: '손이 미끄러졌어', flop: '팔딱이는 바람에 놓쳤어',
+  hole: '구멍에서 안 뛰었어', arm: '팔이 끝까지 늘어났어', wet: '손이 미끄러졌어', flop: '팔딱이는 바람에 놓쳤어', hot: '뜨거워서 놓쳤어',
   tired: '손힘이 다 풀렸어', watch: '구경만 하고 안 들어 줬어', absent: '떨어져서 자리를 비웠어',
   release: '그냥 손을 놨어', put: '하필 거기 내려놨어', knock: '부딪혀 넘어졌어', fell: '먼저 떨어졌어', flat: '밟혀서 납작해졌어',
 };

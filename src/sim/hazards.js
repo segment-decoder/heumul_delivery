@@ -23,13 +23,14 @@ class Haz {
 export class Wind extends Haz {
   constructor(g, c) { super(g, 'wind', c); this.k = 0; this.warn = 0; }
   cover(x, z) { const [u, v] = this.F.uv(x, z); return this.c.shelters.some((s) => Math.abs(u - s.u) < s.w && v * this.c.dir < 1.15); }
+  blows(q) { const [u, v] = this.F.uv(q.x, q.z), c = this.c; return this.k > 0.05 && u > 0 && u < c.len && Math.abs(v) < c.hw + 1.2 && q.y > c.y - 0.5 && !this.cover(q.x, q.z); } // 지금 여기에 바람이 부나
   step(dt, g) {
     const c = this.c, b = pulse(g.now, c), was = this.k; this.k = b.k; this.warn = b.warn; if (b.warn > 0 && !this._w) { this._w = true; g.emit({ t: 'windWarn' }); } if (b.warn === 0) this._w = false; if (was === 0 && b.k > 0) g.emit({ t: 'windOn', dur: c.on });
     if (b.k <= 0) return; const a = c.acc * b.k * c.dir, R = this.F.r, inz = (x, y, z) => { const [u, v] = this.F.uv(x, z); return u > 0 && u < c.len && Math.abs(v) < c.hw + 1.2 && y > c.y - 0.5 && y < c.y + 5 && !this.cover(x, z); };
     for (const p of g.players) if (p.state !== 'gone' && inz(p.pos.x, p.pos.y, p.pos.z)) { p.body.applyImpulse({ x: R[0] * a * 50 * dt, y: 0, z: R[1] * a * 50 * dt }, true); if (b.k > 0.3) g.cause.hit(p.idx, 'wind', R[0] * c.dir, R[1] * c.dir); }
     const cg = g.cargo; if (cg && g.phase === 'carry') { const q = cg.root.body.worldCom(), w = 0.62 * heft(g) * (cg.adj === 'slippery' || cg.adj === 'flopping' ? 1 - 0.22 * Math.min(1.6, cg.s) : 1); /* 미끄럽거나 팔딱이는 물건은 이미 버거우니 바람을 덜 탄다 */ if (inz(q.x, q.y, q.z)) { if (b.k > 0.3) g.cause.hit('cargo', 'wind', R[0] * c.dir, R[1] * c.dir); for (const p of cg.parts) p.body.applyImpulse({ x: R[0] * a * w * p.m * dt, y: 0, z: R[1] * a * w * p.m * dt }, true); } }
   }
-  gates() { const c = this.c, L = [0, ...c.shelters.map((s) => s.u), c.len]; return L.slice(0, -1).map((u, i) => ({ s0: this.sOf(u + (i ? c.shelters[i - 1].w - 0.4 : 0)), s1: this.sOf(L[i + 1] - (i === L.length - 2 ? 0 : c.shelters[i].w - 0.5)), group: true, slack: 0.3, ok: (t0, t1) => calm(c, this.g.now, this.g.now + t1) })); }
+  gates() { const c = this.c, L = [0, ...c.shelters.map((s) => s.u), c.len]; return L.slice(0, -1).map((u, i) => ({ s0: this.sOf(u + (i ? c.shelters[i - 1].w - 0.4 : 0)), s1: this.sOf(L[i + 1] - (i === L.length - 2 ? 0 : c.shelters[i].w - 0.5)), group: true, slack: 0.3, pad: 0.2 /* 바위 뒤는 좁아도 안전하다 */, ok: (t0, t1) => calm(c, this.g.now, this.g.now + t1) })); }
 }
 
 // 길을 가로지르는 것: 눈덩이, 배달 오토바이

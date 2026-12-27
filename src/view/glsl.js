@@ -16,6 +16,7 @@ export const U = {
   uWinA: { value: new T.Color(0.24, 0.36, 0.20) }, uWinB: { value: new T.Color(0.52, 0.68, 0.50) }, uWinC: { value: new T.Color(0.93, 0.97, 0.90) }, // 창고 창문 너머로 보이는 색
   uLv: { value: 0 }, uLvA: { value: vol0() }, uLvB: { value: vol0() }, uLvBox: { value: new T.Vector3() }, uLvInv: { value: new T.Vector3(1, 1, 1) }, // 밤 맵: 간판 불빛을 공간에 구워 둔 상자
   uMir: { value: null }, uMirY: { value: 0 }, uMirOn: { value: 0 }, uMirM: { value: new T.Matrix4() }, uMirPass: { value: 0 }, uGhost: { value: 0 }, uCove: { value: 0 }, // 젖은 바닥 거울, 쌓인 눈
+  uTrail: { value: null }, uTrailB: { value: new T.Vector4() }, uTrailS: { value: new T.Vector4() }, uTrailK: { value: 0 }, uTrailAt: { value: 0 }, // 바닥에 이어진 길 (trail.js)
   uSky: { value: null }, uSkyMip: { value: 7 },
   uNoise: { value: null }, uGrad: { value: null },
   uShS: { value: null }, uShSM: { value: new T.Matrix4() }, uShSTexel: { value: 1 / 4096 },

@@ -1,4 +1,4 @@
-// 영수증 글: 한줄평과 물건이 부르는 말 (범인 이유는 reasons.js)
+// 영수증 글: 한줄평과 의리상 (범인 이유는 reasons.js)
 export { culpritText } from './reasons.js';
 const recent = []; // 최근에 나온 말은 피한다
 const pick = (l, r) => { const f = l.filter((x) => !recent.includes(x)), m = f.length ? f : [...l].sort((a, b) => recent.lastIndexOf(a) - recent.lastIndexOf(b)).slice(0, Math.ceil(l.length / 2)), v = m[Math.floor(r() * m.length) % m.length]; recent.push(v); if (recent.length > 8) recent.shift(); return v; };
@@ -40,12 +40,3 @@ const LOYAL = {
 export const loyalText = (res, names, rnd) => (res.loyal || []).map((l) => `${names[l.p]} (${pick(LOYAL[l.how], rnd)})`).join(', ');
 
 export const mmss = (t) => `${Math.floor(t / 60)}분 ${String(Math.floor(t % 60)).padStart(2, '0')}초`;
-// 두고 가면 물건이 부르는 말. 물건마다 한마디씩, 번갈아 나온다
-const LOST = {
-  giraffe: ['위에서 다 보여. 돌아와', '목 빠지게 기다린다'], cake: ['촛불 꺼진다?', '나 먹고 가는 거 아니지?'], sloth: ['천… 천히… 와…', '나보다 느리면 어떡해'],
-  fridge: ['문 열고 기다린다?', '나 두고 야식 먹어?'], fish: ['나 말라…', '물이라도 주고 가'], glass: ['나 혼자 두면 깨진다?', '지금 쨍그랑할까?'],
-};
-// 돌아오기 시작하면
-const HOME = { giraffe: '머리꼭지 보인다!', cake: '초 하나 더 켤게', sloth: '빠… 르… 네…', fridge: '문 닫고 기다릴게', fish: '물 가져왔지?', glass: '살살 와, 살살' };
-export const homeLine = (noun) => HOME[noun] || '어, 온다 온다';
-export const lostLine = (noun, n) => { const L = [...(LOST[noun] || []), '나 두고 가?', '저기요, 배달은요?']; return L[n % L.length]; };

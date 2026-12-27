@@ -1,6 +1,6 @@
 // 형용사를 움직임으로 보여 준다. 물건에 새 물체를 붙이지 않는다: 질감(materials.js의 SKIN)과 움직임만 보고 알아봐야 한다.
 //   깨지기 쉬운: 달달 떨며 부스러기를 떨군다 / 미끄러운: 거품이 흘러내리고 물이 뚝뚝 떨어진다 / 팔딱거리는: 새우처럼 움츠렸다가 반대로 확 젖힌다 / 떠오르는: 부풀어 숨 쉰다
-//   무거운: 내려앉고, 걸음마다 쿵쿵 먼지가 인다 / 출렁이는: 물결친다 / 끈적이는: 붙은 데서 꿀 가닥이 늘어난다
+//   무거운: 내려앉고, 걸음마다 쿵쿵 먼지가 인다 / 출렁이는: 물결친다 / 끈적이는: 붙은 데서 꿀 가닥이 늘어난다 / 뜨거운: 벌겋게 일렁이고 김이 오른다
 // 부사는 얼마나 심한지만 정한다: k = 0(살짝) ~ 1(미친 듯이). 모두 겉모습일 뿐이고 물리에는 영향이 없다.
 import * as T from '../../vendor/three.module.js';
 import { propMaterial } from './materials.js';
@@ -8,7 +8,7 @@ import { propMaterial } from './materials.js';
 const V = (...a) => new T.Vector3(...a), _v = V(), _w = V(), _a = V(), _b = V(), _q = new T.Quaternion();
 const mix = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); }, rnd = () => Math.random();
 
-export function makeTrait(view, combo) { return new { fragile: Tremble, slippery: Drip, flopping: Flop, floaty: Puff, heavy: Sag, bouncy: Jelly, sticky: Goo }[combo.adj.id](view, view.k); }
+export function makeTrait(view, combo) { return new { fragile: Tremble, slippery: Drip, flopping: Flop, floaty: Puff, heavy: Sag, bouncy: Jelly, sticky: Goo, hot: Ember }[combo.adj.id](view, view.k); }
 
 class Trait {
   constructor(view, k) { this.view = view; this.k = k; this.casters = []; this.time = 0; }
@@ -76,6 +76,19 @@ class Sag extends Trait {
 
 // ── 출렁이는: 겉면이 늘 물결친다 (움직이면 더 크게) ──────────
 class Jelly extends Trait { constructor(view, k) { super(view, k); view.wave = mix(0.020, 0.056, k); } }
+
+// ── 뜨거운: 불빛이 일렁이고 김이 피어오른다. 내려놓고 식히면 불빛이 가라앉고, 바닥에 닿는 순간 치익 하고 김이 솟는다 ──
+class Ember extends Trait {
+  tick(dt, world) {
+    this.time += dt; const u = this.view.u, H = world.game.heat, to = this.view.ember * (1 - 0.62 * (H?.cool || 0)); u.uT.value = this.time * mix(1, 1.7, this.k); u.uEmber.value += (to - u.uEmber.value) * 0.05;
+    if (rnd() < mix(0.10, 0.26, this.k)) this.steam(world, 0.16, 0.5);
+  }
+  steam(world, a, up) { const S = this.view.shape.seeds, s = S[Math.floor(rnd() * S.length)]; this.view.at(s, s.bone, _v); const z = 0.10 + 0.08 * rnd(); world.fx.add({ p: V(_v.x, _v.y + 0.05, _v.z), v: V((rnd() - 0.5) * 0.25, up + rnd() * 0.45, (rnd() - 0.5) * 0.25), drag: 0.5, life: 0.9 + rnd() * 0.6, s0: z, s1: z * 3.2, c: [1, 0.97, 0.94], a, wob: 0.25 }); }
+  event(e, world) {
+    if (e.t === 'sizzle') { const n = Math.round(mix(8, 26, Math.min(1, e.k))), c = this.view.cur[0].p; for (let i = 0; i < n; i++) { const a = rnd() * 6.283, z = 0.16 + rnd() * 0.14; world.fx.add({ p: V(c.x + Math.cos(a) * 0.55, e.pos.y - 0.7, c.z + Math.sin(a) * 0.55), v: V(Math.cos(a) * (0.5 + rnd() * 0.7), 0.7 + rnd() * 1.1, Math.sin(a) * (0.5 + rnd() * 0.7)), drag: 1.4, life: 0.8 + rnd() * 0.7, s0: z, s1: z * 3.4, c: [1, 1, 1], a: 0.34 }); } }
+    if (e.t === 'burn') this.view.kick(1.4, { x: 0, y: 1, z: 0 });
+  }
+}
 
 // ── 끈적이는: 붙은 자리와 손에서 꿀 가닥이 엿처럼 늘어나다 뚝 끊긴다 ──
 const N = 9, HANDS = 4, RING = 9, SIDE = 7, SPOT = 6;

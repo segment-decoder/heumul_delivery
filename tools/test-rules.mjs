@@ -12,7 +12,7 @@ const rng = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s
 const NONE = { x: 0, z: 0, jump: false, grab: false };
 
 // 단어
-ok(allCombos().length === 246, '조합은 246가지', allCombos().length); ok(allCombos().filter((c) => c.rare).length === 19, '희귀 조합은 19가지', allCombos().filter((c) => c.rare).length);
+ok(allCombos().length === 324, '조합은 324가지', allCombos().length); ok(allCombos().filter((c) => c.rare).length === 21, '희귀 조합은 21가지', allCombos().filter((c) => c.rare).length);
 ok(ADVERBS.every((a) => Object.keys(a).every((k) => ['id', 'ko', 's', 'only'].includes(k))), '부사는 형용사의 세기만 바꾼다. 따로 하는 짓이 없다');
 ok(new Set(ADVERBS.map((a) => a.s)).size === ADVERBS.length && ADVERBS.every((a, i) => !i || a.s > ADVERBS[i - 1].s), '부사마다 세기가 모두 다르고, 약한 것부터 적혀 있다');
 { const has = (a, j) => allCombos().some((c) => c.adv.id === a && c.adj.id === j); ok(has('fiercely', 'bouncy') && has('vigorously', 'flopping') && !has('fiercely', 'heavy') && !has('vigorously', 'fragile') && !has('fiercely', 'sticky'), '움직임을 꾸미는 부사는 움직이는 형용사에만 붙는다'); }
@@ -255,7 +255,7 @@ for (const map of ['hill', 'snow', 'neon', 'canyon']) {
 }
 // 돌아서다 스친 것과 걸어가 박은 것 (예전에는 매운맛 골목에서 한 번 스치면 체력이 절반 날아갔다)
 {
-  const { BUMP } = await import('../src/sim/bump.js'), { P } = await import('../src/sim/player.js'), { wallName } = await import('../src/ui/thud.js');
+  const { BUMP } = await import('../src/sim/bump.js'), { P } = await import('../src/sim/player.js'), { wallName } = await import('../src/ui/reasons.js');
   // 길의 s미터에 물건을 놓고, 앞에 서서 잡은 다음 길 방향에서 deg도 튼 쪽으로 1.2초 걷는다
   const scrape = (map, noun, s, deg, diff = 2) => {
     const g = new Game(RAPIER, { players: 1, seed: 7, map, diff }); g.stage(makeCombo('quite', 'heavy', noun)); const a = g.lv.at(s, {}), t0 = g.cargo.root.body.translation(), up = a.y - g.lv.demo.y - (g.lv.demo.fall ?? 1.2) + 0.25;
@@ -282,15 +282,21 @@ for (const map of ['hill', 'snow', 'neon', 'canyon']) {
   // 곤돌라를 타고 가다 벽에 박아 깨졌으면 "밖으로 내밀었어"가 아니다
   const r = new Game(RAPIER, { players: 1, seed: 7, map: 'snow', diff: 1 }); r.stage(makeCombo('quite', 'heavy', 'cake')); r.cause.hit('cargo', 'gondola'); ok(r.cause.cargo('break') === undefined && r.cause.cargo('fall') === 'gondola', '타고 가다 깨진 것과 밖으로 떨어뜨린 것을 가른다'); r.world.free();
 }
-// 맞은 자리의 잔금과 "쿵!" 글자의 자리
+// 맞은 자리의 잔금
 {
-  const T3 = await import('../vendor/three.module.js'), { crackOf } = await import('../src/view/cargoView.js'), { Scars, scarUniforms } = await import('../src/view/scars.js'), { Thud } = await import('../src/ui/thud.js'), { withJosa } = await import('../src/ui/josa.js');
+  const T3 = await import('../vendor/three.module.js'), { crackOf } = await import('../src/view/cargoView.js'), { Scars, scarUniforms } = await import('../src/view/scars.js'), { withJosa } = await import('../src/ui/josa.js');
   ok(crackOf(100) === 0 && crackOf(90) > 0 && crackOf(71) < crackOf(69) && crackOf(36) < crackOf(34), '기획서대로 70~100에도 잔금이 가고, 깎일수록 는다', [100, 90, 71, 69, 36, 34].map((h) => crackOf(h).toFixed(2)).join(' '));
   // 뼈 둘(몸통, 1m 위의 머리)짜리 물건: 머리가 옆으로 꺾인 채 맞으면 머리에 자국이 남는다
   const V3 = (...a) => new T3.Vector3(...a), at = (x, y, z) => new T3.Matrix4().makeTranslation(x, y, z), seeds = [Object.assign(V3(0.3, 0, 0), { bone: 0 }), Object.assign(V3(0.3, 1, 0), { bone: 1 })], u = scarUniforms(), sc = new Scars({ seeds, bones: [at(0, 0, 0), at(0, 1, 0)] }, u), M = [at(5, 0, 0), at(7, 0.5, 0)];
   sc.hit(V3(7.3, 0.5, 0), 15, M); const h = u.uScar.value[0]; ok(Math.hypot(h.x - 0.3, h.y - 1, h.z) < 1e-6 && h.w > 0.6 && h.w < 0.95, '움직인 물건도 맞은 부위에 자국이 남는다', [h.x, h.y, h.z, h.w].map((x) => x.toFixed(2)).join()); sc.hit(V3(5.3, 0, 0), 2, M); ok(u.uScar.value[1].w === 0, '살짝 스친 것은 자국이 없다');
-  const d = Thud.prototype.clear(100, 100, [1, 0], 40, 10, [[100, 100], [130, 95], [100, 300]]); ok(d >= 76 && d < 84, '글자는 물건을 안 가릴 만큼만 벽 쪽으로 비킨다', d); ok(Thud.prototype.clear(100, 100, [0, -1], 40, 10, [[300, 300]]) === 0, '가리는 것이 없으면 그 자리에 뜬다');
   ok(withJosa('벽', '과') === '벽과' && withJosa('돌머리', '과') === '돌머리와' && withJosa('기린', '을') === '기린을', '받침에 맞는 조사');
+}
+// 나르는 동안에는 글자도 효과음도 없다. 무대에 글자를 그리는 곳은 뽑기 간판 하나뿐이다
+{
+  const fs = await import('node:fs'), dir = new URL('../src/view/', import.meta.url), files = fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js')), code = (f) => fs.readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+  const draws = files.filter((f) => /(fill|stroke)Text\(/.test(code(f))), words = files.filter((f) => f !== 'props.js' && /['"`][^'"`\n]*[가-힣][^'"`\n]*['"`]/.test(code(f).replace(/console\.\w+\([^)]*\)/g, '')));
+  ok(draws.join() === 'props.js' && (code('props.js').match(/(fill|stroke)Text\(/g) || []).length === 1, '무대에서 글자를 쓰는 곳은 뽑기 간판뿐이다', draws.join()); ok(!words.length, '무대 코드에 화면에 보일 말이 없다', words.join());
+  const snd = fs.readdirSync(new URL('../assets/sound/', import.meta.url)).sort(), { SOUND_NAMES } = await import('../src/audio/sound.js'); ok(snd.length === 4 && snd.join() === SOUND_NAMES.map((n) => n + '.mp3').sort().join(), '소리는 동네 음악 네 곡뿐이다', snd.join());
 }
 // 형용사는 플레이에 영향을 준다: 끈적이는 것은 붙었다 쩍 떨어지고, 떠오르는 것은 상한까지만 뜨고, 미끄러운 것은 흘러내린다
 { const carry = (adv, adj, noun, sec, go = 1) => { const g = new Game(RAPIER, { players: 1, seed: 5, map: 'hill', diff: 1 }), p = g.players[0]; g.forced = makeCombo(adv, adj, noun); g.startRound(); const b = new Bot(g, 0, { front: 0 }), r = { pull: 0, rise: 0, wet: 0, low: 9, n: 0, far: 0 }; let ev = [];
@@ -299,6 +305,13 @@ for (const map of ['hill', 'snow', 'neon', 'canyon']) {
   const st = carry('quite', 'sticky', 'cake', 16); ok(st.n('stick') > 1 && st.n('unstick') > 1, '끈적이는 물건은 바닥에 붙었다가 떨어진다', [st.n('stick'), st.n('unstick')].join()); ok(st.r.pull > 0.4, '붙어 있는 동안 늘어난다', st.r.pull.toFixed(2)); st.g.world.free();
   const plain = carry('quite', 'fragile', 'cake', 16); ok(!plain.n('stick'), '끈적이지 않는 물건은 안 붙는다'); plain.g.world.free();
   { const one = (adj, noun) => { const g = new Game(RAPIER, { players: 1, seed: 5, map: 'hill', diff: 1 }), p = g.players[0]; g.stage(makeCombo('very', adj, noun)); step(g, { ...NONE, grab: true }, 1.5, () => 0); let t = 0; const had = !!p.grips; p.input.grab = false; for (; t < 60 && p.grips; t++) { p.wish = 1; g.step([{ ...NONE, x: 1 }]); } g.world.free(); return had ? t : -1; }; const a = one('sticky', 'cake'), b = one('heavy', 'cake'); ok(a > b + 8 && a < 60, '손을 떼도 끈적이는 물건은 조금 뒤에 떨어진다 (영영 붙지는 않는다)', [a, b].join()); }
+  // 뜨거운 것: 들고 있으면 손이 달아올라 놓치고, 내려놓으면 식는다. 세기와 동네에 따라 버티는 시간이 다르다
+  { const { HEAT } = await import('../src/sim/heat.js'), hold = (adv, adj, map = 'hill', sec = 20) => { const g = new Game(RAPIER, { players: 1, seed: 5, map, diff: 1 }), p = g.players[0]; g.stage(makeCombo(adv, adj, 'cake')); let t0 = -1, t = 0; const ev = step(g, { ...NONE, grab: true }, sec, (q, e) => { if (t0 < 0 && p.grips) t0 = g.time; t = g.time - t0; return e.some((x) => x.t === 'burn'); }); return { g, p, t, burn: ev.find((e) => e.t === 'burn'), rel: ev.find((e) => e.t === 'release') }; };
+    const A = hold('slightly', 'hot'), B = hold('quite', 'hot'), Z = hold('crazy', 'hot'), P0 = hold('quite', 'heavy', 'hill', 12); ok(A.burn && B.burn && Z.burn && A.t > B.t + 1 && B.t > Z.t + 1 && Z.t > 5, '뜨거운 물건은 오래 들면 놓친다. 셀수록 빨리, 그래도 5초는 든다', [A.t, B.t, Z.t].map((x) => x.toFixed(1)).join()); ok(!P0.burn && P0.p.heat === 0, '뜨겁지 않은 물건은 손이 안 달아오른다'); ok(B.rel?.why === 'slip', '데어서 놓친 것은 놓친 횟수에 든다', B.rel?.why);
+    const q = B.p; ok(q.heat > 0.9, '막 놓친 손은 뜨겁다', q.heat.toFixed(2)); step(B.g, NONE, HEAT.rest + 0.1); ok(q.heat === 0, '놓고 쉬면 손이 식는다', q.heat.toFixed(2));
+    const cool = (map) => { const g = new Game(RAPIER, { players: 1, seed: 5, map, diff: 1 }); g.forced = makeCombo('quite', 'hot', 'cake'); g.startRound(); step(g, bots(g), 20, (x) => x.phase === 'carry'); g.cargo.touched = true; step(g, NONE, 1); const c = g.heat.cool; g.world.free(); return c; } /* 창고 바닥에 놓아둔 채 1초 */, cs = ['snow', 'neon', 'hill', 'canyon'].map(cool); ok(cs[0] > cs[1] && cs[1] > cs[2] && cs[2] > cs[3] && cs[3] > 0.05, '내려놓은 물건은 눈밭에서 제일 잘 식고 사막에서 제일 덜 식는다', cs.map((c) => c.toFixed(2)).join());
+    B.g.heat.cool = 0; const s0 = B.g.heat.span; B.g.heat.cool = 1; ok(B.g.heat.span > s0 * 2, '식힌 물건은 두 배 넘게 오래 든다', [s0, B.g.heat.span].map((x) => x.toFixed(1)).join()); for (const h of [A, B, Z, P0]) h.g.world.free();
+    const T = culpritText({ solo: true, kind: 'break', combo: makeCombo('quite', 'hot', 'cake'), culprit: findCulprit({ kind: 'break', failT: 10, slips: [{ t: 9.5, p: 0, why: 'slip', how: 'hot' }], holding: [] }) }, ['가']); ok(T[1] === '뜨거워서 놓쳤어', '영수증에 데어서 놓쳤다고 적힌다', T.join()); }
   for (const adv of ['slightly', 'crazy']) { const f = carry(adv, 'floaty', 'cake', 12); ok(f.r.rise > 0.12 && f.r.rise <= f.g.cargo.riseMax + 1e-6 && f.g.cargo.riseMax < 0.9, '떠오르는 물건은 잡고 있으면 상한까지만 뜬다', [adv, f.r.rise.toFixed(2)].join()); f.g.world.free(); }
   for (const [adv, noun] of [['slightly', 'cake'], ['quite', 'sloth'], ['needlessly', 'fridge']]) { const g = new Game(RAPIER, { players: 1, seed: 5, map: 'hill', diff: 1 }); g.stage(makeCombo(adv, 'floaty', noun)); step(g, { ...NONE, grab: true }, 1.6, () => false); step(g, NONE, 5, () => false); let lo = 9, hi = 0; for (let i = 0; i < 180; i++) { g.step([NONE]); lo = Math.min(lo, g.cargo.low); hi = Math.max(hi, g.cargo.low); } ok(g.phase === 'carry' && lo > 0.3 && hi < 1.6, '약하게 떠오르는 물건은 놓으면 떠올라 손 닿는 높이에 머문다', [adv, noun, lo.toFixed(2), hi.toFixed(2)].join()); g.world.free(); }
 }

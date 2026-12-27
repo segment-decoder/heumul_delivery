@@ -35,7 +35,7 @@ export function solids(n = 1) {
 }
 const W = Math.PI / 2, slab1 = L.slab.x0 + L.slab.n * L.slab.w;
 export default {
-  id: 'canyon', L, name: '붉은 협곡', shop: '붉은협곡점', line: '모래바람 부는 고대 신전', sections: ['창고 문', '모래 폭포', '무너지는 다리', '쿵돌이 신전', '회오리 언덕'],
+  id: 'canyon', L, name: '붉은 협곡', shop: '붉은협곡점', line: '모래바람 부는 고대 신전', chill: 0.3, sections: ['창고 문', '모래 폭포', '무너지는 다리', '쿵돌이 신전', '회오리 언덕'],
   raw: [[0, 12, 11], [0, 12, 0], [0, 12, -5.5], [0, 9.4, -22.4], [0, 9.4, Z], [4.6, 9.4, Z], [slab1, 9.4, Z], [36.4, 9.4, Z], [52.4, 12.2, Z], [55.5, 12.2, Z]],
   cuts: [[0, -4.2], [3.0, Z], [slab1 + 0.6, Z], [35.4, Z]],
   respawn: [{ x: 0, y: 12, z: 6, yaw: Math.PI }, { x: 0, y: 12, z: -3.2, yaw: Math.PI }, { x: 1.4, y: 9.4, z: Z, yaw: W }, { x: slab1 + 0.9, y: 9.4, z: Z, yaw: W }, { x: 36.0, y: 9.4, z: Z, yaw: W }],

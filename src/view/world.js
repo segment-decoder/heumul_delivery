@@ -3,7 +3,7 @@ import * as T from '../../vendor/three.module.js';
 import { U } from './glsl.js';
 import { Stage } from './stage.js';
 import { applyTheme } from './theme.js';
-import { BridgeView, GateView, SlotView, BoardView, PadView, CustomerView } from './props.js';
+import { BridgeView, GateView, SlotView, FloorArt, PadView, CustomerView } from './props.js';
 import { makeHazards, Rails, Balloon } from './hazards.js';
 import { Bubbles } from './bubble.js';
 import { CharacterView } from './character.js';
@@ -14,6 +14,7 @@ import { CameraRig } from './camera.js';
 import { Blockers } from './blockers.js';
 import { GR } from '../sim/groups.js';
 import { levelOf } from '../sim/level.js';
+import { setTrail } from './trail.js';
 import { build as hill } from './maps/hill.js';
 import { build as snow } from './maps/snow.js';
 import { build as neon } from './maps/neon.js';
@@ -25,12 +26,12 @@ const drop = (g) => { g.removeFromParent(); g.traverse((o) => { o.geometry?.disp
 export class World {
   constructor(canvas, o = {}) { this.o = o; this.stage = new Stage(canvas, o); this.rig = new CameraRig(this.stage.cam); this.chars = []; this.cargo = null; this.mode = null; this.light = 1; this.gold = 0; this.time = 0; this.cine = null; this.views = []; }
   // 어느 맵에서나 쓰는 것: 뽑기 기계, 기록판, 튀는 입자
-  build() { const sc = this.stage.scene; this.slot = new SlotView(sc); this.board = new BoardView(sc); this.wallTop = new WallTop(sc); this.fx = new Particles(sc); this.crowns = [0, 1, 2].map((i) => new Crown(sc, i)); /* 물건, 사람 1, 사람 2 */ this.makeBeam(); this.debris = new Debris(sc, (x, y, z) => this.castDown(x, y, z)); }
+  build() { const sc = this.stage.scene; this.slot = new SlotView(sc); this.floorArt = new FloorArt(sc); this.wallTop = new WallTop(sc); this.fx = new Particles(sc); this.crowns = [0, 1, 2].map((i) => new Crown(sc, i)); /* 물건, 사람 1, 사람 2 */ this.makeBeam(); this.debris = new Debris(sc, (x, y, z) => this.castDown(x, y, z)); }
   // 맵 갈아 끼우기: 이전 맵은 그래픽 메모리까지 비운다
   async setMap(id, onStep) {
     if (this.mapId === id) return; const st = this.stage, say = async (k) => { onStep?.(k); await new Promise((r) => setTimeout(r)); }; await say(0.02);
     this.dropGame(); if (this.mapG) { this.map.free?.(); drop(this.mapG); } this.mapId = id; const lv = this.lv = levelOf(id), th = this.theme = applyTheme(id, st), G = this.mapG = new T.Group(); st.bakeSky(th.sky); st.scene.add(G);
-    U.uLv.value = 0; U.uMirOn.value = 0; st.mirror = null; this.map = await BUILD[id]({ stage: st, G, say, lv, theme: th });
+    U.uLv.value = 0; U.uMirOn.value = 0; st.mirror = null; setTrail(lv); this.map = await BUILD[id]({ stage: st, G, say, lv, theme: th });
     this.solid = new Blockers(G, lv); await say(0.8); st.bakeStaticShadow(this.map.statics, ...th.shadow); this.pad = new PadView(G, lv.pad); this.customer = new CustomerView(G, lv.house, this.map.customer); this.rig.snap = true; await say(0.95);
   }
   dropGame() { if (this.gameG) drop(this.gameG); this.gameG = null; this.views = []; this.viewKey = null; }
@@ -56,13 +57,14 @@ export class World {
       this.fx.add({ p: V(x, y + 0.07, z), v: V(Math.cos(a) * 1.1 * out * k, 0.18 + 0.25 * k * out, Math.sin(a) * 1.1 * out * k), drag: 3.2, life: 0.5 + Math.random() * 0.25, s0: 0.12 * k, s1: 0.5 * k, c: [0.93, 0.89, 0.8], a: 0.55 }); }
   }
 
-  event(e, snd) {
+  event(e) {
     const g = this.game, cg = this.cargo;
     switch (e.t) {
-      case 'ready': this.setCargo(null); this.debris.clear(); this.mode = null; this.slot.idle(); this.customer.reset(); this.goldT = 0; this.board.set(g.streak, g.best); break;
+      case 'ready': this.setCargo(null); this.debris.clear(); this.mode = null; this.slot.idle(); this.customer.reset(); this.goldT = 0; break;
       case 'lever': this.slot.lever(); break;
       case 'reel': this.slot.stop(e.i, e.combo); this.rig.shake(0.22); break;
-      case 'reveal': this.debris.clear(); this.mode = null; this.customer.reset(); this.setCargo(g.cargo); this.slot.show(e.combo); this.goldT = e.combo.rare ? 1 : 0; this.darkT = e.combo.rare ? 0.55 : 0; this.board.set(g.streak, g.best); break;
+      case 'reveal': this.debris.clear(); this.mode = null; this.customer.reset(); this.setCargo(g.cargo); this.slot.show(e.combo); this.goldT = e.combo.rare ? 1 : 0; this.darkT = e.combo.rare ? 0.55 : 0; break;
+      case 'go': this.slot.clear(); break; // 나르기 시작하면 화면에 글자를 남기지 않는다
       case 'step': { const p = g.players.find((q) => q.idx === e.p); if (p) this.fx.drops(_v.set(p.pos.x, p.pos.y - 0.86, p.pos.z), 2, 0.55, this.dropCol(e.p)); break; }
       case 'jump': this.char(e.p)?.squashHit(-3.2); break;
       case 'hole': this.char(e.p)?.squashHit(4.5); this.char(e.p)?.gasp(0.6); this.fx.dust(_v.set(e.pos.x, e.pos.y, e.pos.z), 7, 0.8, [0.85, 0.7, 0.5]); this.rig.shake(0.2); break;
@@ -77,6 +79,7 @@ export class World {
       case 'crack': cg?.setHp(e.hp, e.pos, e.dmg); this.rig.shake(clamp(0.28 + e.dmg * 0.012, 0, 0.7)); for (const c of this.chars) c.gasp(0.8); this.fx.dust(_v.copy(e.pos), 6, 0.8, [0.97, 0.95, 0.92]); this.chips(e.pos, clamp(e.dmg / 5, 2, 10)); break;
       case 'bounce': cg?.kick(clamp(e.v * 1.1, 1, 6), e.dir); break;
       case 'strain': this.char(e.p)?.squashHit(1.2 + 1.6 * e.k); break;
+      case 'burn': { const c = this.char(e.p); c?.squashHit(-3.2); c?.gasp(0.7); this.rig.shake(0.2); this.fx.dust(_v.copy(e.pos), 7, 0.9, [1, 0.98, 0.95]); if (c) for (let i = 0; i < 5; i++) this.sweat(c, 1); } break;
       case 'tired': this.char(e.p)?.squashHit(5); this.rig.shake(0.35); if (cg) { cg.kick(5, { x: 0, y: 1, z: 0 }); const c = cg.cur[0].p; this.fx.dust(_v.set(c.x, c.y + 0.2, c.z), 10, 1.3, [0.97, 0.95, 0.92]); this.chips(_v.set(c.x, c.y + 0.9, c.z), 9, 1.2); } { const c = this.char(e.p); if (c) for (let i = 0; i < 7; i++) this.sweat(c, 1); } break;
       case 'relief': for (const i of [e.p, e.by]) this.char(i)?.squashHit(-4.6); cg?.kick(4.5, { x: 0, y: 1, z: 0 }); this.fx.spark(_v.copy(e.pos), 26, [1, 0.92, 0.5], 1.4); break;
       case 'hoist': this.char(e.p)?.squashHit(-3.0); cg?.kick(1.1, { x: 0, y: 1, z: 0 }); { const c = this.char(e.p); if (c && cg) this.fx.drops(_v.copy(c.arms[0].n.at(-1)).lerp(c.arms[1].n.at(-1), 0.5), 5, 0.7, [0.85, 0.95, 1]); } break; // 흘러내린 물건을 으쌰 고쳐 잡는다
@@ -89,7 +92,7 @@ export class World {
       case 'late': this.char(e.p)?.gasp(1.1); this.fx.drops(e.pos, 16, 1.4, this.dropCol(e.p)); break;
       case 'pad': { const P = g.pad; this.fx.spark(_v.set(P.x, P.y + 0.4, P.z), 14); break; }
       case 'fail': this.mode = e.kind === 'fall' ? 'fall' : e.kind === 'ascend' ? 'ascend' : e.kind === 'break' ? 'break' : null; for (const c of this.chars) c.gasp(2.5); break;
-      case 'shatter': if (cg) { const c = cg.cur[0].p.clone(), v = e.pose?.[0]?.v || [0, 0, 0]; const lo = _v.copy(c); lo.y += 0.8; this.lastCargo = lo.clone(); this.debris.burst(cg, lo.clone(), V(...v), this.stage.cam.position.clone(), (k, p) => snd?.('shard', { k, p }), 1, g.result?.kind === 'fall' ? 0 : 4); /* 추락은 놀란 얼굴을 멀리서 함께 찍으니 조각이 화면을 덮지 않게 */ this.setCargo(null); this.rig.shake(1); this.fx.dust(lo, 22, 2.2, [0.98, 0.96, 0.93]); this.chips(lo, 40, 2.4); } break;
+      case 'shatter': if (cg) { const c = cg.cur[0].p.clone(), v = e.pose?.[0]?.v || [0, 0, 0]; const lo = _v.copy(c); lo.y += 0.8; this.lastCargo = lo.clone(); this.debris.burst(cg, lo.clone(), V(...v), this.stage.cam.position.clone(), 1, g.result?.kind === 'fall' ? 0 : 4); /* 추락은 놀란 얼굴을 멀리서 함께 찍으니 조각이 화면을 덮지 않게 */ this.setCargo(null); this.rig.shake(1); this.fx.dust(lo, 22, 2.2, [0.98, 0.96, 0.93]); this.chips(lo, 40, 2.4); } break;
       case 'surface': if (e.wet) { this.fx.splash(e.pos, 0.1); this.fx.drops(e.pos, 26, 1.0, [0.9, 0.97, 1], 0.8); /* 놀란 얼굴을 덮지 않을 만큼만 */ } else this.fx.dust(_v.copy(e.pos), 12, 1.3, this.game.lv.id === 'snow' ? [1, 1, 1] : [0.85, 0.75, 0.6]); this.char(e.p)?.squashHit(-3.5); break;
       case 'closeup': for (const c of this.chars) c.squashHit(-3.0); break;
       case 'blame': for (const [i] of e.acts) this.char(i)?.squashHit(2.6); break;
@@ -107,13 +110,14 @@ export class World {
 
   tick(dt) { // 물리 한 틱마다
     const g = this.game; this.time += dt; for (const v of this.views) v.tick(v === this.bridge ? g.bridge : v === this.gate ? g.gate : g, dt, this); this.map.tick?.(g, dt, this); this.slot.tick(dt); if (this.customer.on && this.customer.t < 1.4 && g.cargo) g.cargo.center(this.customer.from); this.customer.tick(dt); this.fx.step(dt); for (const c of this.crowns) c.step(dt); this.debris.step(dt);
-    for (const c of this.chars) { const p = g.players.find((q) => q.idx === c.idx); if (!p) continue; c.tick(p, dt, g); const k = c.st.weak || 0; if (k > 0.08 && Math.random() < 0.10 + 0.22 * k) this.sweat(c, k); }
+    for (const c of this.chars) { const p = g.players.find((q) => q.idx === c.idx); if (!p) continue; c.tick(p, dt, g); const h = c.st.antsy || 0; if (h > 0.05) { if (Math.random() < 0.10 + 0.40 * h) this.steam(c, h); if ((c.hopT = (c.hopT || 0) - dt) <= 0) { c.hopT = 0.34 - 0.16 * h; c.squashHit(1.2 + 2.0 * h); } } /* 손이 뜨거워 안절부절: 정수리에서 김이 나고 몸이 콩콩 튄다 */ const k = c.st.weak || 0; if (k > 0.08 && Math.random() < 0.10 + 0.22 * k) this.sweat(c, k); }
     if (this.cargo && g.cargo && g.cargo.parts.length) { this.cargo.tick(g.cargo, dt); this.lastCargo = this.cargo.cur[0].p.clone(); this.lastCargo.y += 0.7; this.cargo.trait.tick(dt, this, g.cargo); if (g.combo.rare && g.frame % 5 === 0 && Math.random() < 0.6) { const b = this.cargo.cur[0].p; this.fx.spark(_v.set(b.x, b.y + 0.9, b.z), 1, [1, 0.8, 0.3], 0.5); } }
     if (this.goldT && !(this.darkT > 0) && Math.random() < 0.3) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 1.7; this.fx.add({ p: V(Math.cos(a) * r, 12.3 + Math.random() * 5, 6.2 + Math.sin(a) * r), v: V(0, -0.25, 0), life: 1.6, s0: 0.045, s1: 0.02, kind: 1, c: [1.6, 1.15, 0.4], wob: 0.4, drag: 0.2 }); }
     // 창고 불: 희귀 조합이면 꺼졌다가 황금빛
     if (this.darkT > 0) this.darkT -= dt; const wantG = this.goldT && !(this.darkT > 0) ? 1 : 0, wantL = this.goldT ? 0 : 1; this.gold += (wantG - this.gold) * 0.07; this.light += ((this.darkT > 0 ? 0 : wantL) - this.light) * 0.35; if (g.phase === 'carry' && g.phaseT > 3 && this.goldT) this.goldT = 0;
   }
   // 땀방울: 머리 옆으로 톡톡 튄다
+  steam(c, k) { c.headPos(1, _v); const z = 0.07 + 0.05 * k; this.fx.add({ p: V(_v.x + (Math.random() - 0.5) * 0.22, _v.y + 0.02, _v.z + (Math.random() - 0.5) * 0.22), v: V((Math.random() - 0.5) * 0.3, 0.9 + Math.random() * 0.7 * k, (Math.random() - 0.5) * 0.3), drag: 0.8, life: 0.55 + Math.random() * 0.35, s0: z, s1: z * 3, c: [1, 1, 1], a: 0.30 + 0.25 * k }); }
   sweat(c, k) { c.headPos(1, _v); const s = Math.random() < 0.5 ? -1 : 1, h = c.st.hyaw; this.fx.add({ p: V(_v.x + Math.cos(h) * 0.27 * s, _v.y - 0.12, _v.z - Math.sin(h) * 0.27 * s), v: V(Math.cos(h) * s * (0.7 + Math.random() * 0.6), 1.3 + Math.random() * 0.9 + k * 0.5, -Math.sin(h) * s * (0.7 + Math.random() * 0.6)), g: 9, drag: 0.4, life: 0.55 + Math.random() * 0.2, s0: 0.05 + 0.03 * k, s1: 0.03, kind: 0, c: [0.72, 0.92, 1.1] }); }
   names(i) { return this.char(i); }
   // 카메라가 자리를 고를 때 쓰는 눈: ray = 벽까지 (1이면 안 막힘), see = 물건에 안 가리고 보이는가
@@ -125,11 +129,11 @@ export class World {
     });
   }
   render(al, rdt, simDt, water) {
-    const g = this.game, st = this.stage; U.uTime.value = water; U.uIndoor.value = this.light; U.uGold.value = this.gold; this.beam.visible = this.gold > 0.02; this.beam.material.uniforms.k.value = this.gold;
+    const g = this.game, st = this.stage; U.uTime.value = water; { const P = g.players.filter((p) => p.state !== 'gone' && p.state !== 'bubble'), at = g.phase === 'carry' && P.length ? Math.min(...P.map((p) => p.s)) : 0, d = at - U.uTrailAt.value; U.uTrailAt.value += Math.abs(d) > 12 ? d : d * Math.min(1, rdt * 4); } U.uIndoor.value = this.light; U.uGold.value = this.gold; this.beam.visible = this.gold > 0.02; this.beam.material.uniforms.k.value = this.gold;
     for (const v of this.views) v.render(al, water, g, this); this.map.render?.(water, rdt, this, g); this.slot.render(this.gold > 0.5); this.pad.render(g.phase === 'carry' ? g.padT / 3 : 0, water); this.customer.render(); for (const c of this.chars) c.render(al); this.debris.render(al);
     const cg = this.cargo; if (cg) { if (this.customer.on && this.customer.pull !== undefined) { const off = _v.copy(this.customer.item || this.customer.from).sub(this.customer.from); cg.u.uOff.value.copy(off); const s = 1 - 0.62 * clamp(this.customer.pull * 1.5 - 0.1, 0, 1); cg.group.visible = !this.customer.taken; cg.render(al); cg.u.uDef.value.multiplyScalar(s); } else cg.render(al); cg.u.uGlow.value = this.gold * (g.combo?.rare ? 0.22 : 0); }
     const P = g.players.map((p) => { const c = this.char(p.idx), a = c.prev[1].p, b = c.cur[1].p; return { idx: p.idx, state: p.float ? 'float' : p.state, vel: p.vel, s: p.s ?? 0, grips: !!p.grips, pos: V(a.x + (b.x - a.x) * al, p.float ? p.float.y - 0.18 : a.y + (b.y - a.y) * al, a.z + (b.z - a.z) * al) }; }); let cp = null; if (cg) { cp = V().copy(cg.prev[0].p).lerp(cg.cur[0].p, al); cp.y += 0.7; this.lastCargo = cp.clone(); }
-    this.rig.update(rdt, { lv: g.lv, phase: g.phase === 'receipt' ? 'ending' : g.phase, cargo: cp, lastCargo: this.lastCargo || V(0, 13, 6), players: P, aspect: st.w / st.h, mode: this.mode, tall: g.combo?.noun.id === 'giraffe' ? 3 : 0, cine: this.cine, tut: this.board.floor[0].m.visible, scene: g.scene, paper: g.phase === 'receipt', phaseT: g.phaseT, lead: g.together.lead, ...this.sight() });
+    this.rig.update(rdt, { lv: g.lv, phase: g.phase === 'receipt' ? 'ending' : g.phase, cargo: cp, lastCargo: this.lastCargo || V(0, 13, 6), players: P, aspect: st.w / st.h, mode: this.mode, tall: g.combo?.noun.id === 'giraffe' ? 3 : 0, cine: this.cine, tut: this.floorArt.on, scene: g.scene, paper: g.phase === 'receipt', phaseT: g.phaseT, lead: g.together.lead, ...this.sight() });
     U.uShopCut.value = this.rig.shopCut; U.uShopDoor.value = this.rig.shopDoor; this.wallTop.render(this.rig.shopCut, this.rig.shopDoor);
     if (g.scene?.beat) for (const p of g.players) if (p.wet && this.char(p.idx) && ((this.drip ||= [])[p.idx] = (this.drip[p.idx] || 0) - rdt) < 0) { this.drip[p.idx] = 0.045; this.char(p.idx).headPos(1, _v); const a = Math.random() * 6.28; _v.x += Math.cos(a) * 0.3; _v.z += Math.sin(a) * 0.3; _v.y -= 0.35 + Math.random() * 0.6; this.fx.drops(_v, 1, 0.35, [0.8, 0.94, 1], -0.2); } // 물에 빠졌던 친구는 물을 뚝뚝 흘린다
     if (g.scene?.beat && this.debris.L.length) for (const p of P) if (p.state !== 'gone') this.debris.clearView(st.cam.position, p.pos, rdt);

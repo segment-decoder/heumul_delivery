@@ -1,6 +1,7 @@
 import * as T from '../../vendor/three.module.js';
 import { U, COMMON, CUTAWAY } from './glsl.js';
 import { SCAR, scarUniforms } from './scars.js';
+import { TRAIL_GLSL } from './trail.js';
 
 const mk = (o) => { const m = new T.ShaderMaterial({ ...o, uniforms: { ...U, ...(o.uniforms || {}) } }); return m; };
 
@@ -41,6 +42,7 @@ vec3 bump(vec3 N, vec3 g, float k){ g *= k; return normalize(N - (g - N * dot(g,
 // 흙: 자잘한 알갱이와 박힌 잔돌. 풀밭과 바위 비탈이 같은 흙을 쓰므로 경계가 이어진다
 vec3 soil(vec2 g, float lo1, out vec2 gd){ mat2 m1 = mat2(0.8, -0.6, 0.6, 0.8), m2 = mat2(0.6, 0.8, -0.8, 0.6); vec2 u1 = m1 * g * 1.35, u2 = m2 * g * 3.7; float a = texture2D(uNoise, g * 0.31 + 0.4).r, b = texture2D(uNoise, u1).g, c = texture2D(uNoise, u2).g, p = texture2D(uNoise, u1 * 0.8 + 0.17).b, pk = smoothstep(0.30, 0.44, p) * smoothstep(0.58, 0.74, a) * 0.8;
   gd = (gtex(u1).zw * 1.35) * m1 * 0.5 + (gtex(u2).zw * 3.7) * m2 * 0.34 + (gtex(u1 * 0.8 + 0.17).xy * 0.0); vec3 k = mix(vec3(0.33, 0.245, 0.155), vec3(0.47, 0.37, 0.25), smoothstep(0.3, 0.7, a * 0.6 + lo1 * 0.4)); k *= 0.62 + 0.42 * b + 0.34 * c; return mix(k, vec3(0.52, 0.47, 0.40) * (0.7 + 0.5 * c), pk * 0.75); }
+${TRAIL_GLSL}
 //EXTRA_LIB
 float dss(float a, float b, float x){ float t = clamp((x - a) / (b - a), 0.0, 1.0); return 6.0 * t * (1.0 - t) / (b - a); }
 void main(){
@@ -94,6 +96,7 @@ void main(){
 #ifdef EXTRA
   extraMat(mid, vP, Ng, V, dist, fade, lo, hi, wallU, N, alb, rough, f0, emit, spec, wrp);
 #endif
+  trail(vP, Ng, dist, fade, lo, hi, N, alb, rough, emit);
 
   float ndl = dot(N, uSunDir), nl = wrp > 0.0 ? pow(sat((ndl + wrp) / (1.0 + wrp)), 1.0 + wrp) : sat(ndl); float shS = nl > 0.0 ? shadowS(vP, Ng, sat(dot(Ng, uSunDir)), gl_FragCoord.xy) : 0.0, shD = nl > 0.0 ? shadowD(vP, Ng, nl, gl_FragCoord.xy, 0.0) : 1.0, sh = min(shS, shD);
 #ifdef TSH
@@ -186,9 +189,9 @@ vec3 ambAt(vec3 p, vec3 n){ float ins = insideWh(p); vec3 a = hemi(n) * mix(0.92
 
 // ── 젤리 몸 ─────────────────────────────────────────────
 export function jellyMaterial(color, o = {}) {
-  const uniforms = { uR: { value: o.arm ? 0.085 : 0.31 }, uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uHot: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) }, uMood: { value: new T.Vector4(0, 0, 0, 0) }, uYaw: { value: 0 }, uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 } };
+  const uniforms = { uR: { value: o.arm ? 0.085 : 0.31 }, uCol: { value: new T.Color(color) }, uHit: { value: 0 }, uHot: { value: 0 }, uPalm: { value: 0 }, uFace: { value: new T.Vector4(0, 0, 0, 1) }, uMood: { value: new T.Vector4(0, 0, 0, 0) }, uYaw: { value: 0 }, uDef: { value: new T.Matrix3() }, uDefO: { value: new T.Vector3() }, uOff: { value: new T.Vector3() }, uRip: { value: 0 }, uRipT: { value: 0 } };
   const m = mk({ uniforms, defines: o.face ? { FACE: 1, WOB: 1 } : { WOB: 1 }, vertexShader: DYN_V, fragmentShader: COMMON + AMB + /* glsl */`
-    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit, uHot, uYaw, uR, uPz, uJrOn; uniform vec4 uFace, uMood; uniform sampler2D uJr;
+    varying vec3 vP, vN, vC, vO; varying float vM; uniform vec3 uCol; uniform float uHit, uHot, uPalm, uYaw, uR, uPz, uJrOn; uniform vec4 uFace, uMood; uniform sampler2D uJr;
     float seg2(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * sat(dot(pa, ba) / dot(ba, ba))); }
     // 얼굴: 점 눈 두 개. 힘들면 > < , 놀라면 커지고 입이 벌어진다. 반환: x=검은 정도, y=눈빛
     vec3 face(vec3 q){ if (q.z < 0.05) return vec3(0.0); float aa = fwidth(q.x) + fwidth(q.y) + 1e-5; q.xy -= uMood.xy; vec2 p = vec2(abs(q.x), q.y); float big = 1.0 + 0.32 * uFace.z + 0.30 * uMood.w; vec2 c = vec2(0.122, 1.245);
@@ -226,6 +229,7 @@ export function jellyMaterial(color, o = {}) {
       vec3 fc = face(vO); c = mix(c, vec3(0.018, 0.014, 0.016) + sunSpec(N, V, 0.12, vec3(0.05)) * uSunCol * sh + skyRefl(r, 0.1) * 0.03, fc.x); c = mix(c, vec3(1.35), fc.y);
 #endif
       c = mix(c, vec3(1.6, 1.4, 1.2), uHit * 0.5);
+      if (uPalm > 0.0) { float h = uPalm * (vM < -0.5 ? 0.70 * smoothstep(0.25, 0.9, uPalm) * smoothstep(0.35, 1.20, vO.y) : smoothstep(0.98 - 0.62 * uPalm, 1.0, vM)); c = mix(c, c * 0.55, h * 0.6) + vec3(1.60, 0.16, 0.015) * h * (0.55 + 0.45 * nv) + vec3(0.45, 0.42, 0.06) * h * h * nv; } /* 뜨거운 물건을 쥔 손이 끝에서부터 달아오른다 (팔의 vM: 어깨 0 ~ 손끝 1) */
       gl_FragColor = vec4(fogged(c, vP), 1.0);
     }` });
   m.userData.u = uniforms; m.userData.depth = mk({ defines: { WOB: 1 }, uniforms, side: T.DoubleSide, vertexShader: DYN_V, fragmentShader: DEPTH_F, colorWrite: false }); return m;
@@ -233,7 +237,7 @@ export function jellyMaterial(color, o = {}) {
 
 // 다른 것에 가려진 몸을 그 사람 색으로 비춰 준다. 먼저 그려진 것보다 뒤에 있는 부분만 그린다 (젤리 몸은 이보다 나중에 그린다)
 export function ghostMaterial(jm) {
-  const m = mk({ uniforms: jm.userData.u, defines: { WOB: 1 }, vertexShader: DYN_V.replace('gl_Position = projectionMatrix * viewMatrix * w;', 'w.xyz += normalize(cameraPosition - w.xyz) * 0.22; gl_Position = projectionMatrix * viewMatrix * w;'), fragmentShader: COMMON + 'varying vec3 vP, vN; uniform vec3 uCol; uniform float uGhost; void main(){ if (uGhost < 0.01) discard; float nv = abs(dot(normalize(vN), normalize(uEye - vP))), rim = smoothstep(0.30, 0.85, 1.0 - nv); vec3 c = mix(uCol * 0.80, uCol * 0.6 + vec3(0.72), rim); gl_FragColor = vec4(c, (0.58 + 0.34 * rim) * uGhost); }' });
+  const m = mk({ uniforms: jm.userData.u, defines: { WOB: 1 }, vertexShader: DYN_V.replace('gl_Position = projectionMatrix * viewMatrix * w;', 'w.xyz += normalize(cameraPosition - w.xyz) * 0.22; gl_Position = projectionMatrix * viewMatrix * w;'), fragmentShader: COMMON + 'varying vec3 vP, vN; uniform vec3 uCol; uniform float uGhost; void main(){ if (uGhost < 0.01) discard; float nv = abs(dot(normalize(vN), normalize(uEye - vP))), rim = smoothstep(0.30, 0.85, 1.0 - nv); vec3 c = mix(uCol * 0.80, uCol * 0.6 + vec3(0.72), rim); gl_FragColor = vec4(c, (0.20 + 0.66 * rim) * uGhost); }' });
   m.depthFunc = T.GreaterDepth; m.depthWrite = false; m.blending = T.CustomBlending; m.blendSrc = T.SrcAlphaFactor; m.blendDst = T.OneMinusSrcAlphaFactor; m.blendSrcAlpha = T.ZeroFactor; m.blendDstAlpha = T.OneFactor; return m;
 }
 
@@ -280,11 +284,12 @@ void paintKind(vec3 q, float m, vec3 N, inout vec3 alb, inout float rough){
 // 형용사마다 다른 겉면. 물건에 뭘 붙이지 않고 질감만으로 알아보게 한다 (움직임은 traits.js).
 //   uWet 미끄러운: 비누 거품이 위에서 흘러내리고, 젖은 자리에 무지갯빛 막이 돈다 / uFrag 깨지기 쉬운: 유약 바른 백자에 가는 빙렬 / uIron 무거운: 두들겨 만든 무쇠
 //   uGoo 끈적이는: 위에서부터 꿀이 흘러 덮는다 / uJel 출렁이는: 젤리 / uPuff 떠오르는: 고무풍선처럼 팽팽하고 번들거린다
+//   uEmber 뜨거운: 숯불처럼 아래에서부터 벌겋게 달아오르고, 식은 데는 거뭇하다. 불빛이 일렁이며 숨 쉰다
 // uBox: 쉬는 자세의 아래 높이, 위 높이. uT: 흐른 시간. uBendA/D/W: 휘는 축과 가운데(쉬는 자세), 휘는 쪽과 세기(월드), 축의 월드 방향. uSwell: 부푼 만큼(m)
-const skinUniforms = () => ({ uWet: { value: 0 }, uIron: { value: 0 }, uFrag: { value: 0 }, uPuff: { value: 0 }, uJel: { value: 0 }, uGoo: { value: 0 }, uBox: { value: new T.Vector2(0, 1) }, uT: { value: 0 }, uBendA: { value: new T.Vector4(0, 1, 0, 0) }, uBendD: { value: new T.Vector4() }, uBendW: { value: new T.Vector3() }, uSwell: { value: 0 } });
-export const SKIN_KEYS = ['uWet', 'uIron', 'uFrag', 'uPuff', 'uJel', 'uGoo', 'uBox', 'uT']; // 조각에도 이어지는 것
+const skinUniforms = () => ({ uWet: { value: 0 }, uIron: { value: 0 }, uFrag: { value: 0 }, uPuff: { value: 0 }, uJel: { value: 0 }, uGoo: { value: 0 }, uEmber: { value: 0 }, uBox: { value: new T.Vector2(0, 1) }, uT: { value: 0 }, uBendA: { value: new T.Vector4(0, 1, 0, 0) }, uBendD: { value: new T.Vector4() }, uBendW: { value: new T.Vector3() }, uSwell: { value: 0 } });
+export const SKIN_KEYS = ['uWet', 'uIron', 'uFrag', 'uPuff', 'uJel', 'uGoo', 'uEmber', 'uBox', 'uT']; // 조각에도 이어지는 것
 const SKIN = /* glsl */`
-uniform float uWet, uIron, uFrag, uPuff, uJel, uGoo, uT; uniform vec2 uBox;
+uniform float uWet, uIron, uFrag, uPuff, uJel, uGoo, uEmber, uT; uniform vec2 uBox;
 vec3 bumpN(vec3 N, float h){ vec3 sx = dFdx(vP), sy = dFdy(vP), r1 = cross(sy, N), r2 = cross(N, sx); float d = dot(sx, r1); return normalize(abs(d) * N - sign(d) * (dFdx(h) * r1 + dFdy(h) * r2) + N * 1e-9); }
 // 흘러내리는 물방울의 두께 (0~1)
 float wetH(vec3 o){
@@ -303,6 +308,12 @@ vec3 sudsC(vec3 o, float b){ return mix(vec3(0.50, 0.70, 0.88), vec3(0.95, 0.97,
 // 비누 거품: x 덮였나, y 거품 알의 볼록함 (0~1)
 vec2 sudsH(vec3 o){ if (uWet <= 0.0) return vec2(0.0); float e = pour(o * vec3(1.25, 1.0, 1.25) + 2.7, mix(-0.50, 0.30, uWet), uT * 0.6) + 2.7 / (uBox.y - uBox.x) * -1.0; vec3 q = o * 8.5 + vec3(0.0, uT * 0.22, 0.0), c = floor(q), f = q - c; float m = 9.0; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int l = -1; l <= 1; l++) { vec3 g = vec3(float(i), float(j), float(l)), h = hash33(c + g + 5.0), d = g + h - f; m = min(m, length(d) / (0.62 + 0.5 * h.x)); }
   float b = sqrt(max(0.0, 1.0 - m * m)); return vec2(smoothstep(0.0, max(0.006, fwidth(e) * 1.2), e - 0.05 * (1.0 - b)), b); }
+// 달아오른 정도 (0 식은 데 ~ 1 하얗게 단 데). 아래가 제일 뜨겁고, 얼룩덜룩한 결이 천천히 일렁인다
+float emberW(vec3 o){ return 1.0 - smoothstep(0.015, 0.07, (o.y - uBox.x) / (uBox.y - uBox.x)); }
+float emberH(vec3 o){ if (uEmber <= 0.0) return 0.0; float y = sat((o.y - uBox.x) / (uBox.y - uBox.x)), a = texture2D(uNoise, vec2(o.x + o.z * 0.6, o.y - o.z * 0.4) * 0.42 + vec2(0.0, -uT * 0.020)).r, b = texture2D(uNoise, vec2(o.z - o.x * 0.5, o.y + o.x * 0.3) * 1.15 + vec2(uT * 0.013, -uT * 0.045)).r;
+  float k = abs(texture2D(uNoise, o.xz * 0.62 + vec2(b * 0.10, 0.37)).r - 0.5), w = emberW(o); /* 밑바닥은 숯 껍질이 덮고 갈라진 금으로만 불빛이 샌다. 넘어져도 납작한 불덩이로 보이지 않는다 */
+  return sat(mix(0.26, 1.10, uEmber) - 0.95 * y + (a - 0.5) * 0.95 + (b - 0.5) * 0.55 + 0.06 * sin(uT * 2.1) - w * 0.72 * smoothstep(0.012, 0.075, k)); }
+vec3 emberC(float h){ return vec3(0.62, 0.018, 0.0) * smoothstep(0.04, 0.34, h) + vec3(0.75, 0.24, 0.004) * smoothstep(0.26, 0.62, h) + vec3(0.55, 0.62, 0.05) * smoothstep(0.58, 0.98, h); }
 // 빙렬: 유약에 간 가는 그물금
 float crackle(vec3 o, float z){ vec3 p = o * z; p += 0.16 * sin(p.yzx * 2.3 + 1.0); vec3 c = floor(p), f = p - c; float a = 9.0, b = 9.0; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) { vec3 g = vec3(float(i), float(j), float(k)), d = g + hash33(c + g + 31.0) - f; float l = dot(d, d); if (l < a) { b = a; a = l; } else if (l < b) b = l; } return sqrt(b) - sqrt(a); }`;
 export function cargoMaterial(o = {}) {
@@ -349,6 +360,7 @@ export function cargoMaterial(o = {}) {
       if (uIron > 0.0 && !inner) { // 망치 자국이 난 무쇠. 빛깔은 옅게만 남는다
         vec3 q = vO * 6.5, c0 = floor(q), f = q - c0; float m = 9.0; for (int i = 0; i < 8; i++) { vec3 g = vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2)), d = g + (hash33(c0 + g) - 0.5) * 0.7 - f; m = min(m, dot(d, d)); } N = bumpN(N, m * 0.016 * uIron); nv = sat(dot(N, V)); ndl = dot(N, uSunDir); nl = sat(ndl);
         float l = dot(alb, vec3(0.3, 0.6, 0.1)); vec3 ir = mix(vec3(0.030, 0.033, 0.040), vec3(0.15, 0.158, 0.18), l) * (0.75 + 0.5 * texture2D(uNoise, vO.xy * 0.6 + vO.z * 0.3).r); alb = mix(alb, ir + alb * 0.05, min(1.0, uIron * 1.05)); f0 = mix(f0, 0.42, uIron); rough = mix(rough, 0.36, uIron); }
+      float em = inner || backf ? 0.0 : emberH(vO); if (uEmber > 0.0 && !inner) { alb = mix(alb, alb * 0.17 + vec3(0.016, 0.012, 0.011), sat(uEmber * 2.0) * (0.86 + 0.14 * em)); rough = mix(rough, 0.55, 0.7); }
       if (uPuff > 0.0 && !inner) { float P = min(1.0, uPuff * 1.3), l = dot(alb, vec3(0.3, 0.6, 0.1)); alb = mix(alb, clamp(mix(vec3(l), alb, 1.5), 0.0, 1.0) * 1.05 + vec3(0.05, 0.05, 0.06), P * 0.85); rough = mix(rough, 0.10, P); f0 = mix(f0, 0.09, P); } // 고무풍선: 팽팽하고 번들거리고 파스텔빛
       if (uFrag > 0.0 && !inner) { // 백자: 희게 뜬 빛깔 위에 유리 같은 유약, 그 속에 가는 금
         float l = dot(alb, vec3(0.3, 0.6, 0.1)); alb = mix(alb, mix(vec3(l), alb, 1.1) * 0.46 + vec3(0.46, 0.48, 0.49), uFrag * 0.80); float e = crackle(vO, mix(1.1, 2.4, uFrag)), w = fwidth(e) + 0.002, q = texture2D(uNoise, vO.xy * 0.21 + vO.z * 0.17).r, wd = 0.013 * smoothstep(0.34, 0.60, q); alb = mix(alb, vec3(0.09, 0.11, 0.15), (1.0 - smoothstep(wd, wd + w * 1.3, e)) * smoothstep(0.0, 0.004, wd) * (0.5 + 0.35 * uFrag)); /* 금은 굵었다 가늘어지다 중간에 끊긴다 */ rough = mix(rough, 0.06, uFrag); f0 = mix(f0, 0.07, uFrag); }
@@ -368,6 +380,8 @@ export function cargoMaterial(o = {}) {
       c += skyRefl(reflect(-V, N), rough) * envBRDF(vec3(f0), rough, nv) * ao * mix(1.0, 0.45, insideWh(vP)) * (backf ? 0.2 : 1.0); c += sunSpec(N, V, max(rough, 0.09), vec3(f0)) * uSunCol * sh;
       if (!backf) c += lampSpec(vP, N, V, max(rough, 0.12), f0);
       if (uPuff > 0.0) c += pow(1.0 - nv, 2.5) * vec3(0.55, 0.78, 1.0) * uPuff * PUFF;
+      if (uEmber > 0.0 && !inner) c *= 1.0 - 0.72 * emberW(vO) * sat(uEmber * 2.0);
+      if (em > 0.0) c = c * (1.0 - 0.8 * smoothstep(0.1, 0.6, em)) + emberC(em) * (0.50 + 0.50 * nv) * (0.80 + 0.20 * N.y + 0.12 * sh);
       c = mix(c, c * 0.55, dark); c = mix(c, vec3(0.035, 0.026, 0.022), line * (backf ? 0.5 : 0.94));
       c += vec3(1.5, 1.2, 0.9) * uFlash * exp(-dot(vP - uFlashP, vP - uFlashP) * 3.0);
       c += vec3(1.0, 0.72, 0.2) * uGlow * (pow(1.0 - nv, 2.0) * 1.4 + 0.08);
@@ -402,7 +416,7 @@ export function glassMaterial(refrTex) {
       vec2 suv = gl_FragCoord.xy / uRes; vec3 vn = normalize((viewMatrix * vec4(N, 0.0)).xyz); float ed = pow(1.0 - nv, 1.6);
       vec2 off = -vn.xy * (0.012 + 0.075 * ed) * vec2(uRes.y / uRes.x, 1.0); vec3 bg = textureLod(uRefr, clamp(suv + off, 0.002, 0.998), uFrag * 1.0 + frost * 3.0 + uJel * 1.6).rgb;
       vec3 tint = mix(vec3(0.86, 0.955, 0.955), vec3(0.10, 0.36, 0.40), pow(1.0 - nv, 2.0)) * uTint; // 두꺼운 가장자리는 물빛으로 짙어진다
-      tint = mix(tint, vec3(0.13, 0.14, 0.17) * (0.6 + 0.6 * nv), uIron * 0.86); tint = mix(tint, tint * vec3(0.72, 0.90, 1.0), uWet * 0.6); tint = mix(tint, vec3(0.42, 0.88, 0.20) * (0.55 + 0.45 * nv), uJel * 0.85);
+      tint = mix(tint, vec3(0.13, 0.14, 0.17) * (0.6 + 0.6 * nv), uIron * 0.86); tint = mix(tint, tint * vec3(0.72, 0.90, 1.0), uWet * 0.6); tint = mix(tint, vec3(0.42, 0.88, 0.20) * (0.55 + 0.45 * nv), uJel * 0.85); float em = emberH(vO); tint = mix(tint, mix(vec3(0.34, 0.24, 0.22), vec3(0.95, 0.30, 0.06), smoothstep(0.05, 0.5, em)) * (0.45 + 0.55 * nv), sat(uEmber * 2.0) * 0.85);
       float sh = shadowS(vP, N, 0.7, gl_FragCoord.xy); float fr = 0.045 + 0.955 * pow(1.0 - nv, 4.4); float rough = mix(0.05, 0.02, uWet);
       vec3 c = bg * tint * (1.0 - fr * 0.85); vec3 r = reflect(-V, N); float ins = insideWh(vP); c += skyRefl(r, 0.04) * fr * mix(0.95, 0.35, ins) * mix(1.0, 0.38, smoothstep(0.35, 0.0, nv)); c += sunSpec(N, V, 0.13, vec3(0.06)) * uSunCol * sh * 1.2;
       // 창틀 모양 반사 한 줄기: 유리라는 걸 읽게 해 준다
@@ -415,6 +429,7 @@ export function glassMaterial(refrTex) {
       c += vec3(0.75, 0.9, 1.0) * smoothstep(0.15, 0.8, wh) * 0.16 * uWet * (0.5 + 0.5 * sh);
       if (suds.x > 0.0) c = mix(c, sudsC(vO, suds.y) * (ambAt(vP, N) + uSunCol * sat(dot(N, uSunDir)) * sh * 0.5) + skyRefl(r, 0.15) * 0.06, suds.x * 0.9);
       if (uFrag > 0.0) { float e = crackle(vO, mix(1.1, 2.4, uFrag)), l = 1.0 - smoothstep(0.010, 0.010 + (min(fwidth(e), 0.2) + 0.002) * 1.3, e); vec3 am = ambAt(vP, N) + uSunCol * sat(dot(N, uSunDir)) * sh * 0.4; c = mix(c, am * vec3(0.90, 0.95, 0.97), 0.16 * uFrag); c = mix(c, am * 1.25, l * (0.35 + 0.4 * uFrag)); }
+      if (em > 0.0) c += emberC(em) * (0.34 + 0.56 * pow(1.0 - nv, 1.2));
       if (goo.x > 0.0) { vec3 hc = mix(vec3(0.92, 0.40, 0.015), vec3(0.50, 0.140, 0.001), sat(goo.y * 0.8)); vec3 g = hc * (ambAt(vP, N) + uSunCol * sat(dot(N, uSunDir)) * sh * 0.55) + vec3(0.85, 0.34, 0.02) * (0.12 + 0.3 * pow(1.0 - nv, 1.5)) + skyRefl(r, 0.05) * envBRDF(vec3(0.07), 0.05, nv) + sunSpec(N, V, 0.09, vec3(0.07)) * uSunCol * sh; c = mix(c, g, goo.x * 0.9); }
       c = mix(c, ambAt(vP, N) * 0.9 + uSunCol * 0.12 * sh, frost * 0.5); c = mix(c, vec3(1.35, 1.42, 1.45) * (0.45 + 0.4 * sh), line * 0.9);
       if (uPuff > 0.0) c += pow(1.0 - nv, 2.5) * vec3(0.55, 0.78, 1.0) * uPuff * 0.45; c += vec3(1.0, 0.72, 0.2) * uGlow * (pow(1.0 - nv, 2.0) * 1.2 + 0.05);

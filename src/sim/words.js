@@ -4,6 +4,7 @@
 // only: 'move'면 움직임을 꾸미는 말이라 움직이는 형용사에만 붙는다 ("거세게 출렁이는"은 되고 "거세게 무거운"은 말이 안 된다)
 export const ADVERBS = [
   { id: 'slightly', ko: '살짝', s: 0.5 },
+  { id: 'subtly', ko: '은근히', s: 0.75 },
   { id: 'quite', ko: '꽤', s: 1.0 },
   { id: 'needlessly', ko: '쓸데없이', s: 1.25 },
   { id: 'vigorously', ko: '힘차게', s: 1.5, only: 'move' },
@@ -21,6 +22,7 @@ export const ADJECTIVES = [
   { id: 'heavy', ko: '무거운', kind: 'state' },
   { id: 'bouncy', ko: '출렁이는', kind: 'move' },
   { id: 'sticky', ko: '끈적이는', kind: 'state' },
+  { id: 'hot', ko: '뜨거운', kind: 'state' },
 ];
 
 // frag: 부딪혔을 때 금 가는 정도, tough: 이 속도(m/s)까지는 금이 안 감
@@ -41,6 +43,7 @@ const MISMATCH = {
   bouncy: ['glass', 'fridge'],
   slippery: ['sloth', 'giraffe'],
   sticky: ['fridge', 'glass'],
+  hot: ['fridge', 'fish'],
 };
 
 export const byId = (list, id) => list.find((w) => w.id === id);

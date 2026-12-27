@@ -13,7 +13,7 @@ const OLD = 0.3;     // 물건을 다시 잡았으면 그 전에(초) 치인 것
 const WILL = 0.25;  // 걷는 키와 가는 쪽이 이만큼은 맞아야 제 발로 나간 것이다
 
 const RIDES = new Set(['gondola', 'gondola0', 'lift', 'lift0']);
-const CALM = new Set(['release', 'put', 'watch', 'absent']); // 물건이 얻어맞았는지와 상관없이 손을 놓은 것
+const CALM = new Set(['release', 'put', 'watch', 'absent', 'hot']); // 물건이 얻어맞았는지와 상관없이 손을 놓은 것
 
 export class Cause {
   constructor(g) { this.g = g; this.reset(); }

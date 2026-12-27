@@ -1,5 +1,6 @@
-// 움직이는 무대 장치: 흔들다리, 대문, 뽑기 기계와 레버, 기록판, 배달 발판, 손님 집 문.
+// 움직이는 무대 장치: 흔들다리, 대문, 뽑기 기계와 레버, 바닥 그림, 배달 발판, 손님 집 문.
 import * as T from '../../vendor/three.module.js';
+import { icon } from './icons.js';
 import { Geo } from './geo.js';
 import { propMaterial, jellyMaterial } from './materials.js';
 import { meshSDF, smin, ell, cone } from './sdf.js';
@@ -13,7 +14,7 @@ export const canvasTex = (w, h, draw) => { const c = document.createElement('can
 const plane = (w, h, rough = 0.6, seg = 1) => { const g = new T.PlaneGeometry(w, h, seg, seg), n = g.attributes.position.count; g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); g.setAttribute('mid', new T.Float32BufferAttribute(new Float32Array(n).fill(rough), 1)); return g; };
 export const withUv = (g) => { if (!g.attributes.uv) g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; };
 const mesh = (geo, mat) => { const m = new T.Mesh(withUv(geo), mat); return m; };
-const D = '"Black Han Sans", sans-serif', DH = '"Do Hyeon", sans-serif';
+const D = '"Black Han Sans", sans-serif';
 
 // 움직이는 밧줄 하나: 매 프레임 점을 다시 받는다
 class Rope { constructor(n, r, color, mat, rs = 6, flip = false, len = 0) { this.n = n; this.r = r; this.rs = rs; const g = this.geo = new T.BufferGeometry(), N = n * (rs + 1), c = new T.Color(color); g.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(N * 3), 3)); const cc = new Float32Array(N * 3); for (let i = 0; i < N; i++) { cc[i * 3] = c.r; cc[i * 3 + 1] = c.g; cc[i * 3 + 2] = c.b; } g.setAttribute('color', new T.BufferAttribute(cc, 3)); g.setAttribute('mid', new T.BufferAttribute(new Float32Array(N).fill(0.9), 1)); const I = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < rs; i++) { const a = j * (rs + 1) + i, d = a + rs + 1; if (flip) I.push(a, d + 1, a + 1, a, d, d + 1); else I.push(a, a + 1, d + 1, a, d + 1, d); } g.setIndex(I); { const uv = new Float32Array(N * 2); for (let j = 0; j < n; j++) for (let i = 0; i <= rs; i++) { const k = (j * (rs + 1) + i) * 2; uv[k] = i / rs; uv[k + 1] = len * j / (n - 1); } g.setAttribute('uv', new T.BufferAttribute(uv, 2)); } this.mesh = new T.Mesh(g, mat); this.mesh.frustumCulled = false; }
@@ -68,19 +69,18 @@ export class SlotView {
     const red = '#d6382f', gold = '#f3b93a', cr = '#fff3d6';
     g.box(0, Y, z + 0.2, W, H, 0.42, red, 0.32, { r: 0.09 }); g.box(0, Y, z + 0.43, W - 0.36, H - 0.36, 0.1, '#7e1a1c', 0.4, { r: 0.04 });
     for (let i = 0; i < 3; i++) { const x = (i - 1) * 3.55; for (const s of [-1, 1]) { g.box(x, Y + s * 0.86, z + 0.56, 3.42, 0.2, 0.3, gold, 0.24, { r: 0.05 }); g.box(x + s * 1.61, Y, z + 0.56, 0.2, 1.54, 0.3, gold, 0.24, { r: 0.05 }); } }
-    g.box(0, Y + H / 2 + 0.36, z + 0.22, 5.0, 0.72, 0.36, red, 0.32, { r: 0.08 }); const fr = mesh(g.build(), propMaterial(ON_WALL)); scene.add(fr); this.casters.push(fr);
+    const fr = mesh(g.build(), propMaterial(ON_WALL)); scene.add(fr); this.casters.push(fr);
     // 전구 줄
     const bg = new T.SphereGeometry(0.062, 10, 8), bn = bg.attributes.position.count; bg.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(bn * 3).fill(0.9), 3)); bg.setAttribute('mid', new T.Float32BufferAttribute(new Float32Array(bn).fill(0.2), 1)); const pts = []; for (let i = 0; i < 38; i++) { const x = -W / 2 + 0.2 + i * (W - 0.4) / 37; pts.push([x, Y + H / 2 - 0.1], [x, Y - H / 2 + 0.1]); } for (let i = 1; i < 8; i++) for (const s of [-1, 1]) pts.push([s * (W / 2 - 0.1), Y - H / 2 + i * H / 8]); this.bulbMat = [0, 1].map(() => propMaterial({ inst: true, ...ON_WALL }));
     this.bulbs = [0, 1].map((k) => { const L2 = pts.filter((p) => (Math.round((p[0] + 20) / ((W - 0.4) / 37)) + (p[1] > Y ? 0 : 1)) % 2 === k), geo = bg.clone(); geo.setAttribute('icol', new T.InstancedBufferAttribute(new Float32Array(L2.length * 3).fill(1), 3)); const m = new T.InstancedMesh(geo, this.bulbMat[k], L2.length); L2.forEach((p, i) => m.setMatrixAt(i, _m.makeTranslation(p[0], p[1], z + 0.45))); m.frustumCulled = false; scene.add(m); return m; });
     // 릴 세 개: 불룩한 원통 앞면
-    this.reels = REELS.map((list, i) => { const N = list.length, tex = canvasTex(1024, 512 * N, (c, w, h) => { c.fillStyle = '#fffaf0'; c.fillRect(0, 0, w, h); list.forEach((wd, j) => { const y = h - (j + 0.5) * 512; c.fillStyle = j % 2 ? '#fff6e2' : '#fffdf7'; c.fillRect(0, y - 256, w, 512); c.fillStyle = '#e4d3b2'; c.fillRect(0, y + 250, w, 6); c.fillStyle = '#2a1712'; c.textAlign = 'center'; c.textBaseline = 'middle'; let s = 300; c.font = `${s}px ${D}`; const mw = c.measureText(wd.ko).width; if (mw > w * 0.9) s *= w * 0.9 / mw; c.font = `${s}px ${D}`; c.fillText(wd.ko, w / 2, y + s * 0.06); }); }); tex.wrapT = T.RepeatWrapping;
+    this.reels = REELS.map((list, i) => { const N = list.length + 1, /* 마지막 칸은 셔터 (clear) */ tex = canvasTex(1024, 512 * N, (c, w, h) => { c.fillStyle = '#fffaf0'; c.fillRect(0, 0, w, h); [...list, null].forEach((wd, j) => { const y = h - (j + 0.5) * 512; c.fillStyle = j % 2 ? '#fff6e2' : '#fffdf7'; c.fillRect(0, y - 256, w, 512); c.fillStyle = '#e4d3b2'; c.fillRect(0, y + 250, w, 6); if (!wd) { /* 나르는 동안: 셔터를 내린다 */ for (let q = 0; q < 8; q++) { const Y0 = y - 256 + q * 64; c.fillStyle = '#b52c26'; c.fillRect(0, Y0, w, 64); c.fillStyle = '#d6443a'; c.fillRect(0, Y0 + 4, w, 14); c.fillStyle = '#6e1717'; c.fillRect(0, Y0 + 54, w, 10); } return; } c.fillStyle = '#2a1712'; c.textAlign = 'center'; c.textBaseline = 'middle'; let s = 300; c.font = `${s}px ${D}`; const mw = c.measureText(wd.ko).width; if (mw > w * 0.9) s *= w * 0.9 / mw; c.font = `${s}px ${D}`; c.fillText(wd.ko, w / 2, y + s * 0.06); }); }); tex.wrapT = T.RepeatWrapping;
       const S = 20, geo = new T.PlaneGeometry(3.05, 1.55, 1, S), P = geo.attributes.position, Nn = geo.attributes.normal; for (let k = 0; k < P.count; k++) { const a = P.getY(k) / 1.0; P.setXYZ(k, P.getX(k), Math.sin(a) * 1.0, Math.cos(a) * 1.0 - 1); Nn.setXYZ(k, 0, Math.sin(a), Math.cos(a)); } const n = P.count; geo.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); geo.setAttribute('mid', new T.Float32BufferAttribute(new Float32Array(n).fill(0.45), 1));
       const mat = propMaterial({ map: tex, ...ON_WALL }); mat.userData.u.uUV.value.set(1, 1.18 / N, 0, 0); mat.userData.u.uLit.value = 0.25; const m = new T.Mesh(geo, mat); m.position.set((i - 1) * 3.55, Y, z + 0.66); scene.add(m); return { m, N, off: (i * 2 + 0.5) / N, vel: 0, target: null, u: mat.userData.u, lit: 0, blur: 0 }; });
-    const tt = canvasTex(1024, 160, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#ffe9a8'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `126px ${D}`; c.fillText('오늘의 배달', w / 2, h / 2 + 8); }); const tm = new T.Mesh(plane(4.3, 0.67), propMaterial({ map: tt, transparent: true, lit: 0.6, ...ON_WALL })); tm.position.set(0, Y + H / 2 + 0.36, z + 0.415); scene.add(tm);
     // 레버
     const lb = new Geo(); lb.seg = 0.6; lb.box(3.7, 12.42, 0.52, 0.95, 0.84, 0.5, red, 0.3, { r: 0.08 }); lb.box(3.7, 12.05, 0.55, 1.15, 0.1, 0.66, '#5b2020', 0.5, { r: 0.03 }); lb.box(3.7, 12.86, 0.52, 0.34, 0.06, 0.42, gold, 0.24, { r: 0.02 }); lb.tf([3.7, 12.86, 0.55], [0, 0, Math.PI / 2], () => { lb.cyl(0, -0.2, 0, 0.13, 0.4, '#c8ccd0', 0.18, 16); }); const base = mesh(lb.build(), propMaterial({})); scene.add(base); this.casters.push(base);
     const ar = new Geo(); ar.cyl(0, 0, 0, 0.045, 0.86, '#d8dce0', 0.15, 12, { seg: 0.4 }); ar.lathe(0, 0.80, 0, Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI; return [Math.max(0.001, Math.sin(a) * 0.15), 0.15 - Math.cos(a) * 0.15]; }), '#f2c230', 0.15, 20); this.arm = mesh(ar.build(), this.armMat = propMaterial({})); this.arm.position.set(3.7, 12.88, 0.58); scene.add(this.arm); this.casters.push(this.arm);
-    const pl = canvasTex(512, 256, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#fff3d6'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `150px ${D}`; c.fillText('당겨!', w / 2, h / 2 + 8); }); const pm = new T.Mesh(plane(0.86, 0.43), propMaterial({ map: pl, transparent: true, lit: 0.35 })); pm.position.set(3.7, 12.42, 0.776); scene.add(pm);
+    { const g2 = new Geo(); for (const y of [12.52, 12.34]) for (const e of [-1, 1]) g2.tf([3.7 + e * 0.105, y, 0.776], [0, 0, e * 0.7], () => g2.box(0, 0, 0, 0.3, 0.075, 0.012, '#fff3d6', 0.5, { r: 0.004 })); scene.add(mesh(g2.build(), propMaterial({ lit: 0.35 }))); } // 아래로 당기라는 꺾쇠 두 개
     this.la = 0; this.lv = 0; this.t = 0; this.mode = 'idle'; this.gold = 0;
   }
   lever() { this.pulled = 0.5; this.mode = 'spin'; this.reels.forEach((r, i) => { r.target = null; r.vel = 0; r.spin = 7.5 + i * 0.9; r.lit = 0; }); }
@@ -89,29 +89,58 @@ export class SlotView {
   tick(dt) { this.t += dt; const want = this.pulled > 0 ? 1.15 : 0; this.pulled = Math.max(0, (this.pulled || 0) - dt); this.lv += ((want - this.la) * (want ? 420 : 160) - this.lv * (want ? 26 : 9)) * dt; this.la = clamp(this.la + this.lv * dt, -0.25, 1.3);
     for (const r of this.reels) { if (r.target !== null) { r.vel += ((r.target - r.off) * 420 - r.vel * 22) * dt; r.off += r.vel * dt; } else if (r.spin) r.off += r.spin / r.N * dt * 1.9; } }
   render(gold) { this.arm.rotation.x = this.la; for (const r of this.reels) { r.u.uUV.value.w = r.off - 0.5 * r.u.uUV.value.y; r.u.uLit.value = 0.12 + 0.75 * r.lit * (0.8 + 0.2 * Math.sin(this.t * 6)); } const f = this.mode === 'spin' ? 11 : 2.2, k = Math.sin(this.t * f) > 0 ? 1 : 0; this.bulbMat.forEach((m, i) => { const on = (k ? i === 0 : i === 1) ? 1 : 0.18; m.userData.u.uAdd.value.setRGB(2.6 * on, (gold ? 1.7 : 1.9) * on, (gold ? 0.35 : 0.9) * on); }); const p = this.mode === 'idle' ? 0.5 + 0.5 * Math.sin(this.t * 5) : 0; this.armMat.userData.u.uAdd.value.setRGB(0.5 * p, 0.32 * p, 0.03 * p); }
-  idle() { this.mode = 'idle'; this.reels.forEach((r) => { r.lit = 0; }); }
+  idle() { this.mode = 'idle'; this.clear(); }
+  // 이름을 지운다: 릴 셋이 셔터로 굴러간다
+  clear() { for (const r of this.reels) { const c = (r.N - 0.5) / r.N; r.target = Math.ceil(r.off - c - 1e-6) + c; r.spin = 0; r.lit = 0; } }
 }
 
-// 기록판, 바닥 그림
-export class BoardView {
+// 첫 판에만: 창고 바닥에 분필로 그린 조작 그림 세 장 (걷기, 뛰기, 잡기). 글자는 없고, 그림 밑에 누를 자리만 자판 모양으로 칠해 둔다
+export class FloorArt {
   constructor(scene) {
-    const g = new Geo(); g.seg = 0.8; g.box(-4.15, 14.15, 0.3, 2.9, 1.62, 0.1, '#7a4f31', 0.7, { r: 0.03 }); g.box(-4.15, 14.15, 0.34, 2.66, 1.38, 0.06, '#2f4a40', 0.8, { r: 0.01 }); g.box(-4.15, 13.32, 0.42, 2.5, 0.05, 0.16, '#7a4f31', 0.7, { r: 0.015 }); g.box(-3.5, 13.37, 0.43, 0.2, 0.045, 0.05, '#ffffff', 0.9, { r: 0.01 }); g.box(-4.6, 13.375, 0.43, 0.26, 0.06, 0.09, '#c8553d', 0.8, { r: 0.015 }); this.frame = mesh(g.build(), propMaterial(ON_WALL)); scene.add(this.frame);
-    this.n = 0; this.b = 0; this.tex = canvasTex(1024, 532, (c, w, h) => this._draw(c, w, h)); this.m = new T.Mesh(plane(2.62, 1.36, 0.9), propMaterial({ map: this.tex, transparent: true, lit: 0.12, ...ON_WALL })); this.m.position.set(-4.15, 14.15, 0.375); scene.add(this.m);
-    // 첫 판에만: 바닥에 그려진 조작 그림
-    this.floor = []; const chalk = (draw) => canvasTex(512, 640, (c, w, h) => { c.clearRect(0, 0, w, h); c.strokeStyle = c.fillStyle = '#fff8e6'; c.lineWidth = 17; c.lineCap = c.lineJoin = 'round'; draw(c, w, h); c.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2600; i++) { const s = Math.sin(i * 91.7) * 43758.5, a = s - Math.floor(s), s2 = Math.sin(i * 37.1) * 9758.5, b = s2 - Math.floor(s2); c.globalAlpha = 0.5; c.beginPath(); c.arc(a * w, b * h, 1 + (i % 4), 0, 7); c.fill(); } c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; });
-    const guy = (c, x, y, s, arms) => { c.beginPath(); c.ellipse(x, y - 95 * s, 46 * s, 44 * s, 0, 0, 7); c.stroke(); c.beginPath(); c.moveTo(x - 38 * s, y - 60 * s); c.quadraticCurveTo(x - 62 * s, y + 20 * s, x - 34 * s, y + 38 * s); c.lineTo(x + 34 * s, y + 38 * s); c.quadraticCurveTo(x + 62 * s, y + 20 * s, x + 38 * s, y - 60 * s); c.stroke(); c.beginPath(); c.arc(x - 16 * s, y - 98 * s, 6 * s, 0, 7); c.arc(x + 16 * s, y - 98 * s, 6 * s, 0, 7); c.fill(); for (const d of [-1, 1]) { c.beginPath(); c.moveTo(x + d * 18 * s, y + 38 * s); c.lineTo(x + d * 22 * s, y + 72 * s); c.stroke(); } arms?.(x, y, s); }, arrow = (c, x0, y0, x1, y1) => { const a = Math.atan2(y1 - y0, x1 - x0); c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.moveTo(x1 - Math.cos(a - 0.6) * 40, y1 - Math.sin(a - 0.6) * 40); c.lineTo(x1, y1); c.lineTo(x1 - Math.cos(a + 0.6) * 40, y1 - Math.sin(a + 0.6) * 40); c.stroke(); };
-    const lab = (c, w, k, t) => { c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `92px ${DH}`; const kw = Math.min(496, c.measureText(k).width + 56); if (k) { c.lineWidth = 11; c.beginPath(); c.roundRect(w / 2 - kw / 2, 446, kw, 104, 22); c.stroke(); c.lineWidth = 17; c.fillText(k, w / 2, 503, 450); } c.font = `70px ${DH}`; c.fillText(t, w / 2, k ? 598 : 520); };
-    this.keys = ['', '', '']; const pics = [(c, w) => { guy(c, 256, 270, 1.05, (x, y, s) => { c.beginPath(); c.moveTo(x - 50 * s, y - 30 * s); c.quadraticCurveTo(x - 86 * s, y + 6 * s, x - 70 * s, y + 34 * s); c.moveTo(x + 50 * s, y - 30 * s); c.quadraticCurveTo(x + 86 * s, y + 6 * s, x + 70 * s, y + 34 * s); c.stroke(); }); arrow(c, 130, 270, 40, 270); arrow(c, 382, 270, 472, 270); arrow(c, 256, 128, 256, 66); arrow(c, 256, 366, 256, 424); lab(c, w, this.keys[0], '걷기'); }, (c, w) => { guy(c, 256, 230, 1.05, (x, y, s) => { c.beginPath(); c.moveTo(x - 50 * s, y - 40 * s); c.lineTo(x - 96 * s, y - 92 * s); c.moveTo(x + 50 * s, y - 40 * s); c.lineTo(x + 96 * s, y - 92 * s); c.stroke(); }); c.beginPath(); c.moveTo(150, 392); c.quadraticCurveTo(256, 424, 362, 392); c.stroke(); arrow(c, 108, 372, 108, 250); arrow(c, 404, 372, 404, 250); lab(c, w, this.keys[1], '점프'); }, (c, w) => { guy(c, 150, 290, 1.0, (x, y, s) => { c.beginPath(); c.moveTo(x + 46 * s, y - 34 * s); c.quadraticCurveTo(x + 90 * s, y - 60 * s, x + 128 * s, y - 34 * s); c.moveTo(x + 46 * s, y - 8 * s); c.quadraticCurveTo(x + 90 * s, y - 30 * s, x + 128 * s, y - 2 * s); c.stroke(); }); c.strokeRect(290, 190, 160, 160); c.beginPath(); c.moveTo(370, 190); c.lineTo(370, 350); c.moveTo(340, 190); c.lineTo(340, 230); c.lineTo(400, 230); c.lineTo(400, 190); c.stroke(); lab(c, w, this.keys[2], '꾹 눌러 잡기'); }];
-    pics.forEach((d, i) => { const t = chalk(d), m = new T.Mesh(plane(2.5, 3.125, 0.9), propMaterial({ map: t, transparent: true, lit: 0.16 })); m.rotation.x = -Math.PI / 2; m.position.set((i - 1) * 2.9, 12.012, 9.15); scene.add(m); this.floor.push({ m, t }); });
+    this.items = [this._walk, this._jump, this._grab].map((draw) => {
+      const tex = canvasTex(512, 640, (c, w, h) => this._chalk(c, w, h, draw)), m = new T.Mesh(plane(2.5, 3.125, 0.9), propMaterial({ map: tex, transparent: true, lit: 0.16 }));
+      m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); return m;
+    });
   }
-  _draw(c, w, h) { c.clearRect(0, 0, w, h); c.fillStyle = '#f5f1e4'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `92px ${DH}`; c.fillText('연속 배달', w * 0.5, 78); c.font = `270px ${D}`; c.fillStyle = '#ffd86b'; c.fillText(String(this.n), w * 0.5, 270); c.font = `74px ${DH}`; c.fillStyle = '#bfe2cf'; c.fillText(`${this.lab || ''} 최고 기록 ${this.b}`.trim(), w * 0.5, 462); c.strokeStyle = 'rgba(245,241,228,.55)'; c.lineWidth = 5; c.beginPath(); c.moveTo(w * 0.3, 132); c.quadraticCurveTo(w * 0.5, 140, w * 0.7, 130); c.stroke(); }
-  set(n, b, lab = this.lab) { if (n === this.n && b === this.b && lab === this.lab) return; this.n = n; this.b = b; this.lab = lab; const u = this.tex.userData; u.draw(u.g, u.w, u.h); this.tex.needsUpdate = true; }
-  tutorial(on, keys, tall) { const k = tall ? 0.62 : 1; this.floor.forEach((f, i) => { f.m.position.set((i - 1) * 2.9 * k, 12.012, tall ? 8.1 : 9.15); f.m.scale.setScalar(k); }); if (keys) { this.keys = keys; for (const f of this.floor) { const u = f.t.userData; u.draw(u.g, u.w, u.h); f.t.needsUpdate = true; } } for (const f of this.floor) f.m.visible = on; }
+  get on() { return this.items[0].visible; }
+  // tall: 세로 화면이면 작게 모은다
+  show(on, tall) { const k = tall ? 0.62 : 1; this.items.forEach((m, i) => { m.position.set((i - 1) * 2.9 * k, 12.012, tall ? 8.1 : 9.15); m.scale.setScalar(k); m.visible = on; }); }
+
+  _chalk(c, w, h, draw) {
+    c.clearRect(0, 0, w, h); c.strokeStyle = c.fillStyle = '#fff8e6'; c.lineWidth = 17; c.lineCap = c.lineJoin = 'round'; draw.call(this, c);
+    // 분필 가루처럼 군데군데 지운다
+    const rnd = (n) => { const s = Math.sin(n) * 43758.5; return s - Math.floor(s); };
+    c.globalCompositeOperation = 'destination-out'; c.globalAlpha = 0.5;
+    for (let i = 0; i < 2600; i++) { c.beginPath(); c.arc(rnd(i * 91.7) * w, rnd(i * 37.1) * h, 1 + (i % 4), 0, 7); c.fill(); }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
+  _line(c, ...pts) { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
+  _arrow(c, x0, y0, x1, y1, k = 40) { const a = Math.atan2(y1 - y0, x1 - x0); this._line(c, [x0, y0], [x1, y1]); this._line(c, [x1 - Math.cos(a - 0.6) * k, y1 - Math.sin(a - 0.6) * k], [x1, y1], [x1 - Math.cos(a + 0.6) * k, y1 - Math.sin(a + 0.6) * k]); }
+  _guy(c, x, y) {
+    c.beginPath(); c.ellipse(x, y - 100, 48, 46, 0, 0, 7); c.stroke();
+    c.beginPath(); c.moveTo(x - 40, y - 63); c.quadraticCurveTo(x - 65, y + 21, x - 36, y + 40); c.lineTo(x + 36, y + 40); c.quadraticCurveTo(x + 65, y + 21, x + 40, y - 63); c.stroke();
+    for (const d of [-1, 1]) { c.beginPath(); c.arc(x + d * 17, y - 103, 6, 0, 7); c.fill(); this._line(c, [x + d * 19, y + 40], [x + d * 23, y + 76]); }
+  }
+  // 자판 한 칸. on이면 칠한다 (누를 자리)
+  _key(c, x, y, w, on) { c.save(); c.lineWidth = 9; c.beginPath(); c.roundRect(x + 5, y + 5, w - 10, 50, 11); if (on) c.fill(); c.stroke(); c.restore(); }
+  _walk(c) {
+    this._guy(c, 256, 262); for (const d of [-1, 1]) { c.beginPath(); c.moveTo(256 + d * 53, 230); c.quadraticCurveTo(256 + d * 90, 268, 256 + d * 74, 298); c.stroke(); this._arrow(c, 256 + d * 126, 262, 256 + d * 216, 262); }
+    this._arrow(c, 256, 98, 256, 36); this._arrow(c, 256, 358, 256, 420);
+    this._key(c, 226, 470, 60, 1); for (const x of [166, 226, 286]) this._key(c, x, 530, 60, 1);
+  }
+  _jump(c) {
+    this._guy(c, 256, 232); for (const d of [-1, 1]) { this._line(c, [256 + d * 53, 190], [256 + d * 101, 135]); this._arrow(c, 256 + d * 148, 372, 256 + d * 148, 250); }
+    c.beginPath(); c.moveTo(150, 392); c.quadraticCurveTo(256, 424, 362, 392); c.stroke(); this._key(c, 106, 530, 300, 1);
+  }
+  _grab(c) {
+    this._guy(c, 150, 262); c.strokeRect(300, 170, 150, 150); this._line(c, [300, 214], [450, 214]); this._line(c, [375, 170], [375, 214]);
+    for (const y of [214, 268]) this._line(c, [204, y + 14], [288, y]); [0, 1, 2, 3].forEach((i) => this._key(c, 136 + i * 60, 530, 60, i === 3));
+  }
 }
 
 export class PadView {
   constructor(scene, P) { const g = new Geo(); g.lathe(0, 0, 0, [[0.001, 0.035], [P.r - 0.34, 0.035], [P.r - 0.32, 0.05], [P.r - 0.06, 0.05], [P.r, 0.03], [P.r + 0.03, 0]].reverse(), '#ffb70a', 0.5, 64); for (let i = 0; i < 28; i++) g.tf([0, 0.052, 0], [0, i / 28 * Math.PI * 2, 0], () => { if (i % 2) g.box(P.r - 0.19, 0.002, 0, 0.23, 0.008, 0.30, '#2b1a14', 0.6, { r: 0 }); }); this.mat = propMaterial({}); this.m = mesh(g.build(), this.mat); this.m.position.set(P.x, P.y, P.z); scene.add(this.m); this.casters = [];
-    this.k = 0; this.tex = canvasTex(1024, 1024, (c, w) => { c.clearRect(0, 0, w, w); c.save(); c.translate(w / 2, w / 2); c.rotate(Math.PI / 2); c.scale(1, 1.75); c.fillStyle = '#2b1a14'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `215px ${D}`; c.fillText('여기에', 0, -112); c.fillText('놓기', 0, 116); c.restore(); }); // 낮은 눈높이에서 읽히도록 세로로 늘려 그린다
+    this.k = 0; this.tex = canvasTex(1024, 1024, (c, w) => { c.clearRect(0, 0, w, w); c.save(); c.translate(w / 2, w / 2); c.rotate(Math.PI / 2); c.scale(1, 1.5); icon(c, 'box', 0, 0, 470, { line: '#2b1a14', w: 7 }); c.restore(); }); // 놓을 자리: 상자 그림. 낮은 눈높이에서 제 모양으로 보이도록 세로로 늘려 그린다
     const t = new T.Mesh(plane(2.3, 2.3, 0.7), propMaterial({ map: this.tex, transparent: true })); t.rotation.x = -Math.PI / 2; t.position.set(P.x, P.y + 0.046, P.z); scene.add(t);
     this.ringMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { k: { value: 0 }, t: { value: 0 }, on: { value: 0 } }, vertexShader: 'varying vec2 u; varying float e; void main(){ u = uv; vec4 v = modelViewMatrix * vec4(position, 1.0); e = abs(dot(normalize(normalMatrix * normal), normalize(v.xyz))); gl_Position = projectionMatrix * v; }', fragmentShader: 'varying vec2 u; varying float e; uniform float k, t, on; void main(){ float h = u.y; float a = u.x; float f = step(a, k); float up = pow(1.0 - h, 2.4) * 0.62; float idle = pow(1.0 - h, 3.0) * (0.26 + 0.14 * sin(t * 2.6)); vec3 c = mix(vec3(1.0, 0.72, 0.12), vec3(1.0, 0.95, 0.55), f); gl_FragColor = vec4(c * 1.35, mix(idle, up * (0.35 + 0.65 * f), on) * smoothstep(0.0, 0.55, e)); }' }); const cg = new T.CylinderGeometry(P.r - 0.02, P.r - 0.02, 1.0, 64, 1, true); this.ring = new T.Mesh(cg, this.ringMat); this.ring.position.set(P.x, P.y + 0.55, P.z); this.ring.rotation.y = -Math.PI / 2; this.ring.renderOrder = 15; scene.add(this.ring); }
   render(k, t) { this.k += (k - this.k) * 0.3; const u = this.ringMat.uniforms; u.k.value = clamp(this.k, 0, 1); u.t.value = t; u.on.value += ((k > 0.01 ? 1 : 0) - u.on.value) * 0.15; this.mat.userData.u.uAdd.value.setRGB(0.35 * this.k, 0.22 * this.k, 0.02); }
