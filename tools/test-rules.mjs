@@ -221,7 +221,7 @@ function levelHole() { const g = new Game(RAPIER, { players: 1, seed: 1, map: 'h
     ok(all > 60 && road / all > 0.9 && body / all > 0.97, `${map} ${noun}: 창고 문을 나설 때 앞길 9m와 내 몸이 벽에 안 가린다`, `앞길 ${(road / all * 100).toFixed(0)}% 몸 ${(body / all * 100).toFixed(0)}% 보임`); ok(up === 99, `${map} ${noun}: 멀리 가면 창고 앞벽이 다시 선다`, up);
   }
 }
-// 15바퀴 점검에서 고친 것
+// 처음 하는 사람이 헤맨 곳에서 고친 것
 { // 뜨는 물건도 "여기에 놓기"에서 놓으면 줄이 걸려 배달된다. 매트 밖에서 놓으면 그대로 날아간다. 가볍기만 한 물건(뜨는 힘이 없는 부사)은 줄을 걸 일이 없다
   const pad = (adv, noun, off, map = 'hill') => { const g = new Game(RAPIER, { players: 1, seed: 5, map, diff: 2 }), p = g.players[0]; g.stage(makeCombo(adv, 'floaty', noun)); step(g, { ...NONE, grab: true }, 3, () => !!p.grips); if (!p.grips) { g.world.free(); return null; } step(g, { ...NONE, grab: true }, 0.6); const c = g.cargo.root.body.translation(), a = g.lv.at(g.lv.project(g.pad.x, g.pad.z).s, {}), d = [g.pad.x - a.tx * off - c.x, g.pad.y - (p.pos.y - 0.9), g.pad.z - a.tz * off - c.z];
     for (const b of [...g.cargo.parts.map((q) => q.body), p.body]) { const t = b.translation(); b.setTranslation({ x: t.x + d[0], y: t.y + d[1] + 0.03, z: t.z + d[2] }, true); } const hp = g.hp, ev = step(g, { ...NONE, grab: true }, 0.4), held = !!p.grips; ev.push(...step(g, NONE, 9, (q) => q.phase !== 'carry')); const r = [g.result?.ok ? '배달' : g.result?.kind, hp - g.hp, ev.filter((e) => e.t === 'moor').length, held]; g.world.free(); return r; };
