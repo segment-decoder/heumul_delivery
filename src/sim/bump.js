@@ -114,17 +114,18 @@ export class Bump {
     if (at) pos.set(at.x, at.y, at.z);
     if (pos.distanceTo(g.cargo.center(_b)) > 5) pos.copy(_b); return pos;
   }
-  // 출렁: 부딪히면 튕겨 나간다
+  // 탱글: 바닥이든 벽이든 닿으면 튕겨 나간다. 바닥에서는 곧게 통통 튄다
   bounce(dv, dir, pos) {
-    const g = this.g, cg = g.cargo, v = cg.root.body.linvel(), out = v.x * dir.x + v.y * dir.y + v.z * dir.z, want = Math.min(cg.bounceV, dv * (0.75 + cg.s * 0.42)) * cg.bounceLeft * (g.holders ? 0.55 : 1), k = want - out;
+    const g = this.g, cg = g.cargo, v = cg.root.body.linvel(); if (dir.y > 0.7) { dir = { x: 0, y: 1, z: 0 }; if (!g.holders) for (const p of cg.parts) { const u = p.body.linvel(), w = p.body.angvel(); p.body.setLinvel({ x: u.x * 0.55, y: u.y, z: u.z * 0.55 }, true); p.body.setAngvel({ x: w.x * 0.5, y: w.y * 0.7, z: w.z * 0.5 }, true); } }
+    const out = v.x * dir.x + v.y * dir.y + v.z * dir.z, want = Math.min(cg.bounceV, dv * (0.78 + cg.s * 0.2)) * cg.bounceLeft * (g.holders ? 0.55 : 1), k = want - out;
     if (k > 0) for (const p of cg.parts) p.body.applyImpulse({ x: dir.x * k * p.m, y: dir.y * k * p.m, z: dir.z * k * p.m }, true);
-    cg.bounceLeft = Math.max(0.12, cg.bounceLeft * (0.52 + cg.s * 0.1)); g.emit({ t: 'bounce', v: want, pos, dir });
+    cg.bounceLeft = Math.max(0.12, cg.bounceLeft * (0.72 + cg.s * 0.07)); g.emit({ t: 'bounce', v: want, pos, dir });
   }
   // 이 세기면 체력이 얼마나 깎이나
   harm(dv, haz, jolt) {
     const g = this.g, cg = g.cargo, held = g.holders > 0; let tough = cg.tough;
-    if (cg.calm > 0) tough += cg.flopV + 1.1;
-    if (cg.adj === 'bouncy') tough += 0.5;
+    if (!haz && g.flop.hush > 0) { if (!held) return 0; tough += 2.4; } // 팔딱여서 튄 것은 물건 탓이라 다치지 않는다
+    if (cg.adj === 'bouncy') tough += !held && !haz ? cg.bounceV + 0.5 : 0.5; // 제가 튀어 오른 높이에서 떨어지는 것은 괜찮다
     if (!held && g.time - g.softT < (cg.adj === 'bouncy' ? 1.4 : 0.7) && (dv < 3.6 || cg.adj === 'bouncy')) return 0; // 내려놓은 뒤 바닥에 자리 잡는 덜컹거림
     const [arm, k] = haz ? BUMP.haz : BUMP.held; if (held && !jolt) tough += arm; // 들고 있어도 부딪히면 깨진다. 말랑한 팔이 아주 조금 받아 줄 뿐이다
     const over = dv - tough, top = 52 + (cg.adj === 'fragile' ? 9 * cg.s : 0); if (!(over > 0)) return 0;

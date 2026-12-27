@@ -40,7 +40,7 @@ export function begin(game, first) {
 export function gripOffset(p, at, c) { const nx = at.x - p.x, nz = at.z - p.z, l = Math.hypot(nx, nz) || 1, fx = nx / l, fz = nz / l, dx = c.x - at.x, dz = c.z - at.z, f = dx * fx + dz * fz, s = dx * fz - dz * fx; return { s, f, a: Math.atan2(dx, dz) - Math.atan2(fx, fz) }; }
 
 // 한 사람이 받는 무게 (0…1, 1이 넘으면 끌어야 한다)
-export function loadOf(cg, n) { return cg.lift > 0 ? 0.32 + 0.1 * Math.min(1.7, cg.lift) : cg.mass * cg.gScale * GRAV / (P.cap * n); }
+export function loadOf(cg, n) { return cg.lift > 0 ? 0.32 + 0.1 * Math.min(1.7, cg.lift) : Math.max(cg.haul ? 0.3 + 0.35 * cg.haul.k : 0, cg.mass * cg.gScale * GRAV / (P.cap * n)); }
 // 이 무게를 몇 초나 들 수 있나: 무거울수록 급하게 짧아진다 (정적 악력 지구력 곡선의 모양)
 export const endure = (load) => 12 + 9.5 * Math.pow(1 - clamp(load, 0, 1), 1.5);
 
@@ -50,12 +50,13 @@ export function stepCarry(game, dt) {
   if (cg) { cg.lx = L.x; cg.lz = L.z; }
   if (!n || !cg) { const k = Math.exp(-dt * 6); L.x *= k; L.z *= k; L.vx = L.vz = 0; L.m *= k; L.walk = 0; L.ax = undefined; return; }
   L.t += dt; const F = FEEL[cg.combo.noun.id], s = cg.s, adj = cg.adj, drag = game.dragging, c = cg.center(_c);
+  if (game.doze.fast) { for (const p of H) { p.power = Math.min(1, p.power + dt / C.rest * game.doze.restK); p.weak = false; } const k = Math.exp(-dt * 7); L.x *= k; L.z *= k; L.vx = L.vz = 0; L.m = Math.hypot(L.x, L.z); L.walk = 0; L.ax = undefined; return; } // 잠들어 바닥에 앉은 물건은 받치고 있지 않아도 된다
   // 발이 얼마나 움직이나
   let vx = 0, vz = 0, w = 0, air = 0; for (const p of H) { vx += (p.vel.x - p.groundVel.x) / n; vz += (p.vel.z - p.groundVel.z) / n; w += Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / n; if (!p.grounded) air += 1 / n; }
   const walk = clamp((w - 0.35) / 1.5, 0, 1.25); L.walk += (walk - L.walk) * Math.min(1, dt * 9);
   if (!drag && play) {
     const m = Math.hypot(L.x, L.z), go = L.walk * D.sway;
-    const soft = adj === 'floaty' ? 1 - 0.2 * Math.min(1.8, s) : adj === 'heavy' ? 1 - 0.1 * s : 1;
+    const soft = adj === 'floaty' ? 1 - 0.2 * Math.min(1.8, s) : 1;
     // 1) 걸으면 자라고, 멈추면 가라앉는다. 많이 기운 뒤에는 멈추기만 해서는 잘 안 돌아온다
     const hold = C.settle * clamp(1.25 - m * 1.15, 0.05, 1) * (1 - Math.min(1, L.walk * 1.6)), grow = game.time - (cg.wallT ?? -9) < 0.15 ? 0 : F.tip * soft * go, k = grow - hold;
     let ax = L.x * k - L.vx * C.damp, az = L.z * k - L.vz * C.damp;
@@ -79,7 +80,7 @@ export function stepCarry(game, dt) {
   } else { L.x = L.z = L.vx = L.vz = L.m = 0; L.bx = L.bz = 0; }
   if (play) for (const p of H) {
     const load = loadOf(cg, n), T = endure(load) / D.tire, slip = adj === 'slippery' ? s : 0;
-    let use = 1 + 0.9 * L.m + (L.walk < 0.2 ? -0.3 : 0) + (p.grounded ? 0 : 0.3); if (slip) use += (0.13 * L.walk + 0.45 * L.m) * slip / (n > 1 ? 1.5 : 1); if (p.gripQ < 1) use += (1 - p.gripQ) * 0.5; use += Math.min(1, L.bias) * 0.5; if (drag) use *= 0.66;
+    let use = 1 + 0.9 * L.m + (L.walk < 0.2 ? -0.3 : 0) + (p.grounded ? 0 : 0.3); if (slip) use += (0.13 * L.walk + 0.45 * L.m) * slip / (n > 1 ? 1.5 : 1); if (p.gripQ < 1) use += (1 - p.gripQ) * 0.5; use += Math.min(1, L.bias) * 0.5; if (drag) use *= cg.haul ? 0.5 : 0.66;
     p.power = Math.max(0, p.power - use * dt / T); if (p.power < C.weak && !p.weak) { p.weak = true; game.emit({ t: 'weak', p: p.idx }); }
     if (p.power <= 0) { game.tire(p); p.numb = true; }
   }
@@ -108,9 +109,9 @@ export function pose(game, dt) {
 }
 // 너무 무거워 못 드는 것은 손수레처럼 내 쪽으로 비스듬히 눕혀 아래 모서리로 끈다. 손이 풀리면 쿵 하고 도로 선다
 function tow(game, dt) {
-  const L = game.lean, cg = game.cargo, b = cg.root.body, w = b.angvel(), r = b.rotation(), c = b.worldCom(); let x = 0, z = 0; for (const p of game.players) if (p.grips) { const dx = p.pos.x - c.x, dz = p.pos.z - c.z, d = Math.hypot(dx, dz) || 1; x += dx / d; z += dz / d; } const l = Math.hypot(x, z); if (l < 0.3) return;
-  L.tow = Math.min(1, (L.tow || 0) + dt * 2); const a = C.tow * L.tow; _g.set(x / l * Math.sin(a), Math.cos(a), z / l * Math.sin(a)); _u.copy(L.up).applyQuaternion(_q.set(r.x, r.y, r.z, r.w)); const e = Math.acos(clamp(_u.dot(_g), -1, 1)); if (e > 1.1) return; _u.cross(_g); const n = _u.length(); if (n > 1e-4) _u.multiplyScalar(e / n);
-  const K = 7, f = 1 - Math.exp(-dt * 20); b.setAngvel({ x: w.x + (_u.x * K - w.x) * f, y: w.y, z: w.z + (_u.z * K - w.z) * f }, true);
+  const L = game.lean, cg = game.cargo, b = cg.root.body, w = b.angvel(), r = b.rotation(), c = b.worldCom(); let x = 0, z = 0; for (const p of game.players) if (p.grips) { const dx = p.pos.x - c.x, dz = p.pos.z - c.z, d = Math.hypot(dx, dz) || 1; x += dx / d; z += dz / d; } let l = Math.hypot(x, z); if (l < 0.3) l = x = z = 0; else { x /= l; z /= l; l = 1; } // 마주 들었으면 곧게 세운 채로 끈다
+  L.tow = Math.min(1, (L.tow || 0) + dt * 2); const a = (cg.haul ? cg.haul.tilt * (0.8 + 0.35 * game.tug) : C.tow) * L.tow * l; _g.set(x * Math.sin(a), Math.cos(a), z * Math.sin(a)); _u.copy(L.up).applyQuaternion(_q.set(r.x, r.y, r.z, r.w)); const e = Math.acos(clamp(_u.dot(_g), -1, 1)); if (e > 1.1) return; _u.cross(_g); const n = _u.length(); if (n > 1e-4) _u.multiplyScalar(e / n);
+  const K = cg.haul ? 15 : 7, f = 1 - Math.exp(-dt * (cg.haul ? 34 : 20)); b.setAngvel({ x: w.x + (_u.x * K - w.x) * f, y: w.y, z: w.z + (_u.z * K - w.z) * f }, true);
 }
 // 기린은 낮은 문이 다가오면 가는 쪽으로 머리를 숙여 먼저 들이민다. 이미 문에 바짝 붙어 있으면 뒤로 젖혀서 지나간다
 const NECK = 2.75;
@@ -129,7 +130,7 @@ export function duck(game, dt) {
 }
 // 살며시 내려놓은 물건은 손을 떼면서 바로 세워 준다
 export function stand(game, dt) {
-  const cg = game.cargo, t = game.time - (game.softT ?? -9); if (!cg || game.holders || cg.lift > 0) return; if (t > 0.9 && (!game.plant || cg.adj === 'flopping')) return; const b = cg.root.body, w = b.angvel(), r = b.rotation(); _u.copy(game.lean.up).applyQuaternion(_q.set(r.x, r.y, r.z, r.w)); const a = Math.acos(clamp(_u.y, -1, 1)); if (a > 0.75) { game.plant = false; return; } if (t > 0.9) { if (a < 0.03 || Math.hypot(w.x, w.z) > 2.2) return; _g.set(0, 1, 0); _u.cross(_g).multiplyScalar(3); const f = 1 - Math.exp(-dt * 9); b.setAngvel({ x: w.x + (_u.x - w.x) * f, y: w.y, z: w.z + (_u.z - w.z) * f }, true); return; } // 자리를 잡은 뒤에도 비탈에서 저 혼자 넘어가지는 않는다. 세게 치이면 넘어진다
+  const cg = game.cargo, t = game.time - (game.softT ?? -9); if (!cg || game.holders || cg.lift > 0) return; if (game.doze.stuck || (t > 0.9 && (!game.plant || cg.adj === 'flopping'))) return; const b = cg.root.body, w = b.angvel(), r = b.rotation(); _u.copy(game.lean.up).applyQuaternion(_q.set(r.x, r.y, r.z, r.w)); const a = Math.acos(clamp(_u.y, -1, 1)); if (a > 0.75) { game.plant = false; return; } if (t > 0.9) { if (a < 0.03 || Math.hypot(w.x, w.z) > 2.2) return; _g.set(0, 1, 0); _u.cross(_g).multiplyScalar(3); const f = 1 - Math.exp(-dt * 9); b.setAngvel({ x: w.x + (_u.x - w.x) * f, y: w.y, z: w.z + (_u.z - w.z) * f }, true); return; } // 자리를 잡은 뒤에도 비탈에서 저 혼자 넘어가지는 않는다. 세게 치이면 넘어진다
   _g.set(0, 1, 0); _u.cross(_g).multiplyScalar(5); const f = 1 - Math.exp(-dt * 14 * (1 - t / 0.9)); b.setAngvel({ x: w.x + (_u.x - w.x) * f, y: w.y * (1 - f), z: w.z + (_u.z - w.z) * f }, true); const v = b.linvel(); b.setLinvel({ x: v.x * (1 - f * 0.5), y: v.y, z: v.z * (1 - f * 0.5) }, true);
 }
 // 손이 놓일 높이: 기우는 쪽 손은 내려가고 반대쪽 손은 올라간다. 힘이 빠지면 함께 처진다

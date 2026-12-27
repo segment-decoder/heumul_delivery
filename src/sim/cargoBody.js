@@ -4,6 +4,8 @@ import { GR } from './groups.js';
 import { Vector3, Quaternion, Matrix3, clamp, quatToRotVec, V } from './mathx.js';
 
 export const GRAV = 18;
+// 무거운 물건을 끄는 모습. bear: 손이 받치는 무게의 몫 (나머지는 바닥에 눌린다), walk: 걷는 빠르기 (혼자, 둘이), tug: 힘을 쓸 때마다 왈칵 움직이는 정도, tilt: 앞을 들어 올리는 각도 (rad)
+const HAUL = (s, id) => { const k = Math.min(1, Math.max(0, (s - 0.5) / 2)); return { k, bear: 0.80 - 0.34 * k, walk: [0.68 - 0.26 * k, 0.78 - 0.26 * k], tug: 0.10 + 0.40 * k, tilt: (0.30 - 0.18 * k) * ({ giraffe: 0.55, glass: 0.8, fish: 0.7 }[id] ?? 1) }; };
 const _q = new Quaternion(), _q2 = new Quaternion(), _qr = new Quaternion(), _qd = new Quaternion(), _v = V(), _v2 = V(), _v3 = V(), _u = V();
 
 const eulerQ = (r) => {
@@ -30,16 +32,11 @@ export class CargoBody {
     this.gScale = 1; this.lift = 0;
     if (adj === 'floaty') { const g = 1 - 0.68 * s; if (g >= 0) this.gScale = g; else { this.gScale = 0; this.lift = -g; } }
     this.riseMax = adj === 'floaty' ? Math.min(0.85, 0.55 + 0.14 * s) : 0; this.rise = 0; this.bob = 0; this.hover = adj === 'floaty' && !this.lift ? 0.30 + 0.35 * s : 0; this.hang = adj === 'floaty' ? 0.30 + 0.06 * s : 0; /* 등장할 때는 바닥에 안 닿고 이 높이에서 둥실거린다 */ this.low = null; /* 놓으면 바닥에서 이만큼(m)까지 떠올라 머문다. 아주 센 것은 머물지 않고 하늘로 간다. low: 지금 바닥에서 떨어진 만큼 */ // 들고 있으면 이만큼(m) 더 떠오르고, 거기서 둥실거린다 (떠오르는 상한)
-    // 팔딱: 주기와 튀는 힘
-    if (adj === 'flopping') {
-      const k = (s - 0.5) / 2;
-      this.flopT = 3.0 * Math.pow(0.5 / 3.0, Math.pow(k, 0.72)); this.flopV = 1.7 + 1.9 * k; this.flopWind = Math.min(0.4, this.flopT * 0.42);
-      this.flopClock = 0; this.flopN = 0;
-    }
-    this.bounceV = adj === 'bouncy' ? 2.2 + 2.6 * s : 0; this.bounceLeft = 1;
+    this.haul = adj === 'heavy' ? HAUL(s, combo.noun.id) : null; // 무거운 것은 다 들어 올리지 못하고 바닥에 끈다
+    this.bounceV = adj === 'bouncy' ? 2.2 + 1.9 * s : 0; this.bounceLeft = 1;
     this.parts = []; this.colOwner = new Map();
-    this.held = 0; this.calm = 0; this.tied = this.lift > 0; // 뜨는 물건은 처음 잡을 때까지 추에 묶여 있다
-    this.squash = 0; this.limp = this.bow = 0; // 목과 팔다리가 힘을 뺀 정도, 목을 숙인 각도 (doze.js)
+    this.held = 0; this.tied = this.lift > 0; // 뜨는 물건은 처음 잡을 때까지 추에 묶여 있다
+    this.limp = this.bow = 0; // 목과 팔다리가 힘을 뺀 정도, 목을 숙인 각도 (doze.js)
     this._build(pos, yaw);
   }
 
@@ -141,8 +138,8 @@ export class CargoBody {
 
   // 가장 아래 점의 높이
   bottomY() {
-    let y = 1e9;
-    for (const p of this.parts) for (const { col } of p.cols) { const a = col.translation(); y = Math.min(y, a.y - 0.3); }
+    const c = this.root.body.worldCom(), dn = { x: c.x, y: c.y - 6, z: c.z }; let y = c.y;
+    for (const [h] of this.colOwner) { const pr = this.world.getCollider(h)?.projectPoint(dn, true); if (pr) y = Math.min(y, pr.point.y); }
     return y;
   }
 
@@ -206,24 +203,6 @@ export class CargoBody {
       if (this.lift > 0) { const w = this.root.body.angvel(), k = this.root.I.x * 2.5 * dt; _v.x -= w.x * k; _v.z -= w.z * k; }
       this.root.body.applyTorqueImpulse(_v, true);
     }
-    // 팔딱
-    if (this.adj === 'flopping' && this.active) {
-      this.flopClock += dt;
-      const t = this.flopClock, T = this.flopT, wind = this.flopWind;
-      this.squash = t > T - wind ? (t - (T - wind)) / wind : Math.max(0, this.squash - dt * 9);
-      if (t > T - wind && !this._winding) { this._winding = true; emit({ t: 'flopWind' }); }
-      if (t >= T) {
-        this.flopClock -= T; this._winding = false; this.flopN++;
-        const n = this.flopN, v = this.flopV * (nHeld ? 0.92 : 1);
-        const a = n * 2.399963, h = (nHeld ? 0.35 : 0.2) * v; // 같은 순서로 도는 방향. 놓쳤을 때는 거의 제자리에서 튀어 다시 잡을 틈을 준다
-        for (const p of this.parts) p.body.applyImpulse({ x: Math.cos(a) * h * p.m, y: v * p.m, z: Math.sin(a) * h * p.m }, true);
-        const I = this.root.I;
-        this.root.body.applyTorqueImpulse({ x: Math.sin(a) * I.x * v * 0.32, y: (n % 2 ? 1 : -1) * I.y * v * 0.42, z: -Math.cos(a) * I.z * v * 0.32 }, true);
-        this.calm = Math.min(0.7, T); this.flopKick = 1;
-        emit({ t: 'flop', v });
-      }
-    }
-    this.calm = Math.max(0, this.calm - dt);
     // 냉장고 문
     for (const d of this.doors) this._door(d, dt, emit);
     // 놓아둔 물건이 혼자 까딱거리지 않게 잔움직임만 재운다

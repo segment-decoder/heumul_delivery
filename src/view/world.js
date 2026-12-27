@@ -78,16 +78,17 @@ export class World {
       case 'weak': this.char(e.p)?.squashHit(1.6); break;
       case 'strain': this.char(e.p)?.squashHit(2.6); break;
       case 'rattle': cg?.kick(clamp(e.v * 0.3, 0.4, 1.6), { x: 0, y: 1, z: 0 }); break;
-      case 'hit': cg?.kick(clamp(e.v * (g.combo.adj.id === 'bouncy' ? 1.0 : 0.35), 0, 5), e.dir); if (e.v > 1.7) this.fx.dust(_v.copy(e.pos), 5, clamp(e.v / 5, 0.5, 1.4)); if (e.v > 3.4) this.rig.shake(clamp(e.v * 0.035, 0, 0.3)); break;
+      case 'hit': cg?.kick(clamp(e.v * 0.35, 0, 5), e.dir); if (e.v > 1.7) this.fx.dust(_v.copy(e.pos), 5, clamp(e.v / 5, 0.5, 1.4)); if (e.v > 3.4) this.rig.shake(clamp(e.v * 0.035, 0, 0.3)); break;
       case 'crack': cg?.setHp(e.hp, e.pos, e.dmg); this.rig.shake(clamp(0.28 + e.dmg * 0.012, 0, 0.7)); for (const c of this.chars) { c.gasp(0.8); if (e.held && g.players.find((q) => q.idx === c.idx)?.grips) c.squashHit(2.2); } this.fx.dust(_v.copy(e.pos), 6, 0.8, [0.97, 0.95, 0.92]); this.chips(e.pos, clamp(e.dmg / 5, 2, 10)); break;
-      case 'bounce': cg?.kick(clamp(e.v * 1.1, 1, 6), e.dir); break;
       case 'strain': this.char(e.p)?.squashHit(1.2 + 1.6 * e.k); break;
       case 'burn': { const c = this.char(e.p); c?.squashHit(-3.2); c?.gasp(0.7); this.rig.shake(0.2); this.fx.dust(_v.copy(e.pos), 7, 0.9, [1, 0.98, 0.95]); if (c) for (let i = 0; i < 5; i++) this.sweat(c, 1); } break;
       case 'tired': this.char(e.p)?.squashHit(5); this.rig.shake(0.35); if (cg) { cg.kick(5, { x: 0, y: 1, z: 0 }); const c = cg.cur[0].p; this.fx.dust(_v.set(c.x, c.y + 0.2, c.z), 10, 1.3, [0.97, 0.95, 0.92]); this.chips(_v.set(c.x, c.y + 0.9, c.z), 9, 1.2); } { const c = this.char(e.p); if (c) for (let i = 0; i < 7; i++) this.sweat(c, 1); } break;
       case 'relief': for (const i of [e.p, e.by]) this.char(i)?.squashHit(-4.6); cg?.kick(4.5, { x: 0, y: 1, z: 0 }); this.fx.spark(_v.copy(e.pos), 26, [1, 0.92, 0.5], 1.4); break;
       case 'hoist': this.char(e.p)?.squashHit(-3.0); cg?.kick(1.1, { x: 0, y: 1, z: 0 }); { const c = this.char(e.p); if (c && cg) this.fx.drops(_v.copy(c.arms[0].n.at(-1)).lerp(c.arms[1].n.at(-1), 0.5), 5, 0.7, [0.85, 0.95, 1]); } break; // 흘러내린 물건을 으쌰 고쳐 잡는다
       case 'heave': this.char(e.p)?.squashHit(-2.6); { const p = g.players.find((q) => q.idx === e.p); if (p) this.fx.dust(_v.set(p.pos.x, p.pos.y - 0.86, p.pos.z), 3, 0.6); } break;
-      case 'flop': this.fx.dust(_v.copy(cg.cur[0].p), 6, 1); break;
+      case 'flopTell': for (const p of g.players) if (p.grips) this.char(p.idx)?.gasp(0.45); break; // 크게 마는 것을 느끼고 흠칫한다
+      case 'flopOut': for (const c of this.chars) { c.gasp(0.7); c.recoil?.(0.8); } break;
+      case 'pin': { const c = cg.cur[0].p, y = g.cargo.bottomY(); this.ring(_v.set(c.x, y, c.z), undefined, 6, 0.5); } break;
       case 'bonk': case 'doorHit': this.rig.shake(0.3); { const p = g.players.find((q) => q.idx === e.p); if (p) this.fx.spark(p.pos, 8, [1, 0.9, 0.5]); } break;
       case 'gateHit': case 'gateShut': this.gate.shake = e.t === 'gateHit' ? 1 : 0.4; if (e.t === 'gateHit') this.rig.shake(0.35); break;
       case 'playerFall': case 'bubble': this.char(e.p)?.gasp(e.t === 'bubble' ? 0.9 : 2); break;
@@ -145,7 +146,7 @@ export class World {
   render(al, rdt, simDt, water) {
     const g = this.game, st = this.stage; U.uTime.value = water; { const P = g.players.filter((p) => p.state !== 'gone' && p.state !== 'bubble'), at = g.phase === 'carry' && P.length ? Math.min(...P.map((p) => p.s)) : 0, d = at - U.uTrailAt.value; U.uTrailAt.value += Math.abs(d) > 12 ? d : d * Math.min(1, rdt * 4); } U.uIndoor.value = this.light; U.uGold.value = this.gold; this.beam.visible = this.gold > 0.02; this.beam.material.uniforms.k.value = this.gold;
     for (const v of this.views) v.render(al, water, g, this); this.map.render?.(water, rdt, this, g); this.slot.render(this.gold > 0.5); this.pad.render(g.phase === 'carry' ? g.padT / 3 : 0, water); this.customer.render(); for (const c of this.chars) c.render(al); this.debris.render(al);
-    const cg = this.cargo; if (cg) { if (this.customer.on && this.customer.pull !== undefined) { const off = _v.copy(this.customer.item || this.customer.from).sub(this.customer.from); cg.u.uOff.value.copy(off); const s = 1 - 0.62 * clamp(this.customer.pull * 1.5 - 0.1, 0, 1); cg.group.visible = !this.customer.taken; cg.render(al); cg.u.uDef.value.multiplyScalar(s); } else cg.render(al); cg.u.uGlow.value = this.gold * (g.combo?.rare ? 0.22 : 0); }
+    const cg = this.cargo; if (cg) { if (this.customer.on && this.customer.pull !== undefined) { const off = _v.copy(this.customer.item || this.customer.from).sub(this.customer.from); cg.pull.copy(off); const s = 1 - 0.62 * clamp(this.customer.pull * 1.5 - 0.1, 0, 1); cg.group.visible = !this.customer.taken; cg.render(al); cg.u.uDef.value.multiplyScalar(s); } else cg.render(al); cg.u.uGlow.value = this.gold * (g.combo?.rare ? 0.22 : 0); }
     const P = g.players.map((p) => { const c = this.char(p.idx), a = c.prev[1].p, b = c.cur[1].p; return { idx: p.idx, state: p.float ? 'float' : p.state, vel: p.vel, s: p.s ?? 0, grips: !!p.grips, pos: V(a.x + (b.x - a.x) * al, p.float ? p.float.y - 0.18 : a.y + (b.y - a.y) * al, a.z + (b.z - a.z) * al) }; }); let cp = null; if (cg) { cp = V().copy(cg.prev[0].p).lerp(cg.cur[0].p, al); cp.y += 0.7; this.lastCargo = cp.clone(); }
     this.rig.update(rdt, { lv: g.lv, phase: g.phase === 'receipt' ? 'ending' : g.phase, cargo: cp, lastCargo: this.lastCargo || V(0, 13, 6), players: P, aspect: st.w / st.h, mode: this.mode, tall: g.combo?.noun.id === 'giraffe' ? 3 : 0, cine: this.cine, tut: this.floorArt.on, scene: g.scene, paper: g.phase === 'receipt', phaseT: g.phaseT, lead: g.together.lead, ...this.sight() });
     U.uShopCut.value = this.rig.shopCut; U.uShopDoor.value = this.rig.shopDoor; this.wallTop.render(this.rig.shopCut, this.rig.shopDoor);

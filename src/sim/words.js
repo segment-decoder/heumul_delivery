@@ -1,7 +1,7 @@
 // 7번 단어표. 명사 = 모양과 무게, 형용사 = 성질 하나(재미의 핵심), 부사 = 그 성질의 세기.
 // 부사는 형용사가 작동하는 방식을 바꾸지 않는다. 얼마나 센지만 정하고, 세기는 모두 다르다.
 
-// only: 'move'면 움직임을 꾸미는 말이라 움직이는 형용사에만 붙는다 ("거세게 출렁이는"은 되고 "거세게 무거운"은 말이 안 된다)
+// only: 'move'면 움직임을 꾸미는 말이라 움직이는 형용사에만 붙는다 ("거세게 탱글거리는"은 되고 "거세게 무거운"은 말이 안 된다)
 export const ADVERBS = [
   { id: 'slightly', ko: '살짝', s: 0.5 },
   { id: 'leisurely', ko: '느긋하게', s: 0.65, only: 'move' },
@@ -16,19 +16,19 @@ export const ADVERBS = [
   { id: 'crazy', ko: '미친 듯이', s: 2.5 },
 ];
 
-// 물건이 사람, 땅, 벽과 어떻게 어울리는지를 정한다. kind: 'move' 스스로 움직이는 것, 'state' 늘 그런 것
+// 물건이 사람, 땅, 벽과 어떻게 어울리는지를 정한다. kind: 'move' 스스로 움직이는 것, 'state' 늘 그런 것. not: 말이 안 되는 부사
 export const ADJECTIVES = [
   { id: 'fragile', ko: '깨지기 쉬운', kind: 'state' },
   { id: 'slippery', ko: '미끄러운', kind: 'state' },
   { id: 'flopping', ko: '팔딱거리는', kind: 'move' },
   { id: 'floaty', ko: '떠오르는', kind: 'move' },
   { id: 'heavy', ko: '무거운', kind: 'state' },
-  { id: 'bouncy', ko: '출렁이는', kind: 'move' },
+  { id: 'bouncy', ko: '탱글거리는', kind: 'move' },
   { id: 'sticky', ko: '끈적이는', kind: 'state' },
   { id: 'hot', ko: '뜨거운', kind: 'state' },
   { id: 'spinning', ko: '빙글빙글 도는', kind: 'move' },
   { id: 'fleeing', ko: '달아나는', kind: 'move' },
-  { id: 'dozing', ko: '꾸벅꾸벅 조는', kind: 'move' },
+  { id: 'dozing', ko: '졸고 있는', kind: 'move', not: ['vigorously', 'fiercely'] },
 ];
 
 // frag: 부딪혔을 때 금 가는 정도, tough: 이 속도(m/s)까지는 금이 안 감
@@ -67,7 +67,7 @@ export function makeCombo(advId, adjId, nounId) {
 }
 
 // 부사와 형용사가 말이 되나
-export const fits = (adv, adj) => !adv.only || adv.only === adj.kind;
+export const fits = (adv, adj) => (!adv.only || adv.only === adj.kind) && !adj.not?.includes(adv.id);
 
 export function allCombos() {
   const out = [];

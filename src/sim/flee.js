@@ -43,7 +43,7 @@ export class Flee {
   step(dt) {
     const g = this.g, cg = g.cargo; if (!this.on || g.phase !== 'carry') { this.k = 0; this.mode = 'calm'; return; }
     const c = cg.root.body.worldCom(), s = cg.s, H = g.players.filter((p) => p.grips); this.t += dt; this.look -= dt;
-    { const dn = { x: c.x, y: c.y - 6, z: c.z }; let y = c.y; for (const [h] of cg.colOwner) { const pr = g.world.getCollider(h)?.projectPoint(dn, true); if (pr) y = Math.min(y, pr.point.y); } cg.bottom = y; }
+    cg.bottom = cg.bottomY();
     const pad = Math.hypot(c.x - g.pad.x, c.z - g.pad.z) < 1.9 || g.padT > 0 || !!g.ride?.on(c.x, cg.bottom, c.z, 0.7); // 흔들리는 탈것 위에서는 무서워서 얼어붙는다
     if (H.length) this._held(H, c, s, pad, dt); else this._free(c, s, pad, dt);
     const to = this.mode === 'run' || this.mode === 'dash' ? 1 : 0; this.k += (to - this.k) * (1 - Math.exp(-dt * (to ? 9 : this.stuck || pad ? 16 : 5)));

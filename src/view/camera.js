@@ -110,7 +110,7 @@ export class CameraRig {
       let D = clamp((star.length > 1 ? 3.4 + sep * 1.5 : 3.7 + Math.max(0, sep - 1.4) * 0.75 + Math.abs(dy) * 0.8) + tall * 1.4, 3.4, 8) - 0.35 * sst(0, 1.6, t); if (!tall) D = Math.max(D, Math.abs(side) * 1.8); D = Math.min(D, Math.max(2.8, (sc.free ?? 9) * 0.92)); F = 40 + tall * 14;
       // 영수증이 올라오면 범인은 그 옆으로 비켜선다. 찌르는 손가락은 영수증 뒤에서 튀어나온다
       const k = wide ? sst(0.05, 0.55, o.phaseT ?? 0) * (o.paper ? 1 : 0) : 0; if (star.length > 1) D += (clamp(sep * 3.1, 3.0, D) - D) * k;
-      const W = 2 * Math.tan(F * Math.PI / 360) * D * o.aspect; let off = star.length > 1 ? 0 : (side >= 0 ? 1 : -1) * W * (0.255 * k + clamp(Math.abs(side) / W - 0.38, ex.length ? 0.03 : 0, 0.13) * (1 - k));
+      const W = 2 * Math.tan(F * Math.PI / 360) * D * o.aspect; let off = star.length > 1 ? 0 : (sc.side || (side >= 0 ? 1 : -1)) * W * (0.255 * k + clamp(Math.abs(side) / W - 0.38, ex.length ? 0.03 : 0, 0.13) * (1 - k));
       if (tall) { // 세로로 긴 화면: 두 사람의 양 끝이 폭에 꼭 들어오게 물러서고, 모자라면 화각을 넓힌다
         const X = [...ex, ...star].map((p) => (p.pos.x - M.x) * rx + (p.pos.z - M.z) * rz), lo = Math.min(...X), hi = Math.max(...X), need = hi - lo + 1.6; off = (lo + hi) / 2;
         D = clamp(need / (2 * Math.tan(27 * Math.PI / 180) * o.aspect), 4.2, Math.max(2.8, Math.min(7, (sc.free ?? 9) * 0.92))) - 0.35 * sst(0, 1.6, t); F = clamp(Math.atan(need / (2 * D * o.aspect)) * 114.6, 50, 84);

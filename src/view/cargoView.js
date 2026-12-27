@@ -39,20 +39,20 @@ export class CargoView {
     this.eyeMat = cargoMaterial({ eye: true }); this.eyeMat.userData.u.uDef = this.u.uDef; this.eyeMat.uniforms.uDef = this.u.uDef; this.eyeMat.uniforms.uDefO = this.u.uDefO; this.eyeMat.uniforms.uOff = this.u.uOff;
     this.eyes = sh.eyes.map((e) => { const m = new T.Mesh(e.geo, this.eyeMat); m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.e = e; this.group.add(m); return m; });
     const k = clamp((combo.s - 0.5) / 2, 0, 1), a = combo.adj.id, u = this.u; this.k = k;
-    sh.geo.boundingBox || sh.geo.computeBoundingBox(); u.uBox.value.set(sh.geo.boundingBox.min.y, sh.geo.boundingBox.max.y);
-    if (a === 'slippery') u.uWet.value = 0.62 + 0.38 * k; if (a === 'floaty') u.uPuff.value = 0.5 + 0.7 * k; if (a === 'heavy') u.uIron.value = 0.90 + 0.10 * k; if (a === 'fragile') u.uFrag.value = 0.6 + 0.4 * k; if (a === 'bouncy') u.uJel.value = 0.62 + 0.38 * k; if (a === 'sticky') u.uGoo.value = 0.3 + 0.7 * k; if (a === 'spinning' && (sh.glass || combo.noun.id === 'cake')) u.uSpin.value = 1; if (a === 'hot') u.uEmber.value = this.ember = 0.46 + 0.54 * k + (sh.glass ? 0.22 : 0); /* 유리잔은 몸이 위에 몰려 있어서 더 위까지 달군다 */
+    if (!sh.geo.boundingBox) sh.geo.computeBoundingBox();
+    if (a === 'slippery') u.uGloss.value = 0.7 + 0.3 * k; // 물기 어린 윤기. 형용사가 겉에 남기는 것은 이것뿐이다
     this.n = body.parts.length; this.prev = []; this.cur = []; for (let i = 0; i < this.n; i++) { this.prev.push({ p: V(), q: new T.Quaternion() }); this.cur.push({ p: V(), q: new T.Quaternion() }); }
-    this.pa = [0, 0]; this.ca = [0, 0]; this.jig = 0; this.jigV = 0; this.jd = V(0, 1, 0); this.sq = 0; this.psq = 0; this.pjig = 0; this.crack = 0; this.crackT = 0; this.flash = 0; this.body = body; this.fresh = true; this.rip = 0;
-    this.scars = new Scars(sh, this.u); this.wave = 0; this.sag = 0; this.lean = this.leanY = 0; this.shiver = { p: V(), pp: V() }; u.uRipF.value.set(sh.face.x, sh.face.y, sh.face.z, sh.eyes.length ? sh.faceR : 0);
+    this.pa = [0, 0]; this.ca = [0, 0]; this.jig = 0; this.jigV = 0; this.jd = V(0, 1, 0); this.pjig = 0; this.crack = 0; this.crackT = 0; this.flash = 0; this.body = body; this.fresh = true;
+    this.scars = new Scars(sh, this.u); this.sag = 0; this.pull = V(); this.lean = this.leanY = 0; this.shiver = { p: V(), pp: V() };
     this.trait = makeTrait(this, combo); this.casters.push(...this.trait.casters); scene.add(this.group);
   }
-  kick(v, dir) { this.jigV -= v; if (dir) this.jd.set(dir.x, dir.y, dir.z).normalize(); this.rip = Math.min(0.05, this.rip + v * 0.004); }
+  kick(v, dir) { this.jigV -= v; if (dir) this.jd.set(dir.x, dir.y, dir.z).normalize(); }
   setHp(hp, pos, dmg = 0) { this.crackT = crackOf(hp); if (pos) { this.u.uFlashP.value.copy(pos); this.flash = 1; this.scars.hit(pos, dmg, this.M); } }
   tick(body, dt) {
     body.parts.forEach((p, i) => { const a = this.prev[i], b = this.cur[i], t = p.body.translation(), r = p.body.rotation(); if (this.fresh) { a.p.set(t.x, t.y, t.z); a.q.set(r.x, r.y, r.z, r.w); } else { a.p.copy(b.p); a.q.copy(b.q); } b.p.set(t.x, t.y, t.z); b.q.set(r.x, r.y, r.z, r.w); });
-    this.pa = this.ca; this.ca = body.doors.map((d) => d.side * d.a); if (this.fresh) this.pa = this.ca; this.fresh = false; this.psq = this.sq; this.sq = body.squash; this.pjig = this.jig;
-    const bouncy = this.combo.adj.id === 'bouncy', w = bouncy ? 15 - 3 * this.k : 27, z = bouncy ? 0.09 : 0.24; this.jigV += (-w * w * this.jig - 2 * z * w * this.jigV) * dt; this.jig = clamp(this.jig + this.jigV * dt, -0.3, 0.3); this.rip *= bouncy ? 0.975 : 0.9;
-    this.crack += (this.crackT - this.crack) * 0.35; this.flash *= 0.9; this.t = (this.t || 0) + dt;
+    this.pa = this.ca; this.ca = body.doors.map((d) => d.side * d.a); if (this.fresh) this.pa = this.ca; this.fresh = false; this.pjig = this.jig;
+    const w = 27, z = 0.24; this.jigV += (-w * w * this.jig - 2 * z * w * this.jigV) * dt; this.jig = this.soft ? 0 : clamp(this.jig + this.jigV * dt, -0.3, 0.3); // 탱글거리는 것은 제 젤리 용수철로만 움직인다 (traits.js)
+    this.crack += (this.crackT - this.crack) * 0.35; this.flash *= 0.9;
   }
   // 쉬는 자세의 한 점이 규칙이 도는 지금 어디에 있나
   at(p, bone, out) { const c = this.cur[bone] || this.cur[0]; return out.copy(p).applyMatrix4(_m.copy(this.shape.bones[bone] || this.shape.bones[0]).invert()).applyMatrix4(_m2.compose(c.p, c.q, ONE)); }
@@ -69,9 +69,9 @@ export class CargoView {
     if (this.shape.bones.length === 1) this.mesh.matrix.copy(M[0]); this.mesh.matrixWorldNeedsUpdate = true;
     this.doors.forEach((m, i) => { const h = [0.76, -0.76][i], a = this.pa[i] + (this.ca[i] - this.pa[i]) * al; m.matrix.copy(M[0]).multiply(_m.makeTranslation(h, 0, 0.35)).multiply(_m2.makeRotationY(a)).multiply(_m.makeTranslation(-h, 0, -0.35)); m.matrixWorldNeedsUpdate = true; });
     for (const m of this.eyes) { const e = m.userData.e; m.matrix.copy(M[e.bone]).multiply(_m.compose(_v.set(...e.at), _q.identity(), this.lid(e))); { const u = this.u, D = u.uBendD.value; if (D.w || u.uSwell.value) { const r = e.rest ||= V(...e.at).applyMatrix4(this.shape.bones[e.bone]), A = u.uBendA.value, a = r.x * A.x + r.y * A.y + r.z * A.z - A.w, k = a * a * D.w; m.matrix.premultiply(_m.makeTranslation(D.x * k, D.y * k, D.z * k)); if (u.uSwell.value) { _v.setFromMatrixPosition(m.matrix); const o = _s.copy(_v).sub(M[e.bone] ? _v2.setFromMatrixPosition(M[e.bone]) : _v).setY(0).normalize().multiplyScalar(u.uSwell.value); m.matrix.premultiply(_m.makeTranslation(o.x, o.y, o.z)); } } } m.matrixWorldNeedsUpdate = true; }
-    // 찌부/출렁: 월드에서 바닥을 기준으로 누르고 부피만큼 옆으로 퍼진다
-    const sq = this.psq + (this.sq - this.psq) * al, jg = this.pjig + (this.jig - this.pjig) * al, u = this.u; const up = _v.set(0, 1, 0).applyQuaternion(_q.copy(this.prev[0].q).slerp(this.cur[0].q, al)); const s1 = 1 - 0.2 * sq * (this.combo.adj.id === 'flopping' ? 0.35 : 1) - this.sag; const D = u.uDef.value.identity().elements; const ap = (n, s) => { const t = 1 / Math.sqrt(s), k = s - t, A = [t + k * n.x * n.x, k * n.x * n.y, k * n.x * n.z, k * n.y * n.x, t + k * n.y * n.y, k * n.y * n.z, k * n.z * n.x, k * n.z * n.y, t + k * n.z * n.z]; const B = D.slice(); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) D[c * 3 + r] = A[r] * B[c * 3] + A[3 + r] * B[c * 3 + 1] + A[6 + r] * B[c * 3 + 2]; }; ap(up, s1); ap(this.jd, 1 + clamp(jg, -0.28, 0.28));
-    u.uDefO.value.setFromMatrixPosition(M[0]); u.uCrack.value = this.crack; u.uFlash.value = this.flash; u.uRip.value = this.wave + this.rip * (this.combo.adj.id === 'bouncy' ? 1 : 0.15); u.uRipT.value = this.t || 0;
+    // 찌부: 누른 만큼 옆으로 퍼진다 (부피는 그대로)
+    const jg = this.pjig + (this.jig - this.pjig) * al, u = this.u; const up = _v.set(0, 1, 0).applyQuaternion(_q.copy(this.prev[0].q).slerp(this.cur[0].q, al)); const s1 = 1 - this.sag; const D = u.uDef.value.identity().elements; const ap = (n, s) => { const t = 1 / Math.sqrt(s), k = s - t, A = [t + k * n.x * n.x, k * n.x * n.y, k * n.x * n.z, k * n.y * n.x, t + k * n.y * n.y, k * n.y * n.z, k * n.z * n.x, k * n.z * n.y, t + k * n.z * n.z]; const B = D.slice(); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) D[c * 3 + r] = A[r] * B[c * 3] + A[3 + r] * B[c * 3 + 1] + A[6 + r] * B[c * 3 + 2]; }; ap(up, s1); ap(this.jd, 1 + clamp(jg, -0.28, 0.28)); if (this.shear) { const { x, y: z, z: sy } = this.shear, w = 1 / Math.sqrt(sy); D[0] = w; D[1] = D[2] = 0; D[3] = x; D[4] = sy; D[5] = z; D[6] = D[7] = 0; D[8] = w; }
+    u.uDefO.value.setFromMatrixPosition(M[0]); u.uCrack.value = this.crack; u.uFlash.value = this.flash; if (this.soft) u.uOff.value.copy(this.soft).add(this.pull); else u.uOff.value.copy(this.pull);
   }
   // 눈꺼풀 (0 뜸, 1 감음, 음수면 휘둥그레). 감으면 가로로 가느다란 줄이 된다
   lid(e) { _s.set(...(e.s || [1, 1, 1])); const k = this.lids || 0; if (!k) return _s; if (e.dot && k > 0.4) return _s.setScalar(0.001); return k < 0 ? _s.multiplyScalar(1 - k) : _s.set(_s.x, _s.y * (1 - 0.88 * k), _s.z); }
