@@ -338,7 +338,7 @@ export function cargoMaterial(o = {}) {
       vec3 N = normalize(vN), V = normalize(uEye - vP); bool backf = !gl_FrontFacing; if (backf) N = -N;
       bool inner = vM < -0.01; vec3 alb = vC * uTint; float f0 = 0.04; float rough = inner ? 0.7 : vM;
       if (!inner) paintKind(vO, vM, N, alb, rough);
-      if (uSpin > 0.0 && !inner) { float r = length(vO.xz), q = sin(atan(vO.z, vO.x) * 3.0 + vO.y * 3.6 - r * 5.0); alb = mix(alb, vec3(0.60, 0.045, 0.13), smoothstep(-0.10, 0.10, q) * 0.86 * uSpin * smoothstep(0.10, 0.16, vO.y)); }
+      if (uSpin > 0.0 && !inner) { float q = sin(atan(vO.z, vO.x) * 2.0 + vO.y * 3.2 - length(vO.xz) * 0.8); alb = mix(alb, mix(vec3(0.93, 0.80, 0.70), vec3(0.74, 0.05, 0.16), smoothstep(-0.05, 0.05, q)), uSpin * smoothstep(0.24, 0.34, dot(vC, vec3(0.3, 0.6, 0.1))) * smoothstep(0.10, 0.16, vO.y)); }
       vec2 goo = inner || backf ? vec2(0.0) : gooH(vO), suds = inner || backf ? vec2(0.0) : sudsH(vO);
 #ifdef FUR
       if (max(goo.x, suds.x) > 0.4 && fh > 0.25) discard; // 꿀과 거품이 털을 누른다
