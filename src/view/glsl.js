@@ -1,5 +1,6 @@
 // 모든 재질이 함께 쓰는 빛, 하늘, 그림자, 안개.
 import * as T from '../../vendor/three.module.js';
+import { SHOP_GLSL } from './shop.js';
 
 const SUN_DIR = new T.Vector3(-0.62, 0.66, -0.52).normalize();
 const vol0 = () => { const t = new T.Data3DTexture(new Uint8Array(4), 1, 1, 1); t.format = T.RGBAFormat; t.needsUpdate = true; return t; };
@@ -19,7 +20,7 @@ export const U = {
   uNoise: { value: null }, uGrad: { value: null },
   uShS: { value: null }, uShSM: { value: new T.Matrix4() }, uShSTexel: { value: 1 / 4096 },
   uShD: { value: null }, uShDM: { value: new T.Matrix4() }, uShDTexel: { value: 1 / 1024 },
-  uEye: { value: new T.Vector3() }, uFocus: { value: new T.Vector3() }, uCut: { value: 0 }, uGateCut: { value: 0 }, uGateBox: { value: new T.Vector4(9, 10.02, -31.65, 3.3) },
+  uEye: { value: new T.Vector3() }, uFocus: { value: new T.Vector3() }, uCut: { value: 0 }, uGateCut: { value: 0 }, uGateBox: { value: new T.Vector4(9, 10.02, -31.65, 3.3) }, uShopCut: { value: 99 }, uShopDoor: { value: 15 }, // 창고 앞벽과 문틀이 남아 있는 높이 (99 = 다 서 있음)
   uIndoor: { value: 0 }, // 창고 불: 1 = 켜짐
   uSplash: { value: [new T.Vector4(0, 0, 99, 0), new T.Vector4(0, 0, 99, 0), new T.Vector4(0, 0, 99, 0)] }, uGold: { value: 0 }, uSpot: { value: new T.Vector3(0, 12, 6.2) }, // 희귀 조합: 어두운 창고에 금빛 조명 하나
   uRes: { value: new T.Vector2(1, 1) }, uPz: { value: 2 },
@@ -30,7 +31,7 @@ export const U = {
 
 export const COMMON = /* glsl */`
 #define PI 3.14159265
-uniform float uTime, uSkyMip, uShSTexel, uShDTexel, uCut, uIndoor, uGold, uGateCut; uniform vec4 uGateBox;
+uniform float uTime, uSkyMip, uShSTexel, uShDTexel, uCut, uIndoor, uGold, uGateCut, uShopCut, uShopDoor; uniform vec4 uGateBox;
 uniform vec3 uSpot;
 vec3 goldAt(vec3 p) { float d = length(p.xz - uSpot.xz), h = clamp((p.y - 12.0) / 7.0, 0.0, 1.0); return vec3(0.17, 0.155, 0.26) + vec3(3.5, 2.35, 0.78) * smoothstep(2.7 - 1.5 * h, 0.9 - 0.6 * h, d) + vec3(0.42, 0.24, 0.05) * smoothstep(9.0, 2.0, d); }
 uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uFogCol, uEye, uFocus;
@@ -54,6 +55,8 @@ vec3 skyRefl(vec3 d, float rough){
 }
 
 const vec2 PD[8] = vec2[8](vec2(-0.7071,0.7071), vec2(0.0,-0.875), vec2(0.5303,0.5303), vec2(-0.625,0.0), vec2(0.3536,-0.3536), vec2(0.0,0.375), vec2(-0.1768,-0.1768), vec2(0.125,0.0));
+// 문을 나설 때 내려간 창고 앞벽·간판·천장인가 (view/shop.js)
+${SHOP_GLSL}
 float insideWh(vec3 p){ return smoothstep(-0.2, 0.4, p.z) * step(p.z, 15.3) * step(abs(p.x), 6.8) * step(11.5, p.y) * step(p.y, 19.6); }
 // 창고 왼쪽 벽 창문 셋으로 들어오는 볕: 벽에 진짜 구멍을 뚫는 대신 햇살이 창틀 안을 지나는지 셈한다
 float winSun(vec3 p){ if (p.z < 0.3 || p.z > 15.2 || p.x < -6.45 || p.x > 6.6 || p.y > 17.4 || p.y < 11.5) return 0.0; float t = (-6.5 - p.x) / uSunDir.x; float y = p.y + uSunDir.y * t - 16.4, z = p.z + uSunDir.z * t, e = 0.018 + t * 0.006; float zc = z < 5.4 ? z - 3.2 : z < 9.8 ? z - 7.6 : z - 12.0; float w = smoothstep(1.08 + e, 1.08 - e, abs(zc)) * smoothstep(0.03 - e, 0.03 + e, abs(zc)) * smoothstep(0.68 + e, 0.68 - e, abs(y)); return w * mix(0.12, 0.85, uIndoor) * (1.0 - uGold); }
@@ -106,6 +109,7 @@ vec3 fogged(vec3 c, vec3 wp){
 export const CUTAWAY = /* glsl */`
 void cutaway(vec3 wp, vec2 px){
   if (uMirPass > 0.5 && wp.y < uMirY + 0.03) discard;
+  if (shopCut(wp)) discard;
   float bayer = fract(52.9829189 * fract(dot(floor(px), vec2(0.06711056, 0.00583715))));
   if (uGateCut > 0.0 && wp.y > uGateBox.y && abs(wp.x - uGateBox.x) < 1.7 && abs(wp.z - uGateBox.z) < uGateBox.w && uGateCut > bayer * 0.98 + 0.01) discard;
   if (uCut < 0.01) return;

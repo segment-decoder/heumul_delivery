@@ -1,6 +1,6 @@
 // 소리 담당. 파일은 전부 assets/sound/이름.mp3 이고, 같은 이름으로 덮어쓰면 그대로 바뀐다.
 // (예: 진짜 비명을 녹음하면 scream0.mp3 = 1번 사람, scream1.mp3 = 2번 사람)
-const one = ['jump', 'land', 'grab', 'splat', 'stretch', 'pop', 'slap', 'hit_porc', 'hit_soft', 'hit_metal', 'hit_wet', 'hit_glass', 'crack', 'shatter', 'boing', 'flop', 'flopwind', 'creak', 'doorslam', 'gatewarn', 'gateslam', 'splash', 'lever', 'reeltick', 'lightsout', 'gold', 'print', 'tear', 'seal', 'doorbell', 'fanfare', 'dooropen', 'respawn', 'ui', 'bonk', 'birds', 'sea', 'music', 'music_snow', 'music_neon', 'music_canyon', 'amb_snow', 'amb_neon', 'amb_canyon', 'hawk', 'gustwarn', 'gust', 'snowball', 'scooter', 'horn', 'whoosh', 'swinghit', 'stompwarn', 'stomp', 'sandwarn', 'sand', 'crackle', 'crumble', 'stoneback', 'spun', 'bell', 'ride', 'clunk', 'flat', 'unflat', 'rescue'];
+const one = ['putdown', 'jump', 'land', 'grab', 'splat', 'stretch', 'pop', 'slap', 'hit_porc', 'hit_soft', 'hit_metal', 'hit_wet', 'hit_glass', 'crack', 'shatter', 'boing', 'flop', 'flopwind', 'creak', 'doorslam', 'gatewarn', 'gateslam', 'splash', 'lever', 'reeltick', 'lightsout', 'gold', 'print', 'tear', 'seal', 'doorbell', 'fanfare', 'dooropen', 'respawn', 'ui', 'bonk', 'birds', 'sea', 'music', 'music_snow', 'music_neon', 'music_canyon', 'amb_snow', 'amb_neon', 'amb_canyon', 'hawk', 'gustwarn', 'gust', 'snowball', 'scooter', 'horn', 'whoosh', 'swinghit', 'stompwarn', 'stomp', 'sandwarn', 'sand', 'crackle', 'crumble', 'stoneback', 'spun', 'bell', 'ride', 'clunk', 'flat', 'unflat', 'rescue', 'bubble'];
 const many = { step: 4, shard: 4, reel: 3, stamp: 3, pad: 3, gasp: 2, scream: 2, oof: 2, strain: 2, yay: 2 };
 const words = ['slightly', 'quite', 'vigorously', 'very', 'crazy', 'fragile', 'slippery', 'flopping', 'floaty', 'heavy', 'bouncy', 'giraffe', 'cake', 'sloth', 'fridge', 'fish', 'glass'];
 export const SOUND_NAMES = [...one, ...Object.entries(many).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => k + i)), ...words.map((w) => 'say_' + w)];
@@ -67,7 +67,9 @@ export class Sound {
       case 'land': if (e.v > 1.2) S.shot('land', { g: cl(e.v * 0.075, 0.08, 0.6) * a.k, r: R(0.92, 1.08), p: a.p }); break;
       case 'getup': S.shot('jump', { g: 0.2 * a.k, r: 1.25, p: a.p }); break;
       case 'grab': S.shot('grab', { g: 0.5 * a.k, r: R(0.94, 1.08), p: a.p }); break;
-      case 'release': if (e.why === 'slip') { S.shot('pop', { g: 0.95, p: a.p }); S.shot('slap', { g: 0.75, d: 0.17, p: a.p }); vo('oof', e.p, { d: 0.2 }); } else if (e.why !== 'end') S.shot('grab', { g: 0.2 * a.k, r: 0.72, p: a.p }); break;
+      case 'release': if (e.why === 'slip') { S.shot('pop', { g: 0.95, p: a.p }); S.shot('slap', { g: 0.75, d: 0.17, p: a.p }); vo('oof', e.p, { d: 0.2 }); } else if (e.why !== 'end' && e.why !== 'put') S.shot('grab', { g: 0.2 * a.k, r: 0.72, p: a.p }); break;
+      case 'moor': S.shot('grab', { g: 0.5 * a.k, r: 0.7, p: a.p }); S.shot('putdown', { g: 0.5 * a.k, r: 0.9, d: 0.12, p: a.p }); break; // 줄이 매트에 걸렸다
+      case 'put': S.shot('putdown', { g: 0.6 * a.k, r: { glass: 1.25, cake: 1.1, fridge: 0.82, giraffe: 0.92 }[g.combo?.noun.id] || 1, p: a.p }); break; // 살살 내려놓았다
       case 'hit': { const id = g.combo?.noun.id, k = cl((e.v - 0.5) / 7), n = HIT[id]; if (e.v > 0.8 && n && S.gate('hit', 0.07)) S.shot(n, { g: (0.12 + 0.8 * k) * a.k, r: R(0.93, 1.07) * (1.12 - 0.22 * k), p: a.p }); break; }
       case 'crack': S.shot('crack', { g: cl(0.5 + e.dmg * 0.014, 0.5, 0.95), r: R(0.94, 1.05), p: a.p }); if (S.gate('gasp', 1.1)) g.players.forEach((q, i) => S.shot('gasp' + (q.idx % 2), { g: 0.5, d: 0.09 + i * 0.045, r: R(0.96, 1.06), v: true })); break;
       case 'bounce': if (S.gate('bo', 0.12)) S.shot('boing', { g: cl(0.25 + e.v * 0.07, 0.25, 0.8) * a.k, r: cl(1.35 - e.v * 0.06, 0.75, 1.3) * R(0.95, 1.05), p: a.p }); break;
@@ -79,14 +81,24 @@ export class Sound {
       case 'gateOpen': S.shot('creak', { g: 0.3 * S.near(e, g), r: 0.8 }); break;
       case 'gateShut': S.shot('gateslam', { g: 0.45 * S.near(e, g) }); break;
       case 'gateHit': S.shot('gateslam', { g: 0.8, r: 1.1 }); break;
+      case 'hole': S.shot('creak', { g: 0.55 * a.k, r: 1.35, p: a.p }); S.shot('strain' + (e.p % 2), { g: 0.5, d: 0.34, r: R(1.1, 1.2), p: a.p, v: true }); vo('gasp', e.p, { g: 0.6 }); break;
+      case 'holeSlip': S.shot('stretch', { g: 0.5 * a.k, r: 0.9 + e.n * 0.22, p: a.p }); S.shot('strain' + (e.p % 2), { g: 0.42, r: 1.05 + e.n * 0.14, p: a.p, v: true }); break;
+      // 혼자 들다 힘이 빠진다: 갈수록 높고 잦게 낑낑, 놓치면 헉헉
+      case 'strain': S.shot('strain' + (e.p % 2), { g: 0.26 + 0.2 * e.k, r: (0.92 + 0.3 * e.k) * R(0.97, 1.03), p: a.p, v: true }); break;
+      case 'tired': for (let i = 0; i < 2; i++) S.shot('gasp' + (e.p % 2), { g: 0.34 - i * 0.08, r: 0.74, d: 0.5 + i * 0.42, p: a.p, v: true }); break;
+      case 'relief': S.shot('yay' + (e.p % 2), { g: 0.4, r: 1.12, p: a.p, v: true }); break;
       case 'heave': if (S.gate('hv' + e.p, 0.7)) S.shot('strain' + (e.p % 2), { g: 0.34, r: R(1.05, 1.2), v: true }); break;
       case 'bonk': case 'doorHit': S.shot('bonk', { g: 0.75, p: a.p }); S.shot('splat', { g: 0.45, d: 0.12, p: a.p }); vo('oof', e.p, { d: 0.02 }); break;
       case 'leave': S.shot('splat', { g: 0.4, p: a.p }); break;
       case 'playerFall': S.last['vo' + e.p] = -9; vo('scream', e.p, { g: 0.62 }); if (e.water) S.shot('splash', { g: 0.5, r: 1.2, d: 1.05 }); else S.shot('splat', { g: 0.6, d: 0.7 }); break;
       case 'respawn': S.shot('respawn', { g: 0.45 }); break;
+      case 'bubble': S.shot('bubble', { g: 0.7, r: R(0.95, 1.08) }); break;
+      case 'bubblePop': S.shot('pop', { g: 0.75, r: R(1.05, 1.2) }); break;
       case 'pad': S.shot('pad0', { g: 0.6 }); break;
       case 'padTick': S.shot('pad' + e.k, { g: 0.6 }); break;
       case 'fail': S.scene(e.kind); if (e.kind === 'fall') g.players.forEach((q, i) => S.shot('scream' + (q.idx % 2), { g: 0.8, d: i * 0.07, r: R(0.98, 1.02), v: true })); if (e.kind === 'ascend') { g.players.forEach((q, i) => S.shot('scream' + (q.idx % 2), { g: 0.5, d: i * 0.09, r: 1.12, v: true })); S.shot('birds', { g: 0.8, d: 1.3 }); } if (e.kind === 'giveup') g.players.forEach((q, i) => S.shot('oof' + (q.idx % 2), { g: 0.6, r: 0.8, d: i * 0.12, v: true })); break;
+      case 'surface': S.shot(e.wet ? 'splash' : 'splat', { g: 0.32, r: 1.5, d: e.p * 0.06, p: a.p }); break;
+      case 'poke': if (e.n < 3) { S.shot('pop', { g: 0.32 - e.n * 0.05, r: 1.5 + e.n * 0.12, p: a.p }); if (e.n === 1) S.shot('oof' + (e.p % 2), { g: 0.34, r: 1.22, d: 0.03, p: a.p, v: true }); } break;
       case 'shatter': S.shot('shatter', { g: 1 }); S.shot('birds', { g: 0.9, d: 1.35, v: true }); break;
       case 'splash': S.shot('splash', { g: 1 }); S.shot('birds', { g: 0.8, d: 2.1, v: true }); break;
       case 'success': S.scene('success'); S.shot('pad2', { g: 0.7 }); S.shot('dooropen', { g: 0.8, d: 0.05 }); S.shot('doorbell', { g: 0.75, d: 0.12 }); g.players.forEach((q, i) => S.shot('yay' + (q.idx % 2), { g: 0.5, d: 0.45 + i * 0.06, v: true })); S.shot('fanfare', { g: 0.8, d: 0.72 });  break;

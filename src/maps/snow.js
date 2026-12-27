@@ -22,7 +22,7 @@ export function terrain(x, z) {
   return h;
 }
 export function terrainCut(x, z) {
-  const o = presser(terrain(x, z), x, z), p = o.press; p(-7, 7, 0, 15.6, 12); p(-5, 4.8, -5.5, 0, 12); const I = L.ice; for (let i = 0; i < 8; i++) { const z1 = I.z1 - i * 15 / 8, y = I.y1 - (i + 1) * 4.2 / 8; p(-3, 3, z1 - 15 / 8, z1, y); }
+  const o = presser(terrain(x, z), x, z), p = o.press; p(-8.4, 8.4, 0, 16.8, 12); /* 벽보다 격자 한 칸 넘게 넓혀 깎는다: 딱 맞추면 벽 밖 눈 더미의 비탈이 벽 속까지 이어져, 안에서 벽에 스치기만 해도 추락이 된다 */ p(-5, 4.8, -5.5, 0, 12); const I = L.ice; for (let i = 0; i < 8; i++) { const z1 = I.z1 - i * 15 / 8, y = I.y1 - (i + 1) * 4.2 / 8; p(-3, 3, z1 - 15 / 8, z1, y); }
   p(-3.6, 5.6, -28.8, -20.5, 7.8); for (let i = 0; i < 4; i++) p(5.5 + i * 4, 9.5 + i * 4, Z - 2.6, Z + 2.6, 7.8 + i * 0.2); p(21.5, 40, Z - 1.5, Z + 1.5, 8.6, 0.7); p(40, 44, Z - 2.8, Z + 2.8, 8.6); p(62, 76, Z - 4.4, Z + 4.4, 12.6);
   // 서쪽 낭떠러지(얼음 비탈 왼쪽), 눈길과 능선의 북쪽, 능선 남쪽
   const drop = (d, y, e) => { const t = sm(0, 0.7, d) * (1 - sm(10, 24, d)) * Math.min(1, Math.max(0, e)); o.h = o.h * (1 - t) + Math.min(o.h, y) * t; };
@@ -30,6 +30,11 @@ export function terrainCut(x, z) {
   // 눈덩이 홈
   if (x > 5 && x < 22 && z > Z + 2.3 && z < Z + 20) for (const lx of L.road.lanes) { const d = Math.abs(x - lx); if (d < 1.9) { const y = chuteY(z - Z); o.h += (y - 0.05 - o.h) * (1 - sm(0.9, 1.9, d)); } }
   return o.h;
+}
+// 닿으면 추락인 산비탈(충돌체)의 높이. 그물 한 칸이 1m라, 벽 밖의 높은 눈 더미가 창고 안쪽 바닥까지 비스듬히 이어진다. 창고 앞벽과 문 옆 둑 밑은 바닥보다 낮춘다
+export function offCut(x, z) {
+  const h = terrainCut(x, z), shop = Math.abs(x) < 9.6 && z > -0.5 && z < 17.6, door = x > -5.4 && x < 5.4 && z > -6 && z < 0;
+  return shop || door ? Math.min(h, 11.5) : h;
 }
 // 눈덩이 길의 높이: v = 길 가운데에서 언덕 쪽으로 간 거리
 export const CHUTE = [[17, 15.6], [12, 13.4], [7, 10.9], [3.6, 8.9], [2.3, 8.25], [-2.3, 8.25], [-3.4, 7.6], [-5, 5.4], [-7, 1.0], [-8, -3]];
@@ -52,7 +57,7 @@ export default {
   raw: [[0, 12, 11], [0, 12, 0], [0, 12, -5.5], [0, 7.8, -20.5], [0, 7.8, Z], [5.5, 7.8, Z], [21.5, 8.6, Z], [40, 8.6, Z], [44, 8.6, Z], [46.05, 8.6, Z], [59.95, 12.6, Z], [64, 12.6, Z], [67, 12.6, Z]],
   cuts: [[0, -4.2], [3.6, Z], [20.4, Z], [40.6, Z]],
   respawn: [{ x: 0, y: 12, z: 6, yaw: Math.PI }, { x: 0, y: 12, z: -3.2, yaw: Math.PI }, { x: 1.2, y: 7.8, z: Z, yaw: W }, { x: 20.6, y: 8.62, z: Z, yaw: W }, { x: 41.4, y: 8.6, z: Z, yaw: W }],
-  pad: L.pad, house: { x: 69.6, y: 12.6, z: Z }, title: { x0: 45.6, x1: 61.5, y: 8.6, z: Z, end: 63.2, rise: 0.29, far: 1.5 }, face: [1, 0], terrain, terrainCut, solids, box: [-40, 100, -80, 30, 124], demo: { x: 46.0, y: 8.6, z: Z, fall: 1.2 }, water: () => null, killY: -12, dry: 'snow',
+  pad: L.pad, house: { x: 69.6, y: 12.6, z: Z }, title: { x0: 45.6, x1: 61.5, y: 8.6, z: Z, end: 63.2, rise: 0.29, far: 1.5 }, face: [1, 0], terrain, terrainCut, offCut, solids, box: [-40, 100, -80, 30, 124], demo: { x: 46.0, y: 8.6, z: Z, fall: 1.2 }, water: () => null, killY: -12, dry: 'snow',
   rails: [[-2.56, -16.2, -2.56, -12.2, 9.0, 10.12], [5.5, Z - 2.36, 21.5, Z - 2.36, 7.8, 8.6], [21.5, Z - 1.46, 40, Z - 1.46, 8.6, 8.6], [21.5, Z + 1.46, 40, Z + 1.46, 8.6, 8.6]],
   hazards: (g) => {
     const n = g.diff.id, r = L.road, q = L.ridge; g.wind = new Wind(g, { ax: 'x', ox: q.x0, oz: Z, len: q.x1 - q.x0, hw: q.hw, y: q.y, dir: 1, acc: [12, 16, 20, 23][n], on: [1.5, 1.8, 2.0, 2.1][n], off: [4.8, 3.9, 3.3, 3.1][n], warn: 1.1, phase: 0, shelters: q.rocks.map((x) => ({ u: x - q.x0, w: 2.0 })) });
