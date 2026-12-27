@@ -30,6 +30,7 @@ export class Wind extends Haz {
     for (const p of g.players) if (p.state !== 'gone' && inz(p.pos.x, p.pos.y, p.pos.z)) { p.body.applyImpulse({ x: R[0] * a * 50 * dt, y: 0, z: R[1] * a * 50 * dt }, true); if (b.k > 0.3) g.cause.hit(p.idx, 'wind', R[0] * c.dir, R[1] * c.dir); }
     const cg = g.cargo; if (cg && g.phase === 'carry') { const q = cg.root.body.worldCom(), w = 0.62 * heft(g) * (cg.adj === 'slippery' || cg.adj === 'flopping' || cg.adj === 'spinning' ? 1 - 0.22 * Math.min(1.6, cg.s) : 1); /* 미끄럽거나 팔딱이거나 도는 물건은 이미 버거우니 바람을 덜 탄다 */ if (inz(q.x, q.y, q.z)) { if (b.k > 0.3) g.cause.hit('cargo', 'wind', R[0] * c.dir, R[1] * c.dir); for (const p of cg.parts) p.body.applyImpulse({ x: R[0] * a * w * p.m * dt, y: 0, z: R[1] * a * w * p.m * dt }, true); } }
   }
+  push(q) { const c = this.c, [u, v] = this.F.uv(q.x, q.z); if (u < 0 || u > c.len || Math.abs(v) > c.hw + 1.2 || q.y < c.y - 0.5 || q.y > c.y + 5 || this.cover(q.x, q.z)) return null; const k = 0.075 * c.acc * this.k * c.dir; return { x: this.F.r[0] * k, z: this.F.r[1] * k }; } // 들고 있는 물건이 바람에 휘청하는 만큼
   gates() { const c = this.c, L = [0, ...c.shelters.map((s) => s.u), c.len]; return L.slice(0, -1).map((u, i) => ({ s0: this.sOf(u + (i ? c.shelters[i - 1].w - 0.4 : 0)), s1: this.sOf(L[i + 1] - (i === L.length - 2 ? 0 : c.shelters[i].w - 0.5)), group: true, slack: 0.3, pad: 0.2 /* 바위 뒤는 좁아도 안전하다 */, ok: (t0, t1) => calm(c, this.g.now, this.g.now + t1) })); }
 }
 
@@ -170,7 +171,9 @@ export class Crumble extends Haz {
       it.body.setNextKinematicTranslation({ x: it.x, y: it.y - 0.3, z: it.z });
     }
   }
-  gates() { return [{ s0: this.sOf(-0.2), s1: this.sOf(this.c.n * this.c.w), group: true, rush: true, slack: 0.4, ok: () => this.items.every((i) => i.st === 'ok') }]; }
+  gates() { // 단단한 돌과 돌 사이가 한 구간
+    if (this._gt) return this._gt; const G = [], c = this.c; for (let i = 0; i < c.n; i++) { if (this.items[i].solid) continue; let j = i; while (j + 1 < c.n && !this.items[j + 1].solid) j++; const run = this.items.slice(i, j + 1); G.push({ s0: this.sOf(i * c.w), s1: this.sOf((j + 1) * c.w), group: true, rush: true, slack: 0.4, ok: () => run.every((q) => q.st === 'ok') }); i = j; } return (this._gt = G);
+  }
 }
 
 // 타고 가는 것: 곤돌라, 경사 승강기. 물건과 사람이 다 타면 종을 치고 떠난다. 한쪽에 몰리면 기운다.

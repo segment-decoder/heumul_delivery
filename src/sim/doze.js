@@ -39,10 +39,9 @@ export class Doze {
   step(dt) {
     const g = this.g, cg = g.cargo, s = cg.s, H = g.players.filter((p) => p.grips), c = cg.root.body.worldCom(); this.t += dt;
     if (g.phase !== 'carry') { this.k *= Math.exp(-dt * 6); this.weigh(cg); return; }
-    const bed = !H.length && (Math.hypot(c.x - g.pad.x, c.z - g.pad.z) < 1.9 || g.padT > 0), put = H.some((p) => p.lower !== null), hit = this.shaken(H); this.bed = bed;
+    const bed = !H.length && (Math.hypot(c.x - g.pad.x, c.z - g.pad.z) < 1.9 || g.padT > 0), hit = this.shaken(H); this.bed = bed;
     let to = 0, r = 9;
     if (bed) { this.mode = 'sleep'; this.t = 0; to = 1; r = 3; } // 다 왔으니 편히 잔다
-    else if (put) { this.mode = 'awake'; this.t = 0; this.wait = 0.6; }
     else if (this.mode === 'awake') { if (this.t > this.wait) { this.aim(H); this.set('nod'); } }
     else if (hit && this.k > 0.12) { this.wait = at(DOZE.awake, s) + DOZE.thanks; this.set('jolt', 'shake'); }
     else if (this.mode === 'nod') {
@@ -52,7 +51,7 @@ export class Doze {
     else if (this.t > DOZE.jolt) this.set('awake');
     if (this.mode === 'jolt') r = 22; this.k += (to - this.k) * (1 - Math.exp(-dt * r)); this.weigh(cg);
     if (H.length) for (const p of H) { // 기운 쪽으로 쏠린다
-      const v = g.flee.brace(p, this.dir.x, this.dir.z, p.grounded && !p.wedge && !p.inHole && p.lower === null ? at(DOZE.pull, s) * this.k * (H.length > 1 ? DOZE.duo : 1) : 0);
+      const v = g.flee.brace(p, this.dir.x, this.dir.z, p.grounded && !p.wedge && !p.inHole ? at(DOZE.pull, s) * this.k * (H.length > 1 ? DOZE.duo : 1) : 0);
       if (v > 0.1) g.cause.hit(p.idx, 'doze', this.dir.x, this.dir.z); p.swingX = this.dir.x * v; p.swingZ = this.dir.z * v;
     }
   }
@@ -60,7 +59,7 @@ export class Doze {
   // 제풀에 화들짝: 물건이 톡 튀어 오르고, 걷고 있던 손이 헐거워진다
   start(H) {
     const cg = this.g.cargo, v = at(DOZE.kick, cg.s) * (H.length ? 1 : 0.8); for (const q of cg.parts) q.body.applyImpulse({ x: 0, y: v * q.m, z: 0 }, true);
-    for (const p of H) p.shake('wake', DOZE.loose * cg.s * Math.min(1, Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / 2));
+    for (const p of H) p.power = Math.max(0, p.power - DOZE.loose * cg.s * Math.min(1, Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / 2));
   }
   reach(t) { if (this.on) t.y -= DOZE.drop * clamp(this.k, 0, 1); }
 }

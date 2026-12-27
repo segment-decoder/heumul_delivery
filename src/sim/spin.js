@@ -35,7 +35,7 @@ export class Spin {
     const g = this.g, on = this.on && g.phase === 'carry', k = 1 - Math.exp(-dt * SPIN.ease); this.edge = 0;
     for (const p of g.players) {
       let x = 0, z = 0; if (!on) { p.swingX = p.swingZ = 0; continue; }
-      if (p.grips && p.lower === null && p.grounded && !p.wedge && !p.inHole && !(g.padT > 0)) {
+      if (p.grips && p.grounded && !p.wedge && !p.inHole && !(g.padT > 0)) {
         const c = g.cargo.root.body.worldCom(), rx = p.pos.x - c.x, rz = p.pos.z - c.z, L = Math.hypot(rx, rz) || 1, ux = rz / L, uz = -rx / L, v = this.rate(SPIN.pull) * P.walk * p.speedK * (g.holders > 1 ? SPIN.duo : 1) * (1 - this.jam);
         const [near, far] = SPIN.toe, ok = this.foot(p, ux, uz, far), to = !this.foot(p, ux, uz, near) ? -v : ok ? v : 0; x = ux * to; z = uz * to; if (!ok || !this.foot(p, -ux, -uz, far) || !this.foot(p, rx / L, rz / L, far)) this.edge = 1; // 한 걸음 앞이 낭떠러지면 안 끌려가고, 발끝이 허공이면 안쪽으로 버틴다
       }
@@ -53,10 +53,10 @@ export class Spin {
   hold(dt) {
     this.w = this.orbit = 0; const g = this.g, H = g.players.filter((p) => p.grips); if (!this.on || !H.length) return;
     if (H.length > 1) { const [p, q] = H, x = q.pos.x - p.pos.x, z = q.pos.z - p.pos.z; this.orbit = (z * (q.vel.x - p.vel.x) - x * (q.vel.z - p.vel.z)) / Math.max(0.5, x * x + z * z); } // 둘이 마주 잡고 물건 둘레를 함께 도는 빠르기. 이것이 물건을 더 돌리지는 않는다
-    const cg = g.cargo, b = cg.root.body, r = b.rotation(), v = b.angvel(), I = cg.root.I, [turn, tmax, up, damp] = SPIN.gyro, put = H.some((p) => p.lower !== null);
-    this.w = put ? 0 : this.rate(SPIN.held); _q.set(r.x, r.y, r.z, r.w); _a.copy(UP).applyQuaternion(_q); const top = _a.y > 0.5; _b.copy(_a).cross(UP); // top: 서 있나 (누웠으면 누운 채로 돈다)
-    for (const p of H) { if (put) break; p.relQ.setFromAxisAngle(UP, -p.yaw).multiply(top ? _y.setFromAxisAngle(UP, yawOf(r)) : _q); this.slide(p, v.y - this.orbit, dt); }
-    if (this.rest > 0) { this.rest -= dt; if (this.rest <= 0 || v.y > this.w * 0.5) this.rest = this.jam = 0; } else { this.jam = clamp(this.jam + dt * (put || v.y > this.w * 0.25 ? -4 : 3), 0, 1); if (this.jam === 1) this.rest = SPIN.sulk; } const m = tmax * (1 - 0.8 * Math.max(this.jam, this.edge * SPIN.brink)); // 벽에 걸려 못 돌면 힘이 빠져 얌전해졌다가, 한숨 쉬고 다시 돌아 본다
+    const cg = g.cargo, b = cg.root.body, r = b.rotation(), v = b.angvel(), I = cg.root.I, [turn, tmax, up, damp] = SPIN.gyro;
+    this.w = this.rate(SPIN.held); _q.set(r.x, r.y, r.z, r.w); _a.copy(UP).applyQuaternion(_q); const top = _a.y > 0.5; _b.copy(_a).cross(UP); // top: 서 있나 (누웠으면 누운 채로 돈다)
+    for (const p of H) { p.relQ.setFromAxisAngle(UP, -p.yaw).multiply(top ? _y.setFromAxisAngle(UP, yawOf(r)) : _q); this.slide(p, v.y - this.orbit, dt); }
+    if (this.rest > 0) { this.rest -= dt; if (this.rest <= 0 || v.y > this.w * 0.5) this.rest = this.jam = 0; } else { this.jam = clamp(this.jam + dt * (v.y > this.w * 0.25 ? -4 : 3), 0, 1); if (this.jam === 1) this.rest = SPIN.sulk; } const m = tmax * (1 - 0.8 * Math.max(this.jam, this.edge * SPIN.brink)); // 벽에 걸려 못 돌면 힘이 빠져 얌전해졌다가, 한숨 쉬고 다시 돌아 본다
     b.applyTorqueImpulse({ x: top ? (_b.x * up - v.x * damp) * I.x * dt : 0, y: clamp((this.w - v.y) * turn, -60, m) * I.y * dt, z: top ? (_b.z * up - v.z * damp) * I.z * dt : 0 }, true);
   }
   // 손은 도는 겉면 위에서 미끄러진다: 그 자리 겉면이 흐르는 만큼은 붙잡지 않는다 (안 그러면 둘이 마주 잡은 손이 브레이크가 된다)

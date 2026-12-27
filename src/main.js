@@ -67,7 +67,7 @@ class App {
   }
 
   frame(rdt) {
-    const g = this.game, inp = this.input, ui = this.ui; if (this.loading) { inp.end(); return; } if (this.scene === 'title' && !this.swapping) { const p = inp.padNav(rdt); if (p === 'ok') { const a = document.activeElement; if (a?.closest?.('.nav') && !a.classList.contains('stamp') && !a.classList.contains('heat')) a.click(); else ui.nav(0, 1); } else if (p) ui.nav(...p); } if (inp.hit('Escape')) { if (this.scene === 'play') { if (g.phase === 'receipt') { if (this.rcpT > 0.9) this.toTitle(); } else this.pause(!this.paused); } } if (inp.hit('KeyM')) { this.snd.toggle(); $('#bSnd').classList.toggle('off', this.snd.muted); }
+    this.rdt = rdt; const g = this.game, inp = this.input, ui = this.ui; if (this.loading) { inp.end(); return; } if (this.scene === 'title' && !this.swapping) { const p = inp.padNav(rdt); if (p === 'ok') { const a = document.activeElement; if (a?.closest?.('.nav') && !a.classList.contains('stamp') && !a.classList.contains('heat')) a.click(); else ui.nav(0, 1); } else if (p) ui.nav(...p); } if (inp.hit('Escape')) { if (this.scene === 'play') { if (g.phase === 'receipt') { if (this.rcpT > 0.9) this.toTitle(); } else this.pause(!this.paused); } } if (inp.hit('KeyM')) { this.snd.toggle(); $('#bSnd').classList.toggle('off', this.snd.muted); }
     if (this.paused) { inp.end(); return; }
     this.cornerT = (this.cornerT ?? 0) - rdt; if (this.cornerT < 0) ui.corner.classList.remove('on'); ui.update(rdt); this.water += rdt * (0.35 + 0.65 * this.slow);
     if (this.slowT > 0) { this.slowT -= rdt; if (this.slowT <= 0) this.slowBack = 1; } if (this.slowT <= 0 && this.slow < 1) this.slow = Math.min(1, this.slow + rdt * 3.2);

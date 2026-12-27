@@ -48,7 +48,7 @@ export class Flee {
     if (H.length) this._held(H, c, s, pad, dt); else this._free(c, s, pad, dt);
     const to = this.mode === 'run' || this.mode === 'dash' ? 1 : 0; this.k += (to - this.k) * (1 - Math.exp(-dt * (to ? 9 : this.stuck || pad ? 16 : 5)));
     for (const p of g.players) { // 끌고 간다
-      const { x, z } = this.dir, v = this.brace(p, x, z, p.grips && p.grounded && !p.wedge && !p.inHole && p.lower === null ? at(FLEE.tug, s) * this.k * (H.length > 1 ? FLEE.duo : 1) : 0); if (v > 0.05) g.cause.hit(p.idx, 'flee', x, z);
+      const { x, z } = this.dir, v = this.brace(p, x, z, p.grips && p.grounded && !p.wedge && !p.inHole ? at(FLEE.tug, s) * this.k * (H.length > 1 ? FLEE.duo : 1) : 0); if (v > 0.05) g.cause.hit(p.idx, 'flee', x, z);
       p.swingX = x * v; p.swingZ = z * v;
     }
   }
@@ -56,7 +56,7 @@ export class Flee {
   brace(p, x, z, v) { if (v < 0.05) return v; const f = (d) => this.floor(p.pos.x, p.pos.y, p.pos.z, x, z, d); return !f(FLEE.toe[0]) ? -v : f(FLEE.toe[1]) ? v : 0; }
   _held(H, c, s, pad, dt) {
     if (this.mode === 'calm' || this.mode === 'start' || this.mode === 'run' || this.mode === 'puff') { this.set('held'); this.wait = 0.8; }
-    if (pad || H.some((p) => p.lower !== null)) { this.set('held'); this.wait = 0.8; return; }
+    if (pad) { this.set('held'); this.wait = 0.8; return; }
     if (this.mode === 'held' && this.t > this.wait) {
       let x = 0, z = 0; for (const p of H) { x += c.x - p.pos.x; z += c.z - p.pos.z; } // 든 사람한테서 옆으로 홱 뿌리친다. 둘이 마주 들었으면 옆으로 빠져나간다
       const sway = SWAY[this.n++ % SWAY.length]; let a = Math.atan2(x, z) + sway; if (H.length > 1) { const [p, q] = H; a = Math.atan2(q.pos.x - p.pos.x, q.pos.z - p.pos.z) + (sway > 0 ? 1 : -1) * (1.1 + Math.abs(sway) * 0.35); }

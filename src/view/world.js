@@ -71,12 +71,15 @@ export class World {
       case 'holeSlip': this.char(e.p)?.squashHit(-3.4); this.char(e.p)?.gasp(0.35); this.fx.drops(_v.set(e.pos.x, e.pos.y + 0.7, e.pos.z), 5, 0.8, this.dropCol(e.p)); break;
       case 'land': { const p = g.players.find((q) => q.idx === e.p); this.char(e.p)?.squashHit(clamp(e.v * 0.75, 0.8, 7)); if (e.v > 2 && p) this.fx.dust(_v.set(p.pos.x, p.pos.y - 0.88, p.pos.z), 5, clamp(e.v / 6, 0.5, 1.3)); break; }
       case 'grab': this.fx.drops(e.pos, 4, 0.6, this.dropCol(e.p)); break;
-      case 'release': if (e.why === 'slip') { this.char(e.p)?.recoil(); this.fx.drops(e.pos, 12, 1.1, this.dropCol(e.p)); } else if (e.why === 'release' && !g.holders) this.dropped = { t: g.time, p: e.p }; break;
-      case 'lower': for (const p of g.players) if (p.grips) this.char(p.idx)?.squashHit(1.4); break;
+      case 'release': if (e.why === 'slip' || e.why === 'tired' || e.why === 'spill') { const tired = e.why === 'tired'; this.char(e.p)?.recoil(tired ? 0.6 : 1); this.char(e.p)?.gasp(0.7); this.fx.drops(e.pos, tired ? 9 : 12, 1.1, tired ? [0.75, 0.92, 1] : this.dropCol(e.p)); } break;
       case 'moor': cg?.kick(-1.2, { x: 0, y: 1, z: 0 }); this.fx.dust(e.pos, 8, 0.8, [0.98, 0.86, 0.45]); break; // 매트에 줄이 걸렸다: 덜컥 멈추고 내려앉는다
-      case 'put': { cg?.kick(-1.5, { x: 0, y: 1, z: 0 }); this.ring(e.pos, e.who[0], 12, 0.8); for (const i of e.who) { const c = this.char(i); if (c) { c.squashHit(-2.4); if (e.dur > 0.25) c.phew = 0.6; } } break; } // 살포시: 낮은 먼지가 물건 둘레로 동그랗게 퍼지고, 굽혔던 몸을 편다
-      case 'hit': if (this.dropped && g.time - this.dropped.t < 1.2 && e.v > 1.2) { this.ring(e.pos, this.dropped.p, 14, 1.25, 1.7); this.rig.shake(0.14); this.dropped = null; } /* 툭: 굵은 먼지가 확 퍼진다 */ cg?.kick(clamp(e.v * (g.combo.adj.id === 'bouncy' ? 1.0 : 0.35), 0, 5), e.dir); if (e.v > 1.7) this.fx.dust(_v.copy(e.pos), 5, clamp(e.v / 5, 0.5, 1.4)); if (e.v > 3.4) this.rig.shake(clamp(e.v * 0.035, 0, 0.3)); break;
-      case 'crack': cg?.setHp(e.hp, e.pos, e.dmg); this.rig.shake(clamp(0.28 + e.dmg * 0.012, 0, 0.7)); for (const c of this.chars) c.gasp(0.8); this.fx.dust(_v.copy(e.pos), 6, 0.8, [0.97, 0.95, 0.92]); this.chips(e.pos, clamp(e.dmg / 5, 2, 10)); break;
+      case 'put': cg?.kick(-1.0, { x: 0, y: 1, z: 0 }); this.ring(e.pos, e.p, 10, 0.7); this.char(e.p)?.squashHit(-1.6); break; // 내려놓기: 낮은 먼지가 물건 둘레로 동그랗게 퍼진다
+      case 'spill': this.rig.shake(0.3); cg?.kick(2.4, { x: e.dir.x * 0.6, y: 1, z: e.dir.z * 0.6 }); for (const i of e.who) this.char(i)?.squashHit(2.4); break;
+      case 'weak': this.char(e.p)?.squashHit(1.6); break;
+      case 'strain': this.char(e.p)?.squashHit(2.6); break;
+      case 'rattle': cg?.kick(clamp(e.v * 0.3, 0.4, 1.6), { x: 0, y: 1, z: 0 }); break;
+      case 'hit': cg?.kick(clamp(e.v * (g.combo.adj.id === 'bouncy' ? 1.0 : 0.35), 0, 5), e.dir); if (e.v > 1.7) this.fx.dust(_v.copy(e.pos), 5, clamp(e.v / 5, 0.5, 1.4)); if (e.v > 3.4) this.rig.shake(clamp(e.v * 0.035, 0, 0.3)); break;
+      case 'crack': cg?.setHp(e.hp, e.pos, e.dmg); this.rig.shake(clamp(0.28 + e.dmg * 0.012, 0, 0.7)); for (const c of this.chars) { c.gasp(0.8); if (e.held && g.players.find((q) => q.idx === c.idx)?.grips) c.squashHit(2.2); } this.fx.dust(_v.copy(e.pos), 6, 0.8, [0.97, 0.95, 0.92]); this.chips(e.pos, clamp(e.dmg / 5, 2, 10)); break;
       case 'bounce': cg?.kick(clamp(e.v * 1.1, 1, 6), e.dir); break;
       case 'strain': this.char(e.p)?.squashHit(1.2 + 1.6 * e.k); break;
       case 'burn': { const c = this.char(e.p); c?.squashHit(-3.2); c?.gasp(0.7); this.rig.shake(0.2); this.fx.dust(_v.copy(e.pos), 7, 0.9, [1, 0.98, 0.95]); if (c) for (let i = 0; i < 5; i++) this.sweat(c, 1); } break;
@@ -110,15 +113,18 @@ export class World {
 
   tick(dt) { // 물리 한 틱마다
     const g = this.game; this.time += dt; for (const v of this.views) v.tick(v === this.bridge ? g.bridge : v === this.gate ? g.gate : g, dt, this); this.map.tick?.(g, dt, this); this.slot.tick(dt); if (this.customer.on && this.customer.t < 1.4 && g.cargo) g.cargo.center(this.customer.from); this.customer.tick(dt); this.fx.step(dt); for (const c of this.crowns) c.step(dt); this.debris.step(dt);
-    for (const c of this.chars) { const p = g.players.find((q) => q.idx === c.idx); if (!p) continue; c.tick(p, dt, g); const h = c.st.antsy || 0; if (h > 0.05) { if (Math.random() < 0.10 + 0.40 * h) this.steam(c, h); if ((c.hopT = (c.hopT || 0) - dt) <= 0) { c.hopT = 0.34 - 0.16 * h; c.squashHit(1.2 + 2.0 * h); } } /* 손이 뜨거워 안절부절: 정수리에서 김이 나고 몸이 콩콩 튄다 */ const k = c.st.weak || 0; if (k > 0.08 && Math.random() < 0.10 + 0.22 * k) this.sweat(c, k); }
+    for (const c of this.chars) { const p = g.players.find((q) => q.idx === c.idx); if (!p) continue; c.tick(p, dt, g); if (g.phase === 'carry') this.effort(c, p, g); const h = c.st.antsy || 0; if (h > 0.05) { if (Math.random() < 0.06 + 0.24 * h) this.steam(c, h); if ((c.hopT = (c.hopT || 0) - dt) <= 0) { c.hopT = 0.34 - 0.16 * h; c.squashHit(1.2 + 2.0 * h); } } /* 손이 뜨거워 안절부절: 정수리에서 김이 나고 몸이 콩콩 튄다 */ }
     if (this.cargo && g.cargo && g.cargo.parts.length) { this.cargo.tick(g.cargo, dt); this.lastCargo = this.cargo.cur[0].p.clone(); this.lastCargo.y += 0.7; this.cargo.trait.tick(dt, this, g.cargo); if (g.combo.rare && g.frame % 5 === 0 && Math.random() < 0.6) { const b = this.cargo.cur[0].p; this.fx.spark(_v.set(b.x, b.y + 0.9, b.z), 1, [1, 0.8, 0.3], 0.5); } }
     if (this.goldT && !(this.darkT > 0) && Math.random() < 0.3) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 1.7; this.fx.add({ p: V(Math.cos(a) * r, 12.3 + Math.random() * 5, 6.2 + Math.sin(a) * r), v: V(0, -0.25, 0), life: 1.6, s0: 0.045, s1: 0.02, kind: 1, c: [1.6, 1.15, 0.4], wob: 0.4, drag: 0.2 }); }
     // 창고 불: 희귀 조합이면 꺼졌다가 황금빛
     if (this.darkT > 0) this.darkT -= dt; const wantG = this.goldT && !(this.darkT > 0) ? 1 : 0, wantL = this.goldT ? 0 : 1; this.gold += (wantG - this.gold) * 0.07; this.light += ((this.darkT > 0 ? 0 : wantL) - this.light) * 0.35; if (g.phase === 'carry' && g.phaseT > 3 && this.goldT) this.goldT = 0;
   }
-  // 땀방울: 머리 옆으로 톡톡 튄다
   steam(c, k) { c.headPos(1, _v); const z = 0.07 + 0.05 * k; this.fx.add({ p: V(_v.x + (Math.random() - 0.5) * 0.22, _v.y + 0.02, _v.z + (Math.random() - 0.5) * 0.22), v: V((Math.random() - 0.5) * 0.3, 0.9 + Math.random() * 0.7 * k, (Math.random() - 0.5) * 0.3), drag: 0.8, life: 0.55 + Math.random() * 0.35, s0: z, s1: z * 3, c: [1, 1, 1], a: 0.30 + 0.25 * k }); }
-  sweat(c, k) { c.headPos(1, _v); const s = Math.random() < 0.5 ? -1 : 1, h = c.st.hyaw; this.fx.add({ p: V(_v.x + Math.cos(h) * 0.27 * s, _v.y - 0.12, _v.z - Math.sin(h) * 0.27 * s), v: V(Math.cos(h) * s * (0.7 + Math.random() * 0.6), 1.3 + Math.random() * 0.9 + k * 0.5, -Math.sin(h) * s * (0.7 + Math.random() * 0.6)), g: 9, drag: 0.4, life: 0.55 + Math.random() * 0.2, s0: 0.05 + 0.03 * k, s1: 0.03, kind: 0, c: [0.72, 0.92, 1.1] }); }
+  // 애쓰는 티: 힘이 빠질수록 땀이 튀고, 내려놓고 쉬면 하얀 숨을 내쉰다
+  effort(c, p, g) {
+    const h = c.cur[2], s = c.st; if (p.grips) { const k = clamp((0.6 - p.power) / 0.6, 0, 1), m = Math.min(1, g.lean.m); if (Math.random() < 0.02 + 0.2 * k * k + 0.10 * Math.max(0, m - 0.45)) { if (k > 0.05 || m > 0.5) { const a = s.yaw + (Math.random() < 0.5 ? 1 : -1) * (1.1 + Math.random() * 0.9), r = 0.3; this.fx.add({ p: V(h.p.x + Math.sin(a) * r, h.p.y + 0.36 + Math.random() * 0.18, h.p.z + Math.cos(a) * r), v: V(Math.sin(a) * (0.7 + Math.random() * 0.8) + p.vel.x * 0.7, 1.5 + Math.random() * 1.1, Math.cos(a) * (0.7 + Math.random() * 0.8) + p.vel.z * 0.7), g: 10, drag: 0.3, life: 0.55, s0: 0.034 + 0.022 * k, s1: 0.02, kind: 1, c: [0.72, 0.92, 1] }); } } }
+    else if (s.pant > 0.16 && p.state === 'walk') { const b = Math.sin(s.breath); if (b < -0.2 && (c._b ?? 0) >= -0.2) { const f = V(Math.sin(s.hyaw), 0, Math.cos(s.hyaw)); for (let i = 0; i < 4; i++) this.fx.add({ p: V(h.p.x + f.x * 0.34, h.p.y + 0.12, h.p.z + f.z * 0.34), v: V(f.x * (0.9 + i * 0.22) + p.vel.x, 0.16 + Math.random() * 0.2, f.z * (0.9 + i * 0.22) + p.vel.z), drag: 3.2, life: 0.55 + i * 0.09, s0: 0.05, s1: 0.2 + 0.05 * i, c: [1, 1, 1], a: 0.5 * clamp(s.pant * 2, 0.4, 1) }); } c._b = b; }
+  }
   names(i) { return this.char(i); }
   // 카메라가 자리를 고를 때 쓰는 눈: ray = 벽까지 (1이면 안 막힘), see = 물건에 안 가리고 보이는가
   // 카메라가 묻는 것. ray: (x,y,z)에서 (a,b,c)만큼 가는 동안 벽이나 큰 그림이 막는 데까지(0~1, 안 막히면 1), see: 두 점 사이를 배달 물건이 안 가리나

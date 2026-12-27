@@ -8,20 +8,21 @@ import { Cause } from './cause.js';
 import { Blame } from './blame.js';
 import { Bump } from './bump.js';
 import { Together, TOGETHER } from './together.js';
-import { Strain } from './strain.js';
 import { Heat, HEAT } from './heat.js';
 import { Spin } from './spin.js';
 import { Flee } from './flee.js';
 import { Doze } from './doze.js';
-import { SetDown } from './setdown.js';
 import { Sticky } from './sticky.js';
 import { drawCombo, makeCombo } from './words.js';
 import { mulberry32 } from './rng.js';
+import { newLean, stepCarry, pose, duck, nudge, stand } from './carry.js';
 import { V, Quaternion, clamp, wrapPi, quatToRotVec } from './mathx.js';
 const _q = new Quaternion(), _q2 = new Quaternion(), UPV = V(0, 1, 0);
 
 export const DT = 1 / 60, SUB = 2;
 const STRAND = [0.7, 1.2]; // 길보다 이만큼(m) 낮은 비탈에 이만큼(초) 서 있으면 떨어진 것으로 친다
+const SOFT = { lean: 0.55, fall: 2.2, time: 0.7 }; // 이보다 덜 기운 채로 놓으면 조용히 내려앉는다: 떨어지는 빠르기의 상한 (m/s)과 그동안 (초)
+const WATCH = 3; // 둘이 하는 판에서 이만큼(초) 넘게 혼자 들다 지치면 구경한 짝 탓
 export const LEVER = { x: 3.7, y: 13.1, z: 0.75 };
 export const DROP = { x: 0, y: 12, z: 6.2 };
 // 등장할 때 카메라(+z) 쪽으로 얼굴이 비스듬히 보이게
@@ -41,9 +42,9 @@ export class Game {
     this.hazards = this.lv.hazards(this);
     this.players = [];
     for (let i = 0; i < this.nPlayers; i++) this.players.push(new Player(R, w, i, SPAWN[i]));
-    this.together = new Together(this); this.strain = new Strain(this); this.setdown = new SetDown(this); this.sticky = new Sticky(this); this.heat = new Heat(this); this.spin = new Spin(this); this.flee = new Flee(this); this.doze = new Doze(this); this.cause = new Cause(this); this.bump = new Bump(this); this.soloRules = this.nPlayers === 1;
+    this.together = new Together(this); this.sticky = new Sticky(this); this.heat = new Heat(this); this.spin = new Spin(this); this.flee = new Flee(this); this.doze = new Doze(this); this.cause = new Cause(this); this.bump = new Bump(this); this.soloRules = this.nPlayers === 1;
     this.phase = 'ready'; this.phaseT = 0; this.puller = 0; this.combo = null; this.prevCombo = null; this.cargo = null;
-    this.streak = 0; this.best = 0; this.round = 0; this.hp = 100; this.scene = null;
+    this.streak = 0; this.best = 0; this.round = 0; this.hp = 100; this.scene = null; this.lean = newLean(1);
     this.result = null; this.slips = []; this.giveUp = 0; this.holders = 0; this.dragging = false;
   }
 
@@ -74,15 +75,15 @@ export class Game {
   startRound(retry = false) {
     this.scene?.clear(); this.scene = null; this._clearCargo();
     this.phase = 'ready'; this.phaseT = 0; this.hp = 100; this.slips = []; this.result = null; this.giveUp = 0; this.runTime = 0; this.padT = 0;
-    this.bump.drop(); this.floatT = 0; this.rescueT = 0; this.stat = { section: 0, maxS: 0 }; this.clock = 0; this.rescues = this.diff.rescue; this.rescued = 0; for (const h of this.hazards) h.reset();
+    this.bump.drop(); this.floatT = 0; this.rescueT = 0; this.stat = { section: 0, maxS: 0 }; this.clock = 0; this.rescues = this.diff.rescue; this.rescued = 0; this.lean = newLean(Math.floor(this.rand() * 1e9)); this.softT = -9; this.plant = false; this.dropT = undefined; this.dropD = this.drops = this.rests = 0; this.dropBad = false; for (const h of this.hazards) h.reset();
     if (!retry && this.round > 0) this.puller = (this.puller + 1) % this.players.length;
     this.round++;
     this.players.forEach((p, i) => {
-      this.grips = null; p.grips = null; p.slips = 0; p.holdTime = 0; p.maxSection = 0; p.checkpoint = 0;
+      p.grips = null; p.power = 1; p.weak = p.numb = false; p.restT = 9; p.aloneT = 0; p.leftAt = -9; p.slips = 0; p.holdTime = 0; p.maxSection = 0; p.checkpoint = 0;
       const sp = retry ? { x: i ? -2.4 : 2.4, y: 12, z: 7, yaw: Math.PI + (i ? -0.6 : 0.6) } : SPAWN[this.players.length === 1 ? 0 : i === this.puller ? 0 : 1];
       p.teleport(sp); p.col.setFriction(0);
     });
-    if (this.players.length === 1) this.puller = 0; this.together.reset(); this.strain.reset(); this.setdown.reset(); this.sticky.reset(); this.heat.reset(); this.spin.reset(); this.flee.reset(); this.doze.reset(); this.cause.reset();
+    if (this.players.length === 1) this.puller = 0; this.together.reset(); this.sticky.reset(); this.heat.reset(); this.spin.reset(); this.flee.reset(); this.doze.reset(); this.cause.reset();
     if (retry && this.combo) { this._reveal(); } else { this.combo = null; this.emit({ t: 'ready', puller: this.puller }); }
   }
 
@@ -119,15 +120,49 @@ export class Game {
   }
 
   // ── 손 ───────────────────────────────────
-  // why: 왜 놓았나 (slip 놓침, release 스스로 툭, put 살살 내려놓음, fall 넘어지거나 떨어짐). how: 영수증에 쓸 자세한 까닭
-  // blame: 놓친 사람 말고 다른 사람 탓이면 그 사람 번호 (strain.js)
+  // why: 왜 놓았나 (slip 놓침, tired 손힘이 다 풀림, spill 기울어 쏟아짐, release 스스로 툭, put 내려놓음, fall 넘어지거나 떨어짐). how: 영수증에 쓸 자세한 까닭
+  // blame: 놓친 사람 말고 다른 사람 탓이면 그 사람 번호 (tire)
   release(p, why, how, blame) {
     if (!p.grips) return false;
-    p.grips = null; p.grabCd = why === 'slip' ? 0.55 : 0.16; p.stretchT = 0; p.wet = 0; p.lastSlip = this.time; p.lower = null; p.low = 0;
+    p.grips = null; p.grabCd = why === 'slip' || why === 'tired' ? 0.55 : 0.16; p.stretchT = 0; p.lastSlip = this.time;
     this.holders = this.players.filter((q) => q.grips).length;
-    if (why !== 'leave' && why !== 'end' && this.phase === 'carry') { this.slips.push({ t: this.time, p: p.idx, why, how: how || why, blame, by: this.cause.slip(p, how || why) }); const meant = why === 'put' || (why === 'release' && (this.holders > 0 || this.padT > 0)); if (!meant) { p.slips++; for (const q of this.players) if (q !== p && why === 'release' && this.time - (q.leftAt ?? -9) < 0.25) { q.slips++; q.leftAt = -9; } } p.leftAt = meant && why === 'release' && !(this.padT > 0) ? this.time : -9; } /* 거의 같이 놓아서 떨어졌으면 둘 다 센다 */ // 살살 내려놓은 것, 친구가 들고 있을 때 손만 뺀 것, 발판에 놓은 것은 놓친 횟수에 안 센다
+    const play = this.phase === 'carry' && why !== 'leave' && why !== 'end', cg = this.cargo;
+    if (play && this.holders) { // 짝이 손을 놓으면 그쪽이 푹 꺼진다. 말없이 놓치면 더 크게, 남은 사람 손힘도 뚝 떨어진다
+      const c = cg.center(_a), dx = p.gripCenter.x - c.x, dz = p.gripCenter.z - c.z, d = Math.hypot(dx, dz) || 1; nudge(this, dx / d, dz / d, why === 'release' ? 0.5 : 2.4);
+      if (why === 'tired' || why === 'slip') for (const q of this.players) if (q.grips) { q.power = Math.max(0.04, q.power - 0.34); this.emit({ t: 'strain', p: q.idx }); }
+    }
+    if (why === 'put') this.dropT = undefined; // 제대로 내려놓은 것은 떨어뜨린 것이 아니다
+    else if (!this.holders) {
+      this.dropT = this.time; this.dropD = 0; this.dropBad = why === 'spill' || why === 'tired' || why === 'slip'; if (this.dropBad && play) this.drops++;
+      if (cg) cg.freeT = this.dropBad ? Math.min(0.8, 0.22 * (this.drops - 1)) : 0; if (cg?.lift > 0) for (const q of cg.parts) { const v = q.body.linvel(); q.body.setLinvel({ x: v.x * 0.35, y: v.y * 0.5, z: v.z * 0.35 }, true); }
+    }
+    if (play) {
+      this.slips.push({ t: this.time, p: p.idx, why, how: how || why, blame, by: this.cause.slip(p, how || why) }); const meant = why === 'put' || (why === 'release' && (this.holders > 0 || this.padT > 0));
+      if (!meant) { p.slips++; for (const q of this.players) if (q !== p && why === 'release' && this.time - (q.leftAt ?? -9) < 0.25) { q.slips++; q.leftAt = -9; } } // 거의 같이 놓아서 떨어졌으면 둘 다 센다
+      p.leftAt = meant && why === 'release' && !(this.padT > 0) ? this.time : -9; // 살살 내려놓은 것, 친구가 들고 있을 때 손만 뺀 것, 발판에 놓은 것은 놓친 횟수에 안 센다
+    }
     this.emit({ t: 'release', p: p.idx, why, stretch: p.stretch, pos: p.gripCenter.clone() });
     return true;
+  }
+  // 잡기 단추를 떼면 그 자리에서 바로 손이 떨어진다. 두 발로 서 있었으면 물건은 조용히 내려앉고, 뛰는 중이거나 많이 기운 채였으면 툭 떨어진다
+  // 둘이 들고 있으면 내 손만 빠지고, 마지막으로 떼는 사람이 내려놓는 셈이다
+  letGo(p) {
+    const cg = this.cargo; if (this.phase !== 'carry' || this.holders > 1 || !p.grounded || p.wedge || p.inHole || cg.lift > 0 || this.lean.m >= SOFT.lean) return this.release(p, 'release');
+    for (const q of cg.parts) { const v = q.body.linvel(), w = q.body.angvel(), k = Math.hypot(v.x, v.z) > 0.9 ? 0.6 : 0.25; q.body.setLinvel({ x: v.x * k, y: Math.min(0, v.y), z: v.z * k }, true); q.body.setAngvel({ x: w.x * 0.4, y: w.y * 0.3, z: w.z * 0.4 }, true); }
+    this.rests++; this.softT = this.time; this.plant = true; if (cg.adj === 'bouncy') cg.bounceLeft = Math.min(cg.bounceLeft, 0.3); if (cg.adj === 'flopping') { cg.flopClock = Math.min(cg.flopClock, -1.5); cg._winding = false; } // 살며시 내려놓으면 팔딱이도 잠깐 얌전하다
+    this.emit({ t: 'put', p: p.idx, pos: cg.center(V()) }); return this.release(p, 'put');
+  }
+  _ease() { const cg = this.cargo; if (this.holders || this.time - this.softT > SOFT.time) return; for (const q of cg.parts) { const v = q.body.linvel(); if (v.y < -SOFT.fall) q.body.setLinvel({ x: v.x, y: -SOFT.fall, z: v.z }, true); } }
+  // 손을 놓은 사람이 생겼는지 다시 세고, 짝 없이 혼자 든 시간을 잰다
+  _held(dt) { this.holders = this.players.filter((p) => p.grips).length; if (dt) for (const p of this.players) p.aloneT = p.grips && this.holders === 1 && this.nPlayers > 1 && !this.soloRules ? (p.aloneT || 0) + dt : 0; }
+  // 손힘이 다 풀려 놓쳤다. 둘이 하는 판에서 오래 혼자 들었으면 까닭은 짝에게 돌아간다: 구경만 했거나, 떨어져서 자리를 비웠거나. 옆에서 손을 뻗고 있었으면 봐준다
+  tire(p) { const m = this.players.find((q) => q !== p), alone = m && !m.grips && p.aloneT > WATCH, near = m?.state === 'walk' && m.input.grab && this.nearCargo(m)?.d < 2; return alone && !near ? this.release(p, 'tired', this.time - (m.fellT ?? -99) < 9 || m.state !== 'walk' ? 'absent' : 'watch', m.idx) : this.release(p, 'tired'); }
+  // 물건 겉면 q에서 바깥을 보는 방향 (사람 p 쪽에서 본 겉면)
+  surfaceAt(p, q) { const cg = this.cargo, dx = p.pos.x - q.x, dy = p.pos.y - 0.1 - q.y, dz = p.pos.z - q.z, l = Math.hypot(dx, dy, dz) || 1, h = this.world.castRayAndGetNormal(new this.R.Ray({ x: q.x + dx / l * 0.12, y: q.y + dy / l * 0.12, z: q.z + dz / l * 0.12 }, { x: -dx / l, y: -dy / l, z: -dz / l }), 0.3, false, undefined, undefined, undefined, undefined, (col) => cg.colOwner.has(col.handle)); return h && Math.hypot(h.normal.x, h.normal.y, h.normal.z) > 0.5 ? h.normal : { x: dx / l, y: 0, z: dz / l }; }
+  // 쿵 내려서면 들고 있는 물건도 같이 덜컹한다
+  jolt(p, v) {
+    const cg = this.cargo; if (this.phase !== 'carry' || !cg || this.dragging || cg.lift > 0 || v < 1.2) return; const a = this.lean.rand() * 6.283, h = Math.hypot(p.vel.x, p.vel.z), k = Math.min(0.55, 0.1 + Math.max(0, v - 2.8) * 0.2); nudge(this, h > 0.5 ? p.vel.x / h : Math.sin(a), h > 0.5 ? p.vel.z / h : Math.cos(a), k); p.power = Math.max(0.02, p.power - clamp((v - 2.9) * 0.04, 0, 0.12));
+    const dv = v * (v < 3.5 ? 0.42 : 0.56) / this.holders ** 0.5; if (dv > cg.tough) this.bump.hit({ dv: Math.min(dv, cg.tough + 0.75), dir: { x: 0, y: 1, z: 0 }, jolt: true }); else this.emit({ t: 'rattle', v });
   }
   nearCargo(p) {
     const cg = this.cargo; let bd = 1e9, bx = 0, bz = 0;
@@ -144,7 +179,7 @@ export class Game {
   step(inputs) {
     this.time += DT; this.phaseT += DT; this.frame++; this.clock += DT;
     this.players.forEach((p, i) => { const s = inputs?.[p.idx] ?? inputs?.[i]; if (s) Object.assign(p.input, s); });
-    this._flow(); this._cheer(); this.scene?.step(DT); this.together.step(DT); this.strain.step(DT); this.heat.step(DT); this.spin.step(DT); if (this.flee.on) this.flee.step(DT); if (this.doze.on) this.doze.step(DT);
+    this._flow(); this._cheer(); this.scene?.step(DT); this.together.step(DT); this.heat.step(DT); this.spin.step(DT); if (this.flee.on) this.flee.step(DT); if (this.doze.on) this.doze.step(DT);
     const cg = this.cargo;
     const frozen = this.phase === 'receipt';
     this.holders = this.players.filter((p) => p.grips).length;
@@ -153,7 +188,7 @@ export class Game {
       const eff = cg.mass * cg.gScale * GRAV, cap = P.cap * Math.max(1, this.holders), over = eff / cap;
       this.dragging = over > 1.02;
       for (const p of this.players) {
-        let k = 1; if (p.grips) { k = 0.9 - 0.34 * clamp(over, 0, 1); if (over > 1) k = clamp(0.52 - (over - 1) * 0.14, 0.37, 0.52); if (p.lower !== null) k *= 0.25; else if (p.heat > HEAT.from) k *= 1 + HEAT.hurry * this.heat.antsy(p); }
+        let k = 1; if (p.grips) { k = 0.9 - 0.34 * clamp(over, 0, 1); if (over > 1) k = clamp(0.52 - (over - 1) * 0.14, 0.37, 0.52); if (p.heat > HEAT.from) k *= 1 + HEAT.hurry * this.heat.antsy(p); }
         p.speedK += (k - p.speedK) * 0.2;
       }
       const f = cg.friction * (this.holders && this.dragging ? 0.22 : this.holders ? 0.7 : this.flee.k > 0.3 ? 0.15 : 1); // 총총 뛰는 동안은 바닥에 덜 끌린다
@@ -167,13 +202,13 @@ export class Game {
       if (cg) {
         for (const p of this.players) {
           if (p.input.grab && !p.grips && !frozen && (this.phase === 'carry' || (this.phase === 'reveal' && this.phaseT > 0.9))) { if (p.tryGrab(this)) { this.holders++; cg.tied = false; cg.touched = true; } }
-          else if (p.grips) this.setdown.sub(p, dt);
+          else if (p.grips && !p.input.grab) this.letGo(p);
         }
-        this.setdown.step(dt); this.spin.hold(dt);
-        for (const p of this.players) if (p.grips) p.applyGrips(dt, this);
+        stepCarry(this, dt); this._held(dt); this.spin.hold(dt); for (const p of this.players) if (p.grips) p.applyGrips(dt, this);
+        this._held(0); pose(this, dt); duck(this, dt); stand(this, dt); this._ease();
         for (const d of cg.doors) d.gripped = this.players.some((p) => p.grips?.some((q) => q.owner.door === d));
         cg.substep(dt, this.holders, (e) => this.emit(e)); this.sticky.step(dt); this.spin.sub(dt); this.flee.sub(dt);
-        if (cg.flopKick) { cg.flopKick = 0; for (const p of this.players) if (p.grips) p.shake('flop', 0.2 * cg.s * Math.min(1, Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / 2)); }
+        if (cg.flopKick) { cg.flopKick = 0; const a = cg.flopN * 2.399963, k = 0.3 + 0.34 * cg.s; nudge(this, Math.cos(a), Math.sin(a), k * (0.55 + 0.45 * Math.min(1, this.lean.walk))); for (const p of this.players) if (p.grips) p.power = Math.max(0, p.power - 0.024 * cg.s * Math.pow(clamp(cg.flopT, 0.4, 2), 0.7) * (0.35 + 0.65 * Math.min(1, this.lean.walk))); } // 팔딱: 들고 걷는 중이면 크게, 서 있으면 작게 휘청한다
       }
       this.subT = s * dt; for (const h of this.hazards) h.step(dt, this);
       const v0 = cg ? cg.parts.map((q) => q.body.linvel()) : null;
@@ -185,7 +220,7 @@ export class Game {
 
   // 떠오르는 물건은 들고 있어도 상한까지 둥실 떠오른다. 낮은 문틀이나 천장 밑에서는 그만큼만 뜨고, 내려놓을 때는 가라앉는다
   _rise(cg) {
-    const on = this.holders > 0 && !this.players.some((p) => p.grips && p.lower !== null); let top = cg.riseMax * (1 - clamp(1.6 * Math.max(0, ...this.players.map((p) => (p.grips ? p.stretch : 0))), 0, 1)); cg.bob += DT; // 팔이 팽팽해지면 더 안 뜬다
+    const on = this.holders > 0; let top = cg.riseMax * (1 - clamp(1.6 * Math.max(0, ...this.players.map((p) => (p.grips ? p.stretch : 0))), 0, 1)); cg.bob += DT; // 팔이 팽팽해지면 더 안 뜬다
     if (!this.holders) { const c = cg.center(_a), dn = { x: c.x, y: c.y - 6, z: c.z }; let y = c.y; for (const [h] of cg.colOwner) { const pr = this.world.getCollider(h)?.projectPoint(dn, true); if (pr) y = Math.min(y, pr.point.y); } cg.low = null; for (const d of [0, 0.25, -0.25]) { const hit = this.world.castRay(new this.R.Ray({ x: c.x + d, y: c.y, z: c.z + d }, { x: 0, y: -1, z: 0 }), 5, true, undefined, GR.worldRay); if (hit) { cg.low = y - (c.y - hit.timeOfImpact); break; } } } // 바닥 이음매에 딱 걸리면 옆을 다시 본다
     if (on) {
       const c = cg.center(_a), v = cg.root.body.linvel(), l = Math.hypot(v.x, v.z), far = { x: c.x, y: c.y + 6, z: c.z }; let y = c.y; for (const [h] of cg.colOwner) { const pr = this.world.getCollider(h)?.projectPoint(far, true); if (pr) y = Math.max(y, pr.point.y); }
@@ -209,9 +244,14 @@ export class Game {
     this.bump.drop(true); this.bump.hit({ dv: dv * clamp(62 / cg.mass, 0.7, 1), dir, at: near, what: id, haz: true }); return true; // 아주 무거운 것은 부딪혀도 덜 튄다
   }
   // by: { how: floor 찧음 / wall 박음 / swing 돌다가 휘두름, what: 무엇에 (벽의 이름표나 장애물 이름) }
+  // 놓쳐서 떨어뜨린 값은 정해진 폭 안에서: 여러 번 튀어도 한 번으로 친다. 한 번 금이 간 물건은 다음에 더 크게 벌어진다
+  _worse() { return 1 + 0.35 * clamp((this.drops || 1) - 1, 0, 4); }
+  _dropMin() { const c = this.cargo; return 18 * Math.sqrt(c.frag) * this.diff.dmg * (c.adj === 'floaty' ? 0.8 : c.adj === 'bouncy' ? 1.2 : 1) * this._worse(); }
+  _dropMax() { const c = this.cargo; return (22 + 15 * Math.min(1.75, this.combo.noun.frag) + (c.adj === 'fragile' ? 11 * c.s : 0)) * Math.sqrt(this.diff.dmg) * this._worse(); }
   _damage(d, pos, dir, by) {
+    if (this.dropT !== undefined && this.time - this.dropT < 2.4 && !this.holders) { if (!this.dropD) d = Math.max(d, this._dropMin()); d = Math.min(d, this._dropMax() - this.dropD); this.dropD += d; if (d < 0.5) return; }
     const was = this.hp; this.hp = Math.max(0, this.hp - d); this.cause.hurt(by);
-    this.emit({ t: 'crack', dmg: d, hp: this.hp, was, pos, dir, ...by });
+    this.emit({ t: 'crack', held: this.holders > 0, dmg: d, hp: this.hp, was, pos, dir, ...by });
     if (this.hp <= 0) this._fail('break', pos);
   }
 

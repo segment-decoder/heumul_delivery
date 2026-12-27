@@ -4,7 +4,7 @@ import { GR } from './groups.js';
 import { Vector3, Quaternion, Matrix3, clamp, quatToRotVec, V } from './mathx.js';
 
 export const GRAV = 18;
-const _qb = new Quaternion(), _q = new Quaternion(), _q2 = new Quaternion(), _qr = new Quaternion(), _v = V(), _v2 = V(), _v3 = V(), _u = V();
+const _q = new Quaternion(), _q2 = new Quaternion(), _qr = new Quaternion(), _qd = new Quaternion(), _v = V(), _v2 = V(), _v3 = V(), _u = V();
 
 const eulerQ = (r) => {
   const q = new Quaternion(), a = new Quaternion();
@@ -103,7 +103,7 @@ export class CargoBody {
     for (let i = this.limbs.length - 1; i >= 0; i--) {
       const l = this.limbs[i]; let I = l.m * l.com.lengthSq() * 1.33 + 0.02 * l.m;
       this.limbs.forEach((k) => { if (k.parent === l) I += k.chainI + k.chainM * (l.def.len ** 2) * 1.6; });
-      l.chainI = I; l.chainM = l.m + this.limbs.filter((k) => k.parent === l).reduce((a, k) => a + k.chainM, 0);
+      l.neck = l.name.startsWith('neck'); l.chainI = I; l.chainM = l.m + this.limbs.filter((k) => k.parent === l).reduce((a, k) => a + k.chainM, 0);
     }
     this._tmp = null;
     this.doors = (def.doors || []).map((d) => {
@@ -153,10 +153,16 @@ export class CargoBody {
     for (const l of limbs) {
       const pr = l.parent.body.rotation(), cr = l.body.rotation();
       _q.set(pr.x, pr.y, pr.z, pr.w); _q2.set(cr.x, cr.y, cr.z, cr.w);
-      _qr.copy(_q).multiply(l.rest); if (this.bow && l.name.startsWith('neck')) _qr.multiply(_qb.setFromAxisAngle(_u.set(1, 0, 0), this.bow));
+      _qr.copy(_q).multiply(l.rest); if (this.bow && l.neck) _qr.multiply(_qd.setFromAxisAngle(_u.set(1, 0, 0), this.bow));
+      if (l.neck && nHeld && this.duck?.t) _qr.multiply(_qd.set(0, Math.sin(this.duck.t / 6), 0, Math.cos(this.duck.t / 6))); if (l.neck && nHeld && this.duck?.a > 0.01 && l.name !== 'neck2') { const d = this.duck; let a = 0.1 * d.a; if (l.name === 'neck0') { _u.set(0, 1, 0).applyQuaternion(_qr); a = clamp(d.a - Math.atan2(_u.x * d.x + _u.z * d.z, _u.y), 0, d.a * 1.3); } /* 몸이 이미 기운 만큼은 뺀다 */ const h = Math.sin(a / 2); _qr.premultiply(_qd.set(d.z * h, 0, -d.x * h, Math.cos(a / 2))); } // 낮은 문 앞에서는 머리를 숙인다
       _qr.invert().premultiply(_q2); // child * target^-1 (월드 오차)
       quatToRotVec(_qr, _v);
       const wc = l.body.angvel(), wp = l.parent.body.angvel();
+      // 들고 있을 때 긴 목은 힘을 주고 버틴다: 몸통을 조금 늦게 따라가고, 기우는 쪽으로 살짝 더 휜다 (기울기를 목이 가리지 않고 크게 보여 준다)
+      if (l.neck && nHeld) {
+        const x = this.lx || 0, z = this.lz || 0, K = 9, f = 1 - Math.exp(-dt * 24), w = { x: wc.x + (wp.x - _v.x * K + z * 1.1 - wc.x) * f, y: wc.y + (wp.y - _v.y * K - wc.y) * f, z: wc.z + (wp.z - _v.z * K - x * 1.1 - wc.z) * f };
+        const at = l.body.translation(), pa = l.parent.body.velocityAtPoint(at), c = l.body.worldCom(), rx = c.x - at.x, ry = c.y - at.y, rz = c.z - at.z; l.body.setAngvel(w, true); l.body.setLinvel({ x: pa.x + w.y * rz - w.z * ry, y: pa.y + w.z * rx - w.x * rz, z: pa.z + w.x * ry - w.y * rx }, true); continue; // 목뼈는 관절을 중심으로 돈다: 가운데의 빠르기도 함께 맞춘다
+      }
       const w = l.def.w * (1 - this.limp), z = l.def.z, den = 1 / (1 + 2 * z * w * dt + w * w * dt * dt);
       _v2.set(
         -(w * w * _v.x + 2 * z * w * (wc.x - wp.x)) * dt * den,
@@ -178,11 +184,12 @@ export class CargoBody {
       const I = Math.max(this.root.I.x, this.root.I.z) * (this.limbs.length ? 2.2 : 1); this.root.body.applyTorqueImpulse(_v.multiplyScalar(I), true);
       for (const p of this.parts) { const v = p.body.linvel(); if (v.y < -8.5) p.body.applyImpulse({ x: 0, y: (-8.5 - v.y) * p.m * 0.4, z: 0 }, true); }
     }
+    if (nHeld) this.freeT = 0; else if (this.freeT !== undefined) this.freeT += dt;
     // 떠오름
     if (this.adj === 'floaty') {
       const v = this.root.body.linvel(), drag = this.lift > 0 ? 1.1 : 0.35;
       // 팔이나 꼬리를 잡힌 채 몸통이 머리 위로 떠오르면 풍선처럼 그 높이에 머문다 (손이 빠지지 않게)
-      const ease = nHeld && this.lift > 0 && this.limbs.length ? 1 - 1.3 * clamp((this.root.body.worldCom().y - (this.handY ?? 1e9) - 0.35) / 0.6, 0, 1) : 1;
+      const cake = this.combo.noun.id === 'cake', ease = nHeld && this.lift > 0 && (cake || this.limbs.length) ? 1 - 1.3 * clamp((this.root.body.worldCom().y - (this.handY ?? 1e9) - (cake ? 0.12 : 0.35)) / 0.6, 0, 1) : 1; // 큰 케이크는 덜 떠야 창고 문 밑을 지난다
       for (const p of this.parts) {
         const pv = p.body.linvel();
         let up = this.tied && this.lift && this.touched ? (Math.abs(pv.y) < 9 ? -p.m * GRAV * 0.8 : 0) : this.lift > 0 ? this.liftForce(nHeld) * p.frac * ease : 0;
@@ -233,7 +240,7 @@ export class CargoBody {
   // 뜨는 힘(N): 물건 무게가 아니라 든 사람 몸무게 기준. 한 명만 남아도 땅에 겨우 붙들 수 있다.
   liftForce(nHeld) {
     const PW = 50 * GRAV, want = this.lift * 0.62 * PW * (this.massScale < 1 ? 1 : 1.5);
-    return nHeld ? Math.min(want, 0.86 * PW * nHeld) : Math.max(this.mass * GRAV * 0.4 * this.lift, this.mass * 2.4);
+    return nHeld ? Math.min(want, 0.86 * PW * nHeld) : Math.max(this.mass * GRAV * 0.4 * this.lift, this.mass * 2.4) * (this.freeT === undefined ? 1 : 0.1 + 0.9 * clamp((this.freeT - 0.85) / 0.9, 0, 1)); // 놓친 풍선은 잠깐 머뭇거리다 달아난다. 그 틈에 숨을 돌리고 다시 잡는다
   }
 
   _door(d, dt, emit) {

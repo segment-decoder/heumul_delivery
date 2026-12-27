@@ -25,7 +25,7 @@ export class Heat {
   breeze(p) { const g = this.g, r = g.ride; return !!g.wind?.blows(p.pos) || (r?.st === 'go' && r.on(p.pos.x, p.pos.y - 0.9, p.pos.z, 0.3)); }
 
   step(dt) {
-    const g = this.g, on = this.on && g.phase === 'carry', rest = on && !g.holders && g.cargo.touched && (g.setdown.held || 0) > 0.5;
+    const g = this.g, on = this.on && g.phase === 'carry', rest = on && !g.holders && g.cargo.touched && g.bump.held > 0.5;
     this.quiet = Math.max(0, (this.quiet || 0) - dt); if (rest && !this.down && !this.quiet) { this.quiet = 1; g.emit({ t: 'sizzle', pos: g.cargo.center(V()), k: g.lv.chill ?? 0.4 }); } this.down = rest;
     this.cool = clamp(this.cool + (rest ? dt * (g.lv.chill ?? 0.4) : -dt / HEAT.warm), 0, 1);
     for (const p of g.players) {

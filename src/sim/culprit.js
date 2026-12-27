@@ -4,6 +4,8 @@ import { SPAN } from './cause.js';
 // offs: [{ p, t, by, held }] 발이 길에서 빠진 사람들 (cause.js), by: 물건이 무엇에 떠밀렸는지, hurt: 든 채로 망했을 때 floor 바닥에 찧음 / wall 벽에 박음 / swing 돌다가 휘둘러 박음 / out 길 밖으로 내밂, what: 무엇에 박았는지
 const PULLED = new Set(['arm', 'release', 'fell']); // 딸려 가다 놓친 것
 const OWN = new Set(['self', 'jump', 'ice']);           // 아무것도 안 밀었는데 나간 것
+const CALM = new Set(['put']);                       // 제대로 내려놓은 것
+const ROLL = 8;                                      // 놓친 물건이 이만큼(초) 안에 굴러가 깨지면 놓친 사람 탓
 const CHAIN = 1.7, SAME = 0.25, FRESH = 2.5;        // 누가 빠지고 이만큼(초) 안에 놓쳤으면 딸려 간 것 / 이만큼 안이면 동시 / 이보다 오래된 일은 잊는다
 
 // 물건을 길 밖으로 데리고 나간 사람: 물건을 든 채 발이 먼저 빠진 사람. 물건에 끌려간 것은 빼고, 잇달아 빠졌으면 맨 먼저 빠진 사람부터 따진다
@@ -32,6 +34,7 @@ export function findCulprit({ kind, failT, slips, holding, offs = [], by, hurt, 
     return { who: who.sort(), why: 'slip', how, by: last.by, t: last.t };
   }
   if (holding.length) return { who: [...holding].sort(), why: 'holding', by, hurt, what };
+  if (last && !by && failT - last.t <= ROLL && !CALM.has(last.how)) return { who: [last.blame ?? last.p], why: 'slip', how: last.how, by: last.by, t: last.t }; // 놓친 물건이 굴러가 깨졌다. 그새 아무도 다시 안 잡았으면 놓친 사람 탓
   return { who: [], why: 'gravity', by };
 }
 

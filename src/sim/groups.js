@@ -8,6 +8,7 @@ export const GR = {
   gate: groups(G.GATE, G.CARGO | G.PLAYER | G.DEBRIS),
   cargo: groups(G.CARGO, G.STATIC | G.PLAYER | G.GATE | G.OFF | G.BRIDGE),
   cargoLoose: groups(G.CARGO, G.STATIC | G.PLAYER | G.GATE | G.OFF), // 탈것 틈에 낀 목을 뺄 때: 탈것만 통과한다
+  duck: groups(G.CARGO, G.PLAYER | G.GATE), // 숙인 기린 목
   player: groups(G.PLAYER, G.STATIC | G.PLAYER | G.CARGO | G.GATE | G.OFF | G.BRIDGE),
   playerFlat: groups(G.PLAYER, G.STATIC | G.OFF | G.BRIDGE),
   none: groups(G.PLAYER, 0), // 비눗방울 안: 아무것에도 안 부딪힌다

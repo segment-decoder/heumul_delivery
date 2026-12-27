@@ -1,6 +1,6 @@
 // 끈적이는 물건: 낮게 지나가면 바닥에, 스치면 벽에 들러붙는다. 당기면 엿가락처럼 늘어나며 버티다가 쩍 떨어지고, 그 반동으로 휘청 앞으로 튄다.
 //   요령: 떨어지기 직전에 살살 걷거나, 폴짝 뛰어서 뗀다. 낭떠러지 앞에서 세게 당기면 튕겨 나간다
-//   손에도 붙는다: 웬만해서는 안 미끄러지지만, 놓고 싶어도 바로 안 떨어진다
+//   손에도 붙어서 웬만해서는 안 미끄러진다
 import { V, Quaternion } from './mathx.js';
 import { GR } from './groups.js';
 
@@ -16,7 +16,6 @@ export const STICKY = {
   duo: 1.4,             // 둘이 들면 미는 힘도 커서 이만큼 더 버틴다
   gap: [2.0, -0.28], rest: 0.45, // 이만큼 가야 다시 붙고(세기마다 짧아진다), 떨어지고 나서 적어도 이만큼(초)은 안 붙는다
   loose: 0.35,          // 꺼지는 돌이나 흔들리는 발판은 흔들려서 이만큼만 버틴다
-  hand: [0.2, 0.2],     // 손을 떼도 이만큼(초) 더 붙어 있다
   arm: 0.18, grip: 1.7,  // 손은 이만큼 더 늘어나고, 이만큼 더 오래 버틴다
 };
 const _a = V(), _b = V(), _d = V(), _q = new Quaternion(), at = ([a, b], s) => a + b * s;
@@ -24,7 +23,7 @@ const O = { x: 0, y: 0, z: 0 }, I = { x: 0, y: 0, z: 0, w: 1 }; // 몸 없이 �
 
 export class Sticky {
   constructor(g) { this.g = g; this.reset(); }
-  reset() { this.glue = null; this.wait = 0; this.last = null; this.turn = 0; for (const p of this.g.players) p.unstick = 0; }
+  reset() { this.glue = null; this.wait = 0; this.last = null; this.turn = 0; }
   get on() { return this.g.cargo?.adj === 'sticky'; }
 
   // 한 틱에 한 번: 붙을 데를 찾는다. 바닥은 늘, 벽은 여섯 방향을 돌아가며 살핀다
@@ -62,7 +61,4 @@ export class Sticky {
     for (const p of g.players) if (p.grips) { p.body.applyImpulse({ x: _b.x * v * 50 * 0.8, y: 0, z: _b.z * v * 50 * 0.8 }, true); if (!hop) g.cause.hit(p.idx, 'snap', _b.x, _b.z); } if (!hop) g.cause.hit('cargo', 'snap', _b.x, _b.z);
     this.last = G.B.clone(); this.wait = STICKY.rest; this.glue = null; g.emit({ t: 'unstick', a: G.A.clone(), b: G.B.clone(), v });
   }
-
-  // 놓으려는 손: 조금 더 붙어 있다가 떨어진다. 아직 붙어 있으면 true
-  hand(p, dt) { if (!this.on || this.g.phase !== 'carry') return false; p.unstick = (p.unstick || 0) + dt; return p.unstick < at(STICKY.hand, this.g.cargo.s); }
 }
