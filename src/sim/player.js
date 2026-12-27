@@ -27,6 +27,7 @@ export class Player {
     this.checkpoint = 0; this.maxSection = 0; this.slips = 0; this.holdTime = 0; this.speedK = 1;
     this.groundVel = V(); this.leverHold = false; this.stepPhase = 0; this.lastJumpPress = false;
     this.load = 0; this.hoverK = 0; this.impactFall = 0;
+    this.act = this.float = this.bub = null; this.wet = false; this.actT = 0; this.leapt = false; this.inHole = false; this.sink = false; this.wedge = null; this.lower = null; this.low = 0; // 스스로 뛰어서 떠 있는지, 빠진 발판 자리에 있는지, 거기 걸려 매달렸는지
   }
 
   get holding() { return !!this.grips; }
@@ -35,12 +36,12 @@ export class Player {
     this.body.setTranslation({ x: sp.x, y: sp.y + 0.9, z: sp.z }, true); this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); this.body.lockRotations(true, true);
     this.yaw = sp.yaw; this.pos.set(sp.x, sp.y + 0.9, sp.z); this.vel.set(0, 0, 0); this.state = 'walk'; this.stateT = 0; this.tilt.identity();
-    this.grounded = true; this.stretch = 0; this.stretchT = 0; this.col.setCollisionGroups(GR.player); this.jumpBuf = 0; this.teleported = true;
+    this.grounded = true; this.stretch = 0; this.stretchT = 0; this.col.setCollisionGroups(GR.player); this.body.setGravityScale(1, true); this.bub = null; this.jumpBuf = 0; this.leapt = this.inHole = this.sink = false; this.wedge = null; this.teleported = true;
   }
 
   knock(vx, vy, vz, game) {
     if (this.state !== 'walk') return false;
-    game.release(this, 'fall');
+    game.release(this, 'fall', 'knock');
     this.state = 'down'; this.stateT = 0;
     const b = this.body, v = b.linvel();
     b.lockRotations(false, true); b.setEnabledRotations(true, true, true, true);
@@ -69,7 +70,7 @@ export class Player {
     const b = this.body, t = b.translation(), v = b.linvel(), inp = this.input;
     this.pos.set(t.x, t.y, t.z); this.vel.set(v.x, v.y, v.z);
     this.stateT += dt; this.grabCd = Math.max(0, this.grabCd - dt); this.jumpCd = Math.max(0, this.jumpCd - dt);
-    if (this.state === 'gone') return;
+    if (this.state === 'gone' || this.state === 'bubble') return;
     if (this.state === 'flat') { // 납작: 눌린 채로 있다가 볼록 되살아난다
       b.setLinvel({ x: v.x * 0.8, y: Math.min(v.y, 0), z: v.z * 0.8 }, true); if (this.stateT > this.flatT) { this.state = 'walk'; this.stateT = 0; this.col.setCollisionGroups(GR.player); b.setLinvel({ x: 0, y: 2.6, z: 0 }, true); game.emit({ t: 'unflat', p: this.idx }); } return;
     }
@@ -91,7 +92,7 @@ export class Player {
     // 자기가 든 물건을 밟고 서 있으면 들어 올릴 수 없다 (제 발판을 제가 드는 꼴)
     this.groundCargo = this.holding && !!world_castDown(this, P.half + P.r + 0.1);
     if (g && g.d < rest + (this.grounded ? 0.3 : 0.02) && g.n.y > 0.5) {
-      this.grounded = true; this.groundY = this.pos.y - g.d; this.groundN.set(g.n.x, g.n.y, g.n.z);
+      this.grounded = true; this.leapt = false; this.groundY = this.pos.y - g.d; this.groundN.set(g.n.x, g.n.y, g.n.z);
       const gb = g.col.parent();
       if (gb && !gb.isFixed()) {
         const gv = gb.linvel(); this.groundVel.set(gv.x, gv.y, gv.z);
@@ -100,7 +101,7 @@ export class Player {
       } else this.groundVel.set(0, 0, 0); this.ice = game.iceCols.has(g.col.handle);
       if (wasAir) {
         game.emit({ t: 'land', p: this.idx, v: -vy0 });
-        if (vy0 < -9.5) { this.knock(this.vel.x * 0.3, 1.2, this.vel.z * 0.3, game); return; }
+        if (vy0 < -9.5) { game.cause.hit(this.idx, 'drop'); this.knock(this.vel.x * 0.3, 1.2, this.vel.z * 0.3, game); return; }
       }
       this.air = 0;
       // 다리 스프링
@@ -113,10 +114,11 @@ export class Player {
     // 걷기
     const carry = this.holding, il = Math.hypot(inp.x, inp.z), k = il > 1 ? 1 / il : 1;
     let sp = P.walk * this.speedK;
-    if (!this.grounded) sp = Math.max(sp, carry ? 2.75 : P.walk);
+    if (!this.grounded) sp = this.sink ? 0.9 : Math.max(sp, carry ? 2.75 : P.walk); // 빠진 발판을 밟으면 앞으로 못 나가고 쑥 빠진다
     const tx = inp.x * k * sp + this.groundVel.x, tz = inp.z * k * sp + this.groundVel.z;
-    const acc = this.grounded ? (this.ice ? (carry ? 9.5 : 11) : carry ? 30 : 42) : 15;
-    let dx = (tx - v.x) / 0.07, dz = (tz - v.z) / 0.07; const dl = Math.hypot(dx, dz);
+    let dx = (tx - v.x) / 0.07, dz = (tz - v.z) / 0.07;
+    const acc = !this.grounded ? 15 : this.ice ? (carry ? 9.5 : 11) : carry ? 30 : 42;
+    const dl = Math.hypot(dx, dz);
     if (dl > acc) { dx *= acc / dl; dz *= acc / dl; }
     b.applyImpulse({ x: dx * P.mass * dt, y: 0, z: dz * P.mass * dt }, true);
     // 물건을 밟고 선 채로 그 물건을 밀면 제자리여야 한다 (발이 디디는 힘을 물건에 되돌려 준다. 안 그러면 둘이 서로를 밀며 끝없이 빨라진다)
@@ -133,7 +135,7 @@ export class Player {
       // 혼자 들고 걸으면 가는 쪽으로 물건을 돌려 앞세운다
       if (game.holders === 1 && !game.dragging && this.wish > 0.2) { const m = Math.atan2(this.wishX, this.wishZ); target = toG + clamp(wrapPi(m - toG), -0.75, 0.75); }
       this.yaw += clamp(wrapPi(target - this.yaw), -5 * dt, 5 * dt);
-    } else if (this.wish > 0.1) {
+    } else if (this.act) { /* 망한 뒤 연기 중: 볼 곳은 blame.js가 정한다 */ } else if (this.wish > 0.1) {
       let m = Math.atan2(this.wishX, this.wishZ);
       if (inp.grab && game.cargo) { const n = game.nearCargo(this); if (n && n.d < 1.5 && Math.abs(wrapPi(n.a - m)) < 1.2) m = n.a; }
       this.yaw += clamp(wrapPi(m - this.yaw), -13 * dt, 13 * dt);
@@ -154,19 +156,20 @@ export class Player {
     else if (this.jamT > 0.9) { this.heaveT = 0.8; this.heaveSide = -this.heaveSide; game.emit({ t: 'heave', p: this.idx, side: this.heaveSide }); }
     this.heave = this.heaveT > 0.45 ? Math.sin((0.8 - this.heaveT) / 0.35 * Math.PI) : 0;
 
-    // 구멍에 끼어 매달렸을 때: 뛸 수 있고, 걸으려 하면 1초 뒤 스스로 버둥거려 나온다
+    // 어디 끼어 매달렸을 때: 뛸 수 있고, 걸으려 하면 1초 뒤 스스로 버둥거려 나온다 (다리 구멍에서는 직접 뛰어야 나온다)
     this.hangT = !this.grounded && Math.abs(v.y) < 0.6 ? this.hangT + dt : 0;
-    if (this.hangT > 0.9 && this.wish > 0.3) { this.jumpBuf = 0.1; this.hangT = 0.5; }
+    if (this.hangT > 0.9 && this.wish > 0.3 && !this.inHole) { this.jumpBuf = 0.1; this.hangT = 0.5; }
 
     // 점프
     if (inp.jump && !this.lastJumpPress) this.jumpBuf = 0.13;
     this.lastJumpPress = inp.jump; this.jumpBuf = Math.max(0, this.jumpBuf - dt);
-    if (this.jumpBuf > 0 && (this.grounded || this.air < 0.09 || this.hangT > 0.35) && this.jumpCd <= 0) {
-      const up = carry ? P.jumpCarryV : P.jumpV;
+    if (this.jumpBuf > 0 && (this.grounded || this.air < 0.09 || this.hangT > 0.35 || this.wedge) && this.jumpCd <= 0) {
+      const up = this.wedge ? 6.3 : carry ? P.jumpCarryV : P.jumpV; // 틈에 걸렸을 때는 팔로 짚고 솟구친다
+      this.wedge = null;
       // 다리는 믿을 만하다: 뭘 들고 있든 뛰면 가려던 쪽으로 제대로 뛴다
       let vx = v.x, vz = v.z; if (carry && this.wish > 0.15) { const ux = this.wishX / this.wish, uz = this.wishZ / this.wish, along = vx * ux + vz * uz, need = Math.max(0, 2.9 * Math.min(1, this.wish * 1.3) - along); vx += ux * need; vz += uz * need; }
       b.setLinvel({ x: vx, y: Math.max(0, this.groundVel.y) + up, z: vz }, true);
-      this.jumpBuf = 0; this.jumpCd = 0.18; this.grounded = false; this.air = 0.2; game.emit({ t: 'jump', p: this.idx, carry });
+      this.jumpBuf = 0; this.jumpCd = 0.18; this.grounded = false; this.leapt = true; this.air = 0.2; game.emit({ t: 'jump', p: this.idx, carry });
     }
   }
 
@@ -195,7 +198,7 @@ export class Player {
     this.gripCenter = best.p.clone(); this.gripQ = best.o.grip;
     // 바닥에서 한 뼘 뜰 만큼 든다. 높은 데를 잡았으면 팔도 높이 올라간다.
     let low = best.p.y; for (const part of cg.parts) for (const { col } of part.cols) { const q = col.projectPoint({ x: best.p.x, y: feet - 4, z: best.p.z }, true); if (q) low = Math.min(low, q.point.y); }
-    const hg = best.p.y - feet; this.liftH = clamp(best.p.y - Math.max(low, feet - 0.5) + (cg.lift > 0 ? 0.03 : 0.42), 1.0, 1.72); void hg;
+    this.baseH = clamp(best.p.y - low, 0.05, 1.3); /* 물건이 바닥에 놓였을 때 잡은 자리의 높이: 내려놓을 때 손이 여기까지 간다 */ const hg = best.p.y - feet; this.liftH = clamp(best.p.y - Math.max(low, feet - 0.5) + (cg.lift > 0 ? 0.03 : 0.42), 1.0, 1.72); void hg;
     this.liftK = 0; // 들어 올리는 중
     const r = best.o.part.body.rotation(); _q.setFromAxisAngle(UP, this.yaw).invert();
     this.relQ = _q.clone().multiply(new Quaternion(r.x, r.y, r.z, r.w));
@@ -212,12 +215,14 @@ export class Player {
     const feet = this.pos.y - (P.half + P.r + P.ride), cMass = Math.max(cg.mass * cg.gScale, cg.mass * 0.35), share = Math.max(cMass / n / 2, cg.lift > 0 && !cg.tied ? cg.liftForce(n) / (n * 2 * 156 * 0.08) : 0);
     const c = this.gripCenter.set(0, 0, 0); let fx = 0, fy = 0, fz = 0, far = 0;
     const capUp = P.cap / 2, over = clamp(cg.mass * cg.gScale * GRAV / (P.cap * n), 0, 3);
-    const lim = { up: this.groundCargo ? 0 : capUp, down: P.mass * GRAV * 0.8, h: P.cap * 0.62 };
+    // 빠진 발판을 밟은 순간에는 든 물건에 기대 떠 있을 수 없다 (풍선처럼 뜨는 물건은 예외: 정말로 받쳐 준다)
+    const lim = { up: this.groundCargo ? 0 : capUp, down: P.mass * GRAV * (this.wedge ? 0.2 : this.sink && cg.lift <= 0 ? 0.08 : 0.8), h: P.cap * 0.62 };
     for (const gr of this.grips) {
       const p = cg.toWorld(gr.owner, gr.local, gr.world);
       const e = this.liftK * this.liftK * (3 - 2 * this.liftK);
-      _t.copy(this.pos).addScaledVector(_f, P.reach).addScaledVector(_s, gr.side * 0.27); _t.y = feet + this.liftH * e + (1 - e) * (p.y - feet); cg.handY = _t.y;
+      _t.copy(this.pos).addScaledVector(_f, P.reach).addScaledVector(_s, gr.side * 0.27); _t.y = feet + this.liftH * e + (1 - e) * (p.y - feet) - this.low; cg.handY = _t.y;
       if (over > 1.02) _t.y = Math.min(_t.y, feet + 0.75);
+      if (this.tire > 0.35) _t.y -= 0.3 * game.strain.shake(this); // 팔에 힘이 빠지면 점점 처진다
       if (this.heave > 0) { _t.y += 0.3 * this.heave; _t.x += (this.wishX * 0.25 - this.wishZ * this.heaveSide * 0.3) * this.heave; _t.z += (this.wishZ * 0.25 + this.wishX * this.heaveSide * 0.3) * this.heave; }
       _vt.copy(this.vel); _vt.y *= 0.5;
       cg.pullPoint(gr.owner.part, p, _t, _vt, share, 12.5, 0.95, lim, dt, _j);
@@ -237,6 +242,7 @@ export class Player {
     // 손목 힘: 혼자면 물건을 거의 수평으로, 둘이면 살짝만
     const part = this.grips[0].owner.part, cen = cg.center(_a), arm = Math.hypot(cen.x - c.x, cen.z - c.z);
     if (over < 1.02 && !this.groundCargo) {
+      game.setdown.level(this, dt);
       const b = part.body, r = b.rotation(), w = b.angvel();
       const root = cg.root.body.rotation();
       _q.setFromAxisAngle(UP, this.yaw).multiply(this.relQ); // 목표
@@ -258,10 +264,10 @@ export class Player {
     // 팔딱거리는 물건: 튀는 순간 걷고 있으면 손이 헐거워진다. 멈추면 다시 고쳐 쥔다.
     if (this.loose > 0) {
       this.loose = Math.max(0, this.loose - dt * (this.wish > 0.35 ? 0.22 : 1.3)); this.stretch = Math.max(this.stretch, this.loose);
-      if (this.loose >= 1) { this.loose = 0; return game.release(this, 'slip'); }
+      if (this.loose >= 1) { this.loose = 0; return game.release(this, 'slip', 'flop'); }
     }
     const limT = P.slipTime * (0.55 + 0.45 * fr);
-    if (far > P.armSnap || this.stretchT > limT) return game.release(this, 'slip');
+    if (far > P.armSnap || this.stretchT > limT) return game.release(this, 'slip', this.inHole ? 'hole' : 'arm');
     if (slippery || fr < 1) {
       // 급하게 당기거나 방향을 확 틀면 손이 미끄러진다
       const ax = (this.vel.x - (this._pvx ?? this.vel.x)), az = (this.vel.z - (this._pvz ?? this.vel.z));
@@ -270,7 +276,7 @@ export class Player {
       const tol = 2.35 - slippery * 0.62 + (fr < 1 ? 0.35 : 0);
       const rate = (jerk / tol - 1) * 2.6 + Math.max(0, pull - 1.5) * 1.3;
       this.wet = clamp(this.wet + (rate > 0 ? rate * dt * (1 + slippery) * (this.grounded ? 1 : 0.45) : -dt * 0.9), 0, 1);
-      if (this.wet >= 1) return game.release(this, 'slip');
+      if (this.wet >= 1) return game.release(this, 'slip', 'wet');
     }
   }
 }

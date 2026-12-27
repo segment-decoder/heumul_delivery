@@ -2,6 +2,7 @@
 import RAPIER from '../vendor/rapier.js';
 import { Game } from '../src/sim/game.js';
 import { Bot } from '../src/sim/bot.js';
+const IDLE = { x: 0, z: 0, jump: false, grab: false, giveup: false }; // o.alone: 둘째는 구경만 한다
 let ready;
 export async function run(combo, players, o = {}) {
   await (ready ||= RAPIER.init());
@@ -9,7 +10,7 @@ export async function run(combo, players, o = {}) {
   const bots = g.players.map((p, i) => new Bot(g, i, { ...o, front: o.front ?? 0 }));
   const log = []; let maxDv = 0; const stats = { cracks: [], slips: 0, falls: 0, knocks: 0 };
   for (let i = 0; i < 60 * (o.limit ?? 240); i++) {
-    g.step(bots.map((b) => b.think()));
+    g.step(bots.map((b, k) => (o.alone && k ? IDLE : b.think())));
     for (const e of g.drain()) {
       if (e.t === 'crack') stats.cracks.push([+(g.cargoS ?? 0).toFixed(1), +e.dmg.toFixed(0)]);
       if (e.t === 'release' && e.why === 'slip') stats.slips++;

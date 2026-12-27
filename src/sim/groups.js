@@ -9,10 +9,13 @@ export const GR = {
   cargo: groups(G.CARGO, G.STATIC | G.PLAYER | G.GATE | G.OFF | G.BRIDGE),
   player: groups(G.PLAYER, G.STATIC | G.PLAYER | G.CARGO | G.GATE | G.OFF | G.BRIDGE),
   playerFlat: groups(G.PLAYER, G.STATIC | G.OFF | G.BRIDGE),
+  none: groups(G.PLAYER, 0), // 비눗방울 안: 아무것에도 안 부딪힌다
   playerGhost: groups(G.PLAYER, G.STATIC | G.GATE | G.OFF | G.BRIDGE),
   debris: groups(G.DEBRIS, G.STATIC | G.OFF | G.BRIDGE | G.GATE),
   groundRay: groups(G.PLAYER, G.STATIC | G.CARGO | G.OFF | G.BRIDGE | G.GATE),
   groundRayHold: groups(G.PLAYER, G.STATIC | G.OFF | G.BRIDGE | G.GATE),
   cargoRay: groups(G.PLAYER, G.CARGO),
+  propRay: groups(G.DEBRIS, G.STATIC | G.OFF | G.GATE), // 물건에 달린 풍선·태엽이 천장과 문틀에 닿는지 (화면용)
+  viewRay: groups(G.DEBRIS, G.STATIC | G.OFF | G.GATE | G.BRIDGE), // 연기할 때 어느 쪽이 트여 있는지
   worldRay: groups(G.DEBRIS, G.STATIC | G.OFF | G.BRIDGE),
 };
