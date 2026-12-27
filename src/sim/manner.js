@@ -3,6 +3,8 @@
 //   빠르게: 걸을 때 / 힘차게: 놓을 때 / 거세게: 부딪힐 때 / 느긋하게: 오래 들고 있을 때
 //   정중하게: 멈출 때 / 우아하게: 확 틀 때 / 은근슬쩍: 똑바로만 갈 때 (poise.js)
 //   신나게: 박자가 찰 때 / 용감하게: 앞에 벽이 보일 때 (spirit.js)
+//   서럽게: 아무도 안 잡고 있을 때 / 뒤늦게: 든 사람이 뛰었을 때 (heart.js)
+import { Echo, Weep } from './heart.js';
 import { Manner } from './mannerBase.js';
 import { V, clamp } from './mathx.js';
 import { Bow, Sneak, Twirl } from './poise.js';
@@ -77,4 +79,5 @@ export class Rest extends Manner {
 }
 export const REST = { first: 5, every: 7, woke: 4.5, warn: 1.0, dur: 2.4, pull: 1.05 };
 
-export const makeManner = (g, combo) => new ({ fast: Fast, throw: Throw, punch: Punch, rest: Rest, bow: Bow, twirl: Twirl, sneak: Sneak, dance: Dance, charge: Charge }[combo.adv.how] || Manner)(g);
+const HABIT = { fast: Fast, throw: Throw, punch: Punch, rest: Rest, bow: Bow, twirl: Twirl, sneak: Sneak, dance: Dance, charge: Charge, weep: Weep, echo: Echo };
+export const makeManner = (g, combo) => new (HABIT[combo.adv.how] || Manner)(g);

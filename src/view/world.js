@@ -106,6 +106,11 @@ export class World {
       case 'charge': cg?.habit?.event(e, g); cg?.kick(-3, { x: 0, y: 1, z: 0 }); this.rig.shake(0.18); this.fx.dust(_v.set(e.pos.x - e.dir.x, e.pos.y - 0.7, e.pos.z - e.dir.z), 12, 1.6); break;
       case 'crash': cg?.habit?.event(e, g); cg?.kick(6, { x: e.dir.x, y: 0, z: e.dir.z }); this.rig.shake(0.35 + Math.min(0.4, e.v * 0.06)); this.fx.dust(_v.set(e.pos.x + e.dir.x * 0.9, e.pos.y, e.pos.z + e.dir.z * 0.9), 14, 1.7); this.fx.spark(_v.set(e.pos.x + e.dir.x * 0.8, e.pos.y + 0.5, e.pos.z + e.dir.z * 0.8), 18, [1, 0.88, 0.4], 1.5); for (const p of g.players) if (p.grips) this.char(p.idx)?.squashHit(6); break;
       case 'calmed': cg?.habit?.event(e, g); if (e.told) { cg?.kick(-1.5, { x: 0, y: 1, z: 0 }); this.fx.drops(_v.set(e.pos.x, e.pos.y + 1.2, e.pos.z), 6, 0.9, [0.75, 0.9, 1]); } break;
+      case 'sniff': case 'echoSet': cg?.habit?.event(e, g); cg?.kick(-1.1, { x: 0, y: 1, z: 0 }); break;
+      case 'wail': case 'sob': cg?.habit?.event(e, g); cg?.kick(2.6, { x: 0, y: 1, z: 0 }); if (e.t === 'wail') this.rig.shake(0.16); break;
+      case 'hushed': cg?.habit?.event(e, g); if (e.told) { cg?.kick(-2, { x: 0, y: 1, z: 0 }); this.fx.spark(_v.set(e.pos.x, e.pos.y + 1, e.pos.z), 14, [1, 0.72, 0.82], 1); } break;
+      case 'tearSlip': this.char(e.p)?.gasp(0.7); this.char(e.p)?.squashHit(-3); this.fx.drops(_v.set(e.pos.x, e.pos.y - 0.8, e.pos.z), 14, 0.9, [0.78, 0.92, 1]); break;
+      case 'echo': cg?.habit?.event(e, g); cg?.kick(-4.5, { x: 0, y: 1, z: 0 }); this.fx.dust(_v.set(e.pos.x, e.pos.y - 0.7, e.pos.z), 10, 1.4); if (e.go.length) this.rig.shake(0.24); for (const i of e.go) { this.char(i)?.gasp(0.8); this.char(i)?.squashHit(-5); } break;
       case 'twirl': cg?.habit?.event(e, g); cg?.kick(-2.4, { x: 0, y: 1, z: 0 }); break;
       case 'gateHit': case 'gateShut': this.gate.shake = e.t === 'gateHit' ? 1 : 0.4; if (e.t === 'gateHit') this.rig.shake(0.35); break;
       case 'playerFall': case 'bubble': this.char(e.p)?.gasp(e.t === 'bubble' ? 0.9 : 2); break;

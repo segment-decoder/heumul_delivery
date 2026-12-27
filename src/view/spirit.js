@@ -14,15 +14,29 @@ const ball = (r, n = 14, sq = 1) => Array.from({ length: n + 1 }, (_, i) => [Mat
 // 무늬를 붙이는 납작한 판
 const card = (w, h, o) => { const g = new T.PlaneGeometry(w, h); g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(12).fill(1), 3)); g.setAttribute('mid', new T.Float32BufferAttribute([0.6, 0.6, 0.6, 0.6], 1)); return mesh(g, propMaterial(o)); };
 
-// 글자판: [글자, 바탕, 글씨색]을 세로로 늘어놓은 한 장. uUV로 칸을 옮긴다. '♪'은 음표 네 개
-const words = (L) => { const n = L.length, m = card(1, 0.5, { map: canvasTex(512, 256 * n, (c, w) => L.forEach(([t, bg, fg], i) => { const y = i * 256; c.fillStyle = '#fffaf0'; c.beginPath(); c.roundRect(4, y + 6, w - 8, 244, 56); c.fill(); c.fillStyle = bg; c.beginPath(); c.roundRect(18, y + 20, w - 36, 216, 44); c.fill(); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; if (t === '♪') { c.font = '150px sans-serif'; for (let k = 0; k < 4; k++) c.fillText(k % 2 ? '♫' : '♪', 92 + k * 110, y + 134); } else { c.font = `${t.length > 3 ? 138 : t.length > 2 ? 172 : 190}px ${FONT}`; c.fillText(t, w / 2, y + 140); } })), transparent: true, lit: 0.55 }); m.renderOrder = 30; m.material.uniforms.uUV.value.set(1, 1 / n, 0, 1 - 1 / n); return m; };
+// 글자판: [글자, 바탕, 글씨색]을 세로로 늘어놓은 한 장. uUV로 칸을 옮긴다. '♪'은 음표 네 개, '·'은 굵은 점
+export function words(L) {
+  const n = L.length, tex = canvasTex(512, 256 * n, (c, w) => L.forEach(([t, bg, fg], i) => {
+    const y = i * 256, box = (m, r, color) => { c.fillStyle = color; c.beginPath(); c.roundRect(m, y + m + 2, w - 2 * m, 252 - 2 * m, r); c.fill(); };
+    box(4, 56, '#fffaf0'); box(18, 44, bg); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (t === '♪') { c.font = '150px sans-serif'; for (let k = 0; k < 4; k++) c.fillText(k % 2 ? '♫' : '♪', 92 + k * 110, y + 134); }
+    else if (/^·+$/.test(t)) for (let k = 0; k < t.length; k++) { c.beginPath(); c.arc(w / 2 + (k - (t.length - 1) / 2) * 128, y + 128, 44, 0, 7); c.fill(); }
+    else { c.font = `${t.length > 3 ? 138 : t.length > 2 ? 172 : 190}px ${FONT}`; c.fillText(t, w / 2, y + 140); }
+  }));
+  const m = card(1, 0.5, { map: tex, transparent: true, lit: 1.05, def: { PLAIN: 1 } }); m.renderOrder = 30; m.material.uniforms.uUV.value.set(1, 1 / n, 0, 1 - 1 / n); return m;
+}
 // 글자판을 카메라 쪽으로 세운다. side: 소품을 안 가리게 화면 오른쪽(-면 왼쪽) 옆에 둔다. 그때는 문틀이나 물건에도 안 가리게 맨 앞에,
 // 이름표보다 아래이고 화면 안에 그린다. 예고를 못 보고 당하면 억울하다
-function hold(o, sign, y, z, tilt, side = 0) {
-  _v.copy(o.cam).sub(_w).normalize(); const yaw = Math.atan2(_v.x, _v.z), pit = -Math.asin(clamp(_v.y, -0.9, 0.9)) * 0.7; _q3.setFromAxisAngle(UP, yaw).multiply(_q.setFromAxisAngle(_x.set(1, 0, 0), pit)).multiply(_q.setFromAxisAngle(_x.set(0, 0, 1), tilt)); _v.copy(_w).addScaledVector(UP, y); sign.material.depthTest = !side;
+export function hold(o, sign, y, z, tilt, side = 0) {
+  _v.copy(o.cam).sub(o.tip).normalize(); const yaw = Math.atan2(_v.x, _v.z), pit = -Math.asin(clamp(_v.y, -0.9, 0.9)) * 0.7;
+  _q3.setFromAxisAngle(UP, yaw).multiply(_q.setFromAxisAngle(_x.set(1, 0, 0), pit)).multiply(_q.setFromAxisAngle(_x.set(0, 0, 1), tilt));
+  _v.copy(o.tip).addScaledVector(UP, y); sign.material.depthTest = !side;
   if (side && o.lens) {
-    const c = o.lens; _v.addScaledVector(_x.setFromMatrixColumn(c.matrixWorld, 0), side + Math.sign(side) * z * 0.5); const h = _v.distanceTo(c.position) * Math.tan(c.fov * Math.PI / 360), n = _s.copy(_v).project(c), up = n.y + 0.27 * z / h - 0.74, wd = 0.52 * z / (h * c.aspect), out = Math.max(0, n.x + wd - 0.96) + Math.min(0, n.x - wd + 0.96);
-    if (up > 0) _v.addScaledVector(_s.setFromMatrixColumn(c.matrixWorld, 1), -up * h); if (out) _v.addScaledVector(_x, -out * h * c.aspect);
+    const c = o.lens; _v.addScaledVector(_x.setFromMatrixColumn(c.matrixWorld, 0), side + Math.sign(side) * z * 0.5);
+    const h = _v.distanceTo(c.position) * Math.tan(c.fov * Math.PI / 360); z = Math.min(z, h * 0.62); // 코앞이어도 화면을 덮지 않는다
+    const n = _s.copy(_v).project(c), up = n.y + 0.27 * z / h - 0.74, wd = 0.52 * z / (h * c.aspect), out = Math.max(0, n.x + wd - 0.96) + Math.min(0, n.x - wd + 0.96);
+    if (up > 0) _v.addScaledVector(_s.setFromMatrixColumn(c.matrixWorld, 1), -up * h);
+    if (out) _v.addScaledVector(_x, -out * h * c.aspect);
   }
   sign.matrix.compose(_v, _q3, _s.set(z, z, z)); show(sign);
 }

@@ -27,7 +27,7 @@ export class Player {
     this.checkpoint = 0; this.maxSection = 0; this.slips = 0; this.holdTime = 0; this.speedK = 1;
     this.groundVel = V(); this.leverHold = false; this.stepPhase = 0; this.lastJumpPress = false;
     this.load = 0; this.hoverK = 0; this.impactFall = 0;
-    this.blown = 0; this.skid = 0; this.hopped = false; this.looseBy = 'flop'; this.act = this.float = this.bub = null; this.wet = false; this.actT = 0; this.leapt = false; this.inHole = false; this.sink = false; this.wedge = null; this.lower = null; this.low = 0; // 스스로 뛰어서 떠 있는지, 빠진 발판 자리에 있는지, 거기 걸려 매달렸는지
+    this.blown = 0; this.skid = 0; this.hopped = false; this.looseBy = 'flop'; this.act = this.float = this.bub = null; this.wet = false; this.tears = 0; this.actT = 0; this.leapt = false; this.inHole = false; this.sink = false; this.wedge = null; this.lower = null; this.low = 0; // 스스로 뛰어서 떠 있는지, 빠진 발판 자리에 있는지, 거기 걸려 매달렸는지
   }
 
   get holding() { return !!this.grips; }
@@ -99,7 +99,7 @@ export class Player {
         const gv = gb.linvel(); this.groundVel.set(gv.x, gv.y, gv.z);
         if (game.cargo?.colOwner.has(g.col.handle)) { this.groundCargo = true; under = gb; }
         game.hazOf.get(g.col.handle)?.stepOn?.(this, g.col.handle, wasAir ? Math.max(0, -vy0) : 0);
-      } else this.groundVel.set(0, 0, 0); this.ice = game.iceCols.has(g.col.handle);
+      } else this.groundVel.set(0, 0, 0); this.ice = game.iceCols.has(g.col.handle); this.tears = this.ice ? 0 : game.manner?.slick(this) || 0;
       if (wasAir) {
         game.emit({ t: 'land', p: this.idx, v: -vy0 }); if (this.hopped && this.grips) game.manner?.landed(this, -vy0); this.hopped = false;
         if (vy0 < -9.5) { game.cause.hit(this.idx, 'drop'); this.knock(this.vel.x * 0.3, 1.2, this.vel.z * 0.3, game); return; }
@@ -110,7 +110,7 @@ export class Player {
       let ay = GRAV - w * w * err - 2 * z * w * ry; ay = clamp(ay, -14, 95);
       const jy = ay * P.mass * dt; b.applyImpulse({ x: 0, y: jy, z: 0 }, true);
       if (this.groundCargo && !this.holding) gb_push(gb, jy, this.pos, dt);
-    } else { this.grounded = false; this.air += dt; this.groundVel.multiplyScalar(Math.exp(-dt * 0.5)); }
+    } else { this.grounded = false; this.tears = 0; this.air += dt; this.groundVel.multiplyScalar(Math.exp(-dt * 0.5)); }
 
     // 걷기
     const carry = this.holding, il = Math.hypot(inp.x, inp.z), k = il > 1 ? 1 / il : 1;
@@ -119,7 +119,7 @@ export class Player {
     const nd = this.nudge; // 은근슬쩍 새는 물건에 끌려간다 (poise.js)
     const tx = inp.x * k * sp + this.groundVel.x + (nd ? nd.x : 0), tz = inp.z * k * sp + this.groundVel.z + (nd ? nd.z : 0);
     let dx = (tx - v.x) / 0.07, dz = (tz - v.z) / 0.07;
-    let acc = this.grounded ? (this.ice ? (carry ? 9.5 : 11) : carry ? 30 : 42) : 15; if (this.skid && carry && !(this.blown > 0) && dx * (v.x - this.groundVel.x) + dz * (v.z - this.groundVel.z) < 0) acc = Math.min(acc, il > 0.35 ? this.skid * 2.3 : this.skid); // 키를 떼면 주르륵, 반대로 밀면 조금 빨리 멈춘다. 바람까지 더 타지는 않는다
+    let acc = !this.grounded ? 15 : this.tears ? this.tears : this.ice ? (carry ? 9.5 : 11) : carry ? 30 : 42; if (this.skid && carry && !(this.blown > 0) && dx * (v.x - this.groundVel.x) + dz * (v.z - this.groundVel.z) < 0) acc = Math.min(acc, il > 0.35 ? this.skid * 2.3 : this.skid); // 키를 떼면 주르륵, 반대로 밀면 조금 빨리 멈춘다. 바람까지 더 타지는 않는다
     const dl = Math.hypot(dx, dz);
     if (dl > acc) { dx *= acc / dl; dz *= acc / dl; }
     b.applyImpulse({ x: dx * P.mass * dt, y: 0, z: dz * P.mass * dt }, true);

@@ -425,6 +425,9 @@ export function propMaterial(o = {}) {
 #endif
       float nl = sat(dot(N, uSunDir)), nv = max(dot(N, V), 1e-3); float sh = nl > 0.0 ? min(shadowS(vP, N, nl, gl_FragCoord.xy), shadowD(vP, N, nl, gl_FragCoord.xy, 0.02)) : 0.0;
       vec3 c = alb * (ambAt(vP, N) * ssao() * blobs(vP, N).x + uSunCol * nl * (sh * 0.55 + (1.0 - sh) * step(uJA[0].y - 1.6, vP.y) * jellyLight(vP) * 0.30)) + sunSpec(N, V, max(rough, 0.09), vec3(f0)) * uSunCol * sh; if (rough < 0.6) c += skyRefl(reflect(-V, N), rough) * envBRDF(vec3(f0), rough, nv) * (0.35 + 0.65 * sat(N.y * 0.5 + 0.6));
+#ifdef PLAIN
+      gl_FragColor = vec4(alb * uLit, alpha); return; // 글자판: 해도 그늘도 안 받는다. 어느 동네에서나 같은 색
+#endif
       gl_FragColor = vec4(fogged(c + lvSpec(vP, N, V, max(rough, 0.2)) + uAdd + alb * (uLit + em * 3.0), vP), alpha); }` });
   m.userData.u = uniforms; return m;
 }

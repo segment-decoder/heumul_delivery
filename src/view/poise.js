@@ -28,6 +28,8 @@ export class Post extends Trait {
     this.stand(undefined, lean, to, sway); const k = this.pk + (this.k - this.pk) * al, z = Math.cbrt(Math.max(0.02, this.view.u.uDef.value.determinant())), L = this.len * k; _q.setFromUnitVectors(UP, this.dir); this.pole.matrix.compose(this.root, _q, _s.set(z, L / this.at.h, z)); show(this.pole);
     _w.copy(this.root).addScaledVector(this.dir, L); this.tip.copy(_w); return z;
   }
+  // 체력 막대가 얼굴을 가리면 얼굴 위로 얼마나 올려야 하나
+  clear(p) { const near = Math.hypot(this.tip.x - p.x, this.tip.z - p.z) < 0.9 && p.y > this.tip.y - 0.35 && p.y < this.tip.y + this.extra + 0.15; return near ? this.tip.y + this.extra + 0.3 - p.y : 0; }
   loose() { return [{ m: [this.pole], mid: this.at.h * 0.4, rest: 0.05, lay: V(0, 0, 1) }]; }
 }
 

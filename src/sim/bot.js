@@ -67,6 +67,7 @@ export class Bot {
     if (this.held < 0.45 || (g.combo.adv.how === 'charge' && g.manner.st === 1)) return out; // 들이받으려고 하면 멈칫해서 말린다
     const nap = g.combo.adv.how === 'rest' ? g.manner : null, inTrap = () => { const lo = Math.min(my.s, cs) - 1.2, hi = Math.max(my.s, cs) + 1.2; return Math.abs(p.groundVel.x * at.tz - p.groundVel.z * at.tx) > 0.2 || this.gates.some((w) => hi > w.s0 && lo < w.s1); }; // 옆으로 흐르는 벨트 위도 위험하다
     if (nap && nap.warn && !(nap.on > 0) && nap.sleepy > 0.9 && p.grounded && inTrap()) { out.jump = !p.lastJumpPress; } // 위험한 데서 하품하면 뛰어서 쫓는다
+    if (g.combo.adv.how === 'echo' && p.grounded && (g.manner.left ?? 9) < 0.45 && !inTrap()) return out; // 뛰고 나면 물건이 따라 뛸 때까지 멈춰 서서 기다린다
     if (cg.rest) { // 쉬는 동안은 같이 서서 기다린다. 장애물 한가운데면 뛰어서 깨운다
       if (g.manner.on < 2.1 && inTrap()) out.jump = !p.lastJumpPress; this.stuckT = 0; return out;
     }

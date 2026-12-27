@@ -17,6 +17,8 @@ export const ADVERBS = [
   { id: 'slyly', ko: '은근슬쩍', s: 1.2, lv: 2, how: 'sneak', odd: 'floaty', tip: '곧장 가면 옆으로 새요. 눈 반대쪽으로 당겨요!' },
   { id: 'excitedly', ko: '신나게', s: 1.2, lv: 2, how: 'dance', odd: 'heavy', tip: '하나, 둘, 셋에 맞춰 같이 뛰어요!' },
   { id: 'bravely', ko: '용감하게', s: 1.2, lv: 2, how: 'charge', odd: 'fragile', tip: '앞이 막히면 들이받아요. 미리 멈춰요!' },
+  { id: 'sadly', ko: '서럽게', s: 1.2, lv: 2, how: 'weep', odd: 'bouncy', tip: '혼자 두면 울어요. 눈물에 미끄러져요!' },
+  { id: 'belatedly', ko: '뒤늦게', s: 1.2, lv: 2, how: 'echo', odd: 'slippery', tip: '뛰면 한 박자 뒤에 따라 뛰어요. 기다려요!' },
 ];
 
 export const ADJECTIVES = [

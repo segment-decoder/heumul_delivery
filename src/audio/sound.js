@@ -1,8 +1,8 @@
 // 소리 담당. 파일은 전부 assets/sound/이름.mp3 이고, 같은 이름으로 덮어쓰면 그대로 바뀐다.
 // (예: 진짜 비명을 녹음하면 scream0.mp3 = 1번 사람, scream1.mp3 = 2번 사람)
-const one = ['putdown', 'beatkick', 'beatclap', 'beatcount', 'beatmiss', 'airhorn', 'visor', 'trumpet', 'gallop', 'jump', 'land', 'grab', 'splat', 'stretch', 'pop', 'slap', 'hit_porc', 'hit_soft', 'hit_metal', 'hit_wet', 'hit_glass', 'crack', 'shatter', 'boing', 'flop', 'flopwind', 'creak', 'doorslam', 'gatewarn', 'gateslam', 'splash', 'lever', 'reeltick', 'lightsout', 'gold', 'print', 'tear', 'seal', 'doorbell', 'fanfare', 'dooropen', 'respawn', 'ui', 'bonk', 'birds', 'sea', 'music', 'music_snow', 'music_neon', 'music_canyon', 'amb_snow', 'amb_neon', 'amb_canyon', 'hawk', 'gustwarn', 'gust', 'snowball', 'scooter', 'horn', 'whoosh', 'swinghit', 'stompwarn', 'stomp', 'sandwarn', 'sand', 'crackle', 'crumble', 'stoneback', 'spun', 'bell', 'ride', 'clunk', 'flat', 'unflat', 'rescue', 'launch', 'punch', 'yawn', 'parasol', 'bubble', 'skid', 'ahem', 'bow', 'twirlwarn', 'twirl', 'sneak', 'tiptoe', 'whistle'];
+const one = ['putdown', 'beatkick', 'beatclap', 'beatcount', 'beatmiss', 'airhorn', 'visor', 'trumpet', 'gallop', 'sniff', 'wail', 'tearslip', 'lagdots', 'laghop', 'jump', 'land', 'grab', 'splat', 'stretch', 'pop', 'slap', 'hit_porc', 'hit_soft', 'hit_metal', 'hit_wet', 'hit_glass', 'crack', 'shatter', 'boing', 'flop', 'flopwind', 'creak', 'doorslam', 'gatewarn', 'gateslam', 'splash', 'lever', 'reeltick', 'lightsout', 'gold', 'print', 'tear', 'seal', 'doorbell', 'fanfare', 'dooropen', 'respawn', 'ui', 'bonk', 'birds', 'sea', 'music', 'music_snow', 'music_neon', 'music_canyon', 'amb_snow', 'amb_neon', 'amb_canyon', 'hawk', 'gustwarn', 'gust', 'snowball', 'scooter', 'horn', 'whoosh', 'swinghit', 'stompwarn', 'stomp', 'sandwarn', 'sand', 'crackle', 'crumble', 'stoneback', 'spun', 'bell', 'ride', 'clunk', 'flat', 'unflat', 'rescue', 'launch', 'punch', 'yawn', 'parasol', 'bubble', 'skid', 'ahem', 'bow', 'twirlwarn', 'twirl', 'sneak', 'tiptoe', 'whistle'];
 const many = { step: 4, shard: 4, reel: 3, stamp: 3, pad: 3, gasp: 2, scream: 2, oof: 2, strain: 2, yay: 2 };
-const words = ['slightly', 'quite', 'quickly', 'vigorously', 'fiercely', 'leisurely', 'politely', 'gracefully', 'slyly', 'excitedly', 'bravely', 'very', 'crazy', 'fragile', 'slippery', 'flopping', 'floaty', 'heavy', 'bouncy', 'giraffe', 'cake', 'sloth', 'fridge', 'fish', 'glass'];
+const words = ['slightly', 'quite', 'quickly', 'vigorously', 'fiercely', 'leisurely', 'politely', 'gracefully', 'slyly', 'excitedly', 'bravely', 'sadly', 'belatedly', 'very', 'crazy', 'fragile', 'slippery', 'flopping', 'floaty', 'heavy', 'bouncy', 'giraffe', 'cake', 'sloth', 'fridge', 'fish', 'glass'];
 export const SOUND_NAMES = [...one, ...Object.entries(many).flatMap(([k, n]) => Array.from({ length: n }, (_, i) => k + i)), ...words.map((w) => 'say_' + w)];
 const BASE = new URL('../../assets/sound/', import.meta.url).href;
 // 되풀이하는 소리는 뒤에 같은 내용이 조금 더 붙어 있다. [시작, 길이]
@@ -95,6 +95,14 @@ export class Sound {
       case 'charge': S.shot('gallop', { g: 0.75 * a.k, p: a.p }); break;
       case 'crash': S.shot('hit_metal', { g: cl(0.35 + e.v * 0.08, 0.35, 0.85) * a.k, r: 0.8, p: a.p }); g.players.forEach((q) => { if (q.grips) vo('oof', q.idx, { d: 0.08, g: 0.7 }); }); break;
       case 'calmed': if (e.told) S.shot('visor', { g: 0.4 * a.k, r: 1.25, p: a.p }); break;
+      // 서럽게: 훌쩍 → 으앙 → 엉엉… → 히끅. 뒤늦게: 똑, 똑, 똑 → 뿅!
+      case 'sniff': S.shot('sniff', { g: 0.7 * a.k, p: a.p, v: true }); break;
+      case 'wail': S.shot('wail', { g: 0.75 * a.k, p: a.p, v: true }); break;
+      case 'sob': S.shot('wail', { g: 0.5 * a.k, r: R(0.9, 1.04), p: a.p, v: true }); break;
+      case 'hushed': S.shot('sniff', { g: 0.45 * a.k, r: e.told ? 1.2 : 1.35, p: a.p, v: true }); break;
+      case 'tearSlip': S.shot('tearslip', { g: 0.6 * a.k, r: R(0.94, 1.08), p: a.p }); vo('gasp', e.p, { g: 0.5, d: 0.08 }); break;
+      case 'echoSet': S.shot('lagdots', { g: 0.5 * a.k, p: a.p }); break;
+      case 'echo': S.shot('laghop', { g: 0.8 * a.k, p: a.p }); for (const i of e.go) vo('oof', i, { d: 0.06, g: 0.7 }); break;
       case 'doorOpen': S.shot('creak', { g: 0.5 * a.k, p: a.p }); break;
       case 'doorSlam': S.shot('doorslam', { g: cl(0.25 + (e.v || 2) * 0.08, 0.25, 0.8) * a.k, r: R(0.95, 1.05), p: a.p }); break;
       case 'gateWarn': { const b = S.at({ x: 9, y: 9.2, z: -31.6 }); S.shot('gatewarn', { g: 0.35 * b.k, p: b.p }); break; }

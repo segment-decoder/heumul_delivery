@@ -162,6 +162,24 @@ S.beatmiss = () => { srand(427); const b = buf(0.6); let p = 0; mix(b, filt(make
 // 용감하게: 투구 가리개, 돌격 나팔, 말발굽
 S.visor = () => { srand(424); const b = buf(0.4); mix(b, filt(noise(0.09, (t) => env(t, 0.03, 0.03)), 'bp', (t) => 1800 + 9000 * t, 3), 0, 0.5); mix(b, modal(0.3, [[610, 1, 0.05], [1130, 0.7, 0.06], [1890, 0.5, 0.045], [3120, 0.3, 0.03], [4700, 0.18, 0.02]], { click: 0.9 }), 0.07, 1); return norm(b, 0.6); };
 S.trumpet = () => { srand(425); const b = buf(0.95), h = (f, d) => { let p = 0; const F = new BQ('lp', 900, 0.9); return make(d, (t, i) => { const a = Math.min(1, t / 0.025) * Math.min(1, (d - t) / 0.04); if (!(i & 31)) F.set(700 + 3000 * a * (0.6 + 0.4 * Math.exp(-t * 8)), 0.9); p += f * (1 - 0.03 * Math.exp(-t * 60) + 0.006 * Math.sin(TAU * 5.5 * t) * Math.min(1, t * 5)) / SR; const x = p % 1; return F.p(2 * x - 1 + 0.3 * Math.sin(TAU * p * 2)) * a; }); }; [[0, 523.25, 0.1], [0.12, 523.25, 0.1], [0.24, 659.25, 0.12], [0.37, 783.99, 0.36]].forEach(([t, f, d]) => mix(b, h(f, d), t, 1)); return norm(reverb(b, { t: 0.5, wet: 0.09, tail: 0.15 }), 0.6); };
+// 서럽게: 코를 두 번 훌쩍 / 으아앙 (음이 꺾여 올라갔다가 헐떡이며 내려온다) / 젖은 바닥에 뽀드득 미끄러짐
+S.sniff = () => {
+  srand(430); const b = buf(0.62), sip = (d, f) => filt(noise(d, (t) => Math.sin(Math.PI * t / d) ** 1.4), 'bp', (t) => f + 2600 * (t / d) ** 2, 2.2);
+  mix(b, sip(0.13, 1300), 0, 1.3); mix(b, sip(0.2, 1500), 0.19, 1.8);
+  mix(b, voice({ dur: 0.2, f0: (t) => 520 - 500 * t, vow: [[0, 'eu'], [0.2, 'eu']], amp: (t) => Math.sin(Math.PI * t / 0.2) ** 2, size: 1.35, breath: 0.4 }), 0.38, 0.5); return norm(b, 0.55);
+};
+S.wail = () => {
+  srand(431); const n = 1.7, gulp = (t) => (t < 1.0 ? 1 : 0.55 + 0.45 * Math.sign(Math.sin(TAU * 5.2 * (t - 1.0)))); let g = 1;
+  return norm(reverb(voice({ dur: n, f0: (t) => lerpK([[0, 330], [0.14, 470], [0.32, 690], [0.6, 640], [1.0, 560], [1.7, 330]], t), vow: [[0, 'eu'], [0.16, 'eu'], [0.3, 'a'], [1.2, 'a'], [1.7, 'eo']], amp: (t) => { g += (gulp(t) - g) * 0.002; return g * Math.min(1, t / 0.04) * Math.min(1, (n - t) / 0.35); }, size: 1.32, breath: 0.16, vib: [7, 0.045], tilt: 4000 }), { t: 0.6, wet: 0.08, tail: 0.3 }), 0.75);
+};
+S.tearslip = () => {
+  srand(432); const b = buf(0.6), F = new BQ('bp', 1700, 9); let p = 0;
+  mix(b, make(0.42, (t, i) => { const f = 760 + 900 * t + 60 * Math.sin(TAU * 27 * t); p = (p + f / SR) % 1; if (!(i & 31)) F.set(1500 + 1500 * t, 8); return F.p((p * 2 - 1) * 0.8 + nz() * 0.35) * Math.min(1, t / 0.02) * Math.min(1, (0.42 - t) / 0.12); }), 0, 1);
+  mix(b, filt(noise(0.3, (t) => env(t, 0.004, 0.08)), 'bp', 1500, 0.7), 0.02, 0.9); return norm(b, 0.55);
+};
+// 뒤늦게: 똑, 똑, 똑 (0.7초 동안 점이 셋 찍힌다) / 용수철처럼 뿅
+S.lagdots = () => { srand(433); const b = buf(0.75), tick = (f) => modal(0.14, [[f, 1, 0.03], [f * 2.7, 0.35, 0.014], [f * 5.1, 0.12, 0.008]], { click: 0.3 }); [523.25, 587.33, 698.46].forEach((f, i) => mix(b, tick(f), i * 0.233, 0.7 + 0.15 * i)); return norm(b, 0.5); };
+S.laghop = () => { srand(434); const b = buf(0.6); mix(b, sweep(0.34, (t) => 190 + 900 * (t / 0.34) ** 0.8, (t) => Math.min(1, t / 0.006) * Math.exp(-t / 0.14), (p) => Math.sin(p) + 0.35 * Math.sin(2 * p) + 0.2 * Math.sin(3 * p)), 0, 1); mix(b, sweep(0.12, (t) => 170 * Math.exp(-t * 16) + 60, (t) => env(t, 0.001, 0.05)), 0, 1.1); mix(b, S.pop(), 0.02, 0.35); return norm(b, 0.75); };
 S.gallop = () => { srand(426); const b = buf(1.1), hoof = (f) => modal(0.12, [[f, 1, 0.022], [f * 1.9, 0.6, 0.014], [f * 3.1, 0.3, 0.008]], { click: 0.7 }); for (let k = 0; k < 4; k++) [[0, 520], [0.07, 640], [0.13, 460]].forEach(([d, f]) => { const t = k * 0.235 + d; mix(b, hoof(f * rr(0.95, 1.05)), t, 0.9); mix(b, sweep(0.07, (x) => 130 * Math.exp(-x * 20) + 60, (x) => env(x, 0.001, 0.025)), t, 0.8); }); mix(b, filt(noise(0.95, (t) => Math.sin(Math.PI * Math.min(1, t / 0.95)) ** 1.5), 'bp', (t) => 500 + 1500 * t, 1.2), 0, 0.5); return norm(b, 0.7); };
 S.whistle = () => { srand(415); let p = 0; const F = new BQ('bp', 1700, 3); return norm(reverb(make(0.85, (t) => { const f = lerpK([[0, 1180], [0.14, 1760], [0.3, 1700], [0.4, 1400], [0.55, 1580], [0.85, 1050]], t) * (1 + 0.012 * Math.sin(TAU * 6.5 * t)); p += f / SR; return (Math.sin(TAU * p) + 0.12 * F.p(nz())) * Math.min(1, t / 0.03) * Math.min(1, (0.85 - t) / 0.2) * (t > 0.32 && t < 0.38 ? 0.25 : 1); }), { t: 0.4, wet: 0.06, tail: 0.1 }), 0.45); };
 // 비눗방울에 쏙 담기는 소리: 음이 올라가는 물방울 셋이 점점 커지고, 끝에 막이 팽팽해진다
