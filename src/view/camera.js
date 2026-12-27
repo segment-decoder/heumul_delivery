@@ -85,9 +85,9 @@ export class CameraRig {
     else if (phase === 'reveal') { P.set(0.2, 14.9, 14.3); A.set(0, 13.75 - tall * 1.7, 5.6); F = tall ? 80 : 50; }
     else {
       const act = players.filter((p) => p.state !== 'gone'), { fo, r, pts } = this._party(o, act);
-      const lv = o.lv, s = lv.project(fo.x, fo.z).s, a = lv.at(s - 1.2, {}), b = lv.at(s + 3.6, {}); const d = V(b.x - a.x, 0, b.z - a.z); if (d.lengthSq() > 0.01) d.normalize(); else d.copy(this.dir); if (!this.dirT) this.dirT = d.clone(); this.dirT.copy(d);
+      const lv = o.lv, L = o.phase === 'carry' ? act.find((p) => p.idx === o.lead && p.state !== 'bubble') || act.find((p) => p.state !== 'bubble') : null, s0 = lv.project(fo.x, fo.z).s, s = s0 + (L ? clamp(lv.project(L.pos.x, L.pos.z).s - s0, 0, 1.6) : 0) /* 무거운 것을 끌면 사람이 한참 앞에 있다: 사람이 모퉁이를 돌 때 화면도 돈다 */, a = lv.at(s - 1.2, {}), b = lv.at(s + 3.6, {}); const d = V(b.x - a.x, 0, b.z - a.z); if (d.lengthSq() > 0.01) d.normalize(); else d.copy(this.dir); if (!this.dirT) this.dirT = d.clone(); this.dirT.copy(d);
       const tallItem = o.tall || 0, inside = sst(-3.5, 1.5, fo.z); this.dir.lerp(this.dirT, this.snap ? 1 : 1 - Math.exp(-o.dt * 2.1)).normalize();
-      { const L = o.phase === 'carry' ? act.find((p) => p.idx === o.lead && p.state !== 'bubble') || act.find((p) => p.state !== 'bubble') : null; this.intent.step(o.dt, lv, L?.pos, s, this.snap); }
+      this.intent.step(o.dt, lv, L?.pos, s, this.snap);
       this._shop(o, fo); const wall = 1 - this.shop; F = tall ? 60 : 46; const back = this._back(pts, fo, clamp(7.4 + Math.max(0, r - 2) * 1.15 + tallItem * 0.55 + tall * 3.5, 7.4, 17), F, o, tall);
       this._side(o, fo, act, back); const look = this.intent, yaw = look.total(this.side), c = Math.cos(look.turn), q = Math.sin(look.turn), on = 1.6 - Math.abs(this.side) * 0.9 + look.ahead; P.copy(this._eye(fo, yaw, back.D, back.H + this.lift + look.lift)); A.set(fo.x + (this.dir.x * c - this.dir.z * q) * on, 0, fo.z + (this.dir.z * c + this.dir.x * q) * on); A.y = fo.y + 0.25 + tallItem * 0.42 - tall * 1.5 + look.up;
       if (inside > 0) { P.z = Math.min(P.z, 14.4); P.y = Math.min(P.y, 18.6 + this.shop * 9); P.x = clamp(P.x, -5.6, 5.6); }

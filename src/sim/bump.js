@@ -15,6 +15,7 @@ export const BUMP = {
   back: 12,    // 몸이 얼마나 빨리 가고 있었는지는 이만큼의 서브스텝 전까지 본다 (벽에 막히면 바로 느려지므로)
   held: [0.4, 0.66], haz: [0.75, 0.62], // 들고 있을 때 말랑한 팔이 받아 주는 몫: 더 견디는 빠르기 (m/s), 깎이는 체력 배. 내가 갖다 박은 것과 장애물이 와서 친 것
   press: 1.2,  // 들고 있는 물건은 실제로 움직이던 빠르기의 이만큼까지만 깨진다: 벽에 끼어 비비적거리는 것은 부딪힘이 아니다
+  stair: 2.6,  // 무거운 것을 끌고 가다 턱에서 덜컹 내려앉는 것은 이만큼(m/s) 더 견딘다: 계단 한 단은 멀쩡하고, 사람 키 높이에서 떨어뜨리면 깨진다
   side: 0.6,   // 민 방향이 이보다 서 있으면 바닥에 찧은 것, 누워 있으면 벽에 박은 것
 };
 const _a = V(), _b = V();
@@ -104,7 +105,7 @@ export class Bump {
     const g = this.g, cg = g.cargo, pos = this.spot(pair, at);
     if (cg.adj === 'bouncy' && dv > 1.6 && dir && g.phase === 'carry' && cg.touched) this.bounce(dv, dir, pos);
     if (g.holders && dir && !jolt) nudge(g, dir.x, dir.z, Math.min(0.9, dv * 0.16));
-    const safe = g.phase !== 'carry' || !cg.active || !cg.touched, own = haz || jolt ? 0 : this.swung(dv, dir), dmg = safe ? 0 : this.harm(dv - own + Math.min(own * BUMP.swing, BUMP.whirl), haz, jolt); // 아무도 손대기 전에는 금이 안 간다
+    const safe = g.phase !== 'carry' || !cg.active || !cg.touched, own = haz || jolt ? 0 : this.swung(dv, dir), dmg = safe ? 0 : this.harm(dv - own + Math.min(own * BUMP.swing, BUMP.whirl), haz, jolt, !!dir && dir.y > BUMP.side); // 아무도 손대기 전에는 금이 안 간다
     g.emit({ t: 'hit', v: dv, pos, dir, dmg, held: g.holders > 0, jolt });
     if (dmg > 0.8) g._damage(dmg, pos, dir, { how: dir && Math.abs(dir.y) > BUMP.side ? 'floor' : own > 0.5 ? 'swing' : 'wall', what: what === 'wall' && doorway(pos) ? 'lintel' : what });
   }
@@ -122,12 +123,13 @@ export class Bump {
     cg.bounceLeft = Math.max(0.12, cg.bounceLeft * (0.72 + cg.s * 0.07)); g.emit({ t: 'bounce', v: want, pos, dir });
   }
   // 이 세기면 체력이 얼마나 깎이나
-  harm(dv, haz, jolt) {
+  harm(dv, haz, jolt, floor) {
     const g = this.g, cg = g.cargo, held = g.holders > 0; let tough = cg.tough;
-    if (!haz && g.flop.hush > 0) { if (!held) return 0; tough += 2.4; } // 팔딱여서 튄 것은 물건 탓이라 다치지 않는다
+    if (!haz && g.flop.hush > 0) { if (!held || g.flop.spent > 1.2) return 0; tough += 2.4; } // 팔딱여서 튄 것은 물건 탓이라 다치지 않는다
     if (cg.adj === 'bouncy') tough += !held && !haz ? cg.bounceV + 0.5 : 0.5; // 제가 튀어 오른 높이에서 떨어지는 것은 괜찮다
     if (!held && g.time - g.softT < (cg.adj === 'bouncy' ? 1.4 : 0.7) && (dv < 3.6 || cg.adj === 'bouncy')) return 0; // 내려놓은 뒤 바닥에 자리 잡는 덜컹거림
     const [arm, k] = haz ? BUMP.haz : BUMP.held; if (held && !jolt) tough += arm; // 들고 있어도 부딪히면 깨진다. 말랑한 팔이 아주 조금 받아 줄 뿐이다
+    if (held && cg.haul && floor && !haz) tough += BUMP.stair; // 끌고 가다 계단 턱에서 덜컹거리는 것은 괜찮다
     const over = dv - tough, top = 52 + (cg.adj === 'fragile' ? 9 * cg.s : 0); if (!(over > 0)) return 0;
     return Math.min(17 * cg.frag * (held ? k : 1) * Math.pow(over, 1.12) * g.diff.dmg, top);
   }

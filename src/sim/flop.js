@@ -47,7 +47,7 @@ export class Flop {
     }
     if (H.length && this.fuel > at(FLOP.gap, s) && this.ok(H, c)) { this.big = true; this.bigT = 0; this.still = 0; g.emit({ t: 'flopTell' }); return; }
     // 잔 팔딱임
-    const T = FLOP.every(s), wind = Math.min(FLOP.wind, T * 0.42); this.t += dt; const was = this.k; this.k = this.t > T - wind ? (this.t - T + wind) / wind * 0.55 : Math.max(0, this.k - dt * 9); void was;
+    const T = FLOP.every(s), wind = Math.min(FLOP.wind, T * 0.42); this.t += dt; this.k = this.t > T - wind ? (this.t - T + wind) / wind * 0.55 : Math.max(0, this.k - dt * 9);
     if (this.t >= T) { this.t -= T; this.n++; const v = at(FLOP.hop, s) * (H.length ? 0.7 : 1); for (const q of cg.parts) q.body.applyImpulse({ x: 0, y: v * q.m, z: 0 }, true); if (!H.length) { const I = cg.root.I; cg.root.body.applyTorqueImpulse({ x: 0, y: (this.n % 2 ? 1 : -1) * I.y * v * 0.5, z: 0 }, true); } else this.jerk(H, 1); this.hush = Math.max(this.hush, Math.min(0.7, T)); g.emit({ t: 'flop', v }); }
   }
   // 손에 든 채로 꿈틀: 걷는 중이면 크게, 서 있으면 작게 휘청한다

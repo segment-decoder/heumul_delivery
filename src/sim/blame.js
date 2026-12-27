@@ -73,7 +73,7 @@ export class Blame {
     const g = this.g; this.t += dt; this.cast = this.cast.filter((p) => g.players.includes(p) && (p.state !== 'gone' || p.float || p.home));
     if (g.cargo) g.cargo.center(this.item);
     if (!this.beat) { // 다 같이 떨어졌으면 모두 바닥에 닿을 때까지 기다렸다가 머리를 내민다
-      if (!this.cast.length && this.t < 2.4) { if (g.players.every((p) => p.dipped || p.goneT > 1.1 || (p.goneT > 0.3 && Math.abs(p.vel.y) < 1))) this.t1 = Math.min(this.t1, this.t + 0.3); else this.t1 = Math.max(this.t1, this.t + 0.3); }
+      if (!this.cast.length && this.t < 2.4) { if (g.players.every((p) => p.state === 'walk' || p.dipped || p.goneT > 1.1 || (p.goneT > 0.3 && Math.abs(p.vel.y) < 1))) this.t1 = Math.min(this.t1, this.t + 0.3); else this.t1 = Math.max(this.t1, this.t + 0.3); }
       if (this.t >= this.t1) this.cut();
     } else if (this.beat === 1 && this.t >= this.t1 + PAUSE) this.accuse();
     const t2 = this.t - this.t1 - PAUSE;

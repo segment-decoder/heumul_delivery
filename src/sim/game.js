@@ -198,7 +198,7 @@ export class Game {
       this.dragging = over > 1.02 || !!cg.haul; const hl = cg.haul; // 무거운 물건은 바닥에 끌고 간다. 셀수록 느리고, 힘을 쓸 때마다 왈칵왈칵 움직인다
       if (hl) { this.tugT = this.players.some((p) => p.grips && p.wish > 0.1) ? this.tugT + DT * (6.6 - 2 * hl.k) : 0; this.tug = Math.sin(this.tugT); }
       for (const p of this.players) {
-        let k = 1; if (p.grips) { k = 0.9 - 0.34 * clamp(over, 0, 1); if (over > 1) k = clamp(0.52 - (over - 1) * 0.14, 0.37, 0.52); if (hl) k = hl.walk[this.holders > 1 ? 1 : 0] * (over > 1 ? 0.9 : 1) * (1 + hl.tug * this.tug); if (p.heat > HEAT.from) k *= 1 + HEAT.hurry * this.heat.antsy(p); }
+        let k = 1; if (p.grips) { k = 0.9 - 0.34 * clamp(over, 0, 1); if (over > 1) k = clamp(0.52 - (over - 1) * 0.14, 0.37, 0.52); if (hl) k = Math.min(hl.walk[this.holders > 1 ? 1 : 0], hl.cap(cg.plain * cg.massScale * GRAV / cap)) * (over > 1 ? 0.9 : 1) * (1 + hl.tug * this.tug); if (p.heat > HEAT.from) k *= 1 + HEAT.hurry * this.heat.antsy(p); }
         p.speedK += (k - p.speedK) * (hl ? 0.4 : 0.2);
       }
       const f = cg.friction * (this.holders && this.dragging ? 0.22 : this.holders ? 0.7 : this.flee.k > 0.3 ? 0.15 : 1); // 총총 뛰는 동안은 바닥에 덜 끌린다
