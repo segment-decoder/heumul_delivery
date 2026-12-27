@@ -9,21 +9,16 @@ const fill = (t, noun = '물건') => t && t.replace(/\{(.?)\}/g, (_, k) => (k ? 
 // 어떻게 놓쳤는지
 const HOW = {
   hole: '구멍에서 안 뛰었어', arm: '팔이 끝까지 늘어났어', wet: '손이 미끄러졌어', flop: '팔딱이는 바람에 놓쳤어',
-  punch: '주먹에 맞고 놓쳤어', rest: '쉬는 {을} 잡아끌었어',
-  bow: '절하는 {} 이마에 받혔어', twirl: '{과} 빙글 돌다 놓쳤어', sneak: '{이} 옆으로 새는 데 딸려 갔어',
-  dance: '{과} 점프 박자가 안 맞았어', charge: '벽에 들이받고 놓쳤어', echo: '뒤늦게 뛰는 {을} 놓쳤어', pinch: '벽 사이에 꼈어',
   tired: '손힘이 다 풀렸어', watch: '구경만 하고 안 들어 줬어', absent: '떨어져서 자리를 비웠어',
   release: '그냥 손을 놨어', put: '하필 거기 내려놨어', knock: '부딪혀 넘어졌어', fell: '먼저 떨어졌어', flat: '밟혀서 납작해졌어',
 };
-// 끝까지 들고 있었는데도 망했으면, 그때 물건이 무슨 버릇을 부리고 있었는지
-const HELD = { bow: '{이} 절하는 걸 못 말렸어', twirl: '{이} 빙글 도는 걸 못 버텼어', sneak: '{이} 옆으로 새는 걸 못 봤어', rest: '쉬는 {을} 못 깨웠어', dance: '{이} 신나서 뛰는 걸 못 따라갔어', charge: '{이} 들이받는 걸 못 말렸어', echo: '{이} 뒤늦게 뛰는 걸 깜빡했어' };
-// 버릇도 까닭도 없으면 물건이 어디에 부딪혔는지. 돌아서다가 휘둘러 박은 것과 걸어가 박은 것을 가른다
+// 끝까지 들고 있었는데 까닭도 없으면 물건이 어디에 부딪혔는지. 돌아서다가 휘둘러 박은 것과 걸어가 박은 것을 가른다
 const HURT = {
   floor: (c) => `든 채로 ${wallName(c.what, 'floor')}에 찧었어`, wall: (c) => (c.what ? `{을} ${wallName(c.what)}에 박았어` : '든 채로 들이박았어'),
   swing: (c) => `홱 돌다가 ${wallName(c.what)}에 박았어`, out: () => '물건을 길 밖으로 내밀었어',
 };
 // 발이 길에서 빠진 까닭 (무엇에 떠밀린 게 아닐 때)
-const FELL = { self: '길 밖으로 걸어 나갔어', jump: '뛰다가 길 밖으로 나갔어', ice: '얼음에 미끄러졌어', weep: '눈물에 미끄러졌어', drag: '물건에 끌려 떨어졌어', gap: '돌이 꺼진 자리로 걸어갔어', hole: '다리 구멍에 빠졌어', ...HELD };
+const FELL = { self: '길 밖으로 걸어 나갔어', jump: '뛰다가 길 밖으로 나갔어', ice: '얼음에 미끄러졌어', drag: '물건에 끌려 떨어졌어', gap: '돌이 꺼진 자리로 걸어갔어', hole: '다리 구멍에 빠졌어' };
 // 무엇에 떠밀렸는지. fell 발이 빠짐, knock 넘어짐, arm 팔이 끊어짐, held 든 채로 망함, free 아무도 안 잡고 있었음
 const BY = {
   wind: { fell: '칼바람에 날아갔어', arm: '칼바람에 손이 빠졌어', held: '칼바람을 못 버텼어', free: '두고 간 사이 바람이 채 갔어' },
@@ -44,20 +39,17 @@ const BY = {
   cargo: { fell: '물건에 받혀 떨어졌어', knock: '물건에 받혔어' },
   drop: { fell: '높은 데서 굴러떨어졌어', knock: '높은 데서 떨어져 뒹굴었어' },
 };
-function slipText(c, combo) {
-  if (combo?.adv.how === 'throw' && c.how === 'release') return '놓으면 날아간다니까';
-  return BY[c.by]?.[c.how] || (c.how === 'fell' ? FELL[c.by] : BY[c.by]?.arm) || HOW[c.how] || '마지막으로 손을 놨어';
-}
-const together = (c, combo) => ({ arm: BY[c.by]?.arm || '서로 잡아당기다 놓쳤어', release: '거의 동시에 손을 놨어', both: '거의 동시에 손을 놨어', pulled: '물건에 같이 끌려갔어' }[c.how] || `둘 다 ${slipText(c, combo)}`);
-const heldText = (c) => BY[c.by]?.held || HELD[c.how] || HURT[c.hurt]?.(c);
+const slipText = (c) => BY[c.by]?.[c.how] || (c.how === 'fell' ? FELL[c.by] : BY[c.by]?.arm) || HOW[c.how] || '마지막으로 손을 놨어';
+const together = (c) => ({ arm: BY[c.by]?.arm || '서로 잡아당기다 놓쳤어', release: '거의 동시에 손을 놨어', both: '거의 동시에 손을 놨어', pulled: '물건에 같이 끌려갔어' }[c.how] || `둘 다 ${slipText(c)}`);
+const heldText = (c) => BY[c.by]?.held || HURT[c.hurt]?.(c);
 
 export function culpritText(res, names) { const [who, why] = reason(res, names); return [who, fill(why, res.combo?.noun.ko)]; }
 function reason(res, names) {
   const c = res.culprit;
   if (c.why === 'giveup') return ['공동 포기', ''];
   if (c.why === 'gravity') return ['중력', BY[c.by]?.free || '아무도 안 잡고 있었어'];
-  if (res.solo) return ['너', c.why === 'slip' ? slipText(c, res.combo) : heldText(c) || '너밖에 없었어'];
+  if (res.solo) return ['너', c.why === 'slip' ? slipText(c) : heldText(c) || '너밖에 없었어'];
   const n = c.who.map((i) => names[i]).join(', '), both = c.who.length > 1;
-  if (c.why === 'slip') return [n, both ? together(c, res.combo) : slipText(c, res.combo)];
+  if (c.why === 'slip') return [n, both ? together(c) : slipText(c)];
   return [n, heldText(c) || (both ? '끝까지 들고 있었어' : '그때 혼자 들고 있었어')];
 }

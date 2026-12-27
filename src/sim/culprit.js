@@ -1,10 +1,9 @@
 // 10번: 범인은 위에서부터 맞는 걸로 정한다.
 import { SPAN } from './cause.js';
 // slips: [{ t, p, how, by }] 시간순 (how: 어떻게 놓쳤는지, by: 무엇에 떠밀렸는지. 영수증에 그대로 쓴다), holding: 실패 순간 잡고 있던 사람 번호들
-// habit: 그때 날뛰던 부사 버릇 (든 채로 망했을 때 까닭으로 적는다)
 // offs: [{ p, t, by, held }] 발이 길에서 빠진 사람들 (cause.js), by: 물건이 무엇에 떠밀렸는지, hurt: 든 채로 망했을 때 floor 바닥에 찧음 / wall 벽에 박음 / swing 돌다가 휘둘러 박음 / out 길 밖으로 내밂, what: 무엇에 박았는지
 const PULLED = new Set(['arm', 'release', 'fell']); // 딸려 가다 놓친 것
-const OWN = new Set(['self', 'jump', 'ice', 'weep']);           // 아무것도 안 밀었는데 나간 것
+const OWN = new Set(['self', 'jump', 'ice']);           // 아무것도 안 밀었는데 나간 것
 const CHAIN = 1.7, SAME = 0.25, FRESH = 2.5;        // 누가 빠지고 이만큼(초) 안에 놓쳤으면 딸려 간 것 / 이만큼 안이면 동시 / 이보다 오래된 일은 잊는다
 
 // 물건을 길 밖으로 데리고 나간 사람: 물건을 든 채 발이 먼저 빠진 사람. 물건에 끌려간 것은 빼고, 잇달아 빠졌으면 맨 먼저 빠진 사람부터 따진다
@@ -21,7 +20,7 @@ function taker({ kind, failT, offs, last, slips, holding }) {
   return { who, why: 'slip', how: 'fell', by: (G.find((o) => !OWN.has(o.by)) || e).by, t: e.t };
 }
 
-export function findCulprit({ kind, failT, slips, holding, habit, offs = [], by, hurt, what }) {
+export function findCulprit({ kind, failT, slips, holding, offs = [], by, hurt, what }) {
   if (kind === 'giveup') return { who: [], why: 'giveup' };
   const last = slips[slips.length - 1], fresh = last && (kind === 'ascend' || failT - last.t <= FRESH);
   if (kind === 'break' && by && holding.length) return { who: [...holding].sort(), why: 'holding', by }; // 들고 있는 물건을 무언가가 들이받아 깼다
@@ -32,7 +31,7 @@ export function findCulprit({ kind, failT, slips, holding, habit, offs = [], by,
     for (let i = slips.length - 2; i >= 0; i--) if (last.blame === undefined && last.t - slips[i].t <= SAME && !who.includes(slips[i].p)) { who.push(slips[i].p); if (slips[i].how !== how) how = [how, slips[i].how].every((h) => h === 'arm' || h === 'fell' || h === 'pulled') ? 'pulled' : 'both'; }
     return { who: who.sort(), why: 'slip', how, by: last.by, t: last.t };
   }
-  if (holding.length) return { who: [...holding].sort(), why: 'holding', how: habit || undefined, by, hurt, what };
+  if (holding.length) return { who: [...holding].sort(), why: 'holding', by, hurt, what };
   return { who: [], why: 'gravity', by };
 }
 

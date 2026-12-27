@@ -21,7 +21,7 @@ export class SetDown {
   constructor(g) { this.g = g; this.reset(); }
   reset() { this.calm = 0; this.on = 0; for (const p of this.g.players) { p.lower = null; p.low = 0; p.leftAt = -9; } }
   // 살살 내려놓을 수 없는 때: 떠 있거나, 구멍에 걸렸거나, 둥둥 뜨거나, 놓으면 날아가는 물건
-  never(p) { const g = this.g; return g.phase !== 'carry' || !p.grounded || p.wedge || p.inHole || g.cargo.lift > 0 || g.combo.adv.how === 'throw'; }
+  never(p) { const g = this.g; return g.phase !== 'carry' || !p.grounded || p.wedge || p.inHole || g.cargo.lift > 0; }
   // 걷는 키와 잡기 키를 거의 같이 떼는 손버릇까지는 봐준다: 잠깐 기다려 보고 그래도 걷고 있으면 툭
   steady(p) { return (p.wish || 0) < DOWN.still && Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) < DOWN.v; }
   // 물건을 쥔 사람마다, 물리 서브스텝마다

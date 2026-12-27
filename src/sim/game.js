@@ -7,7 +7,6 @@ import { findCulprit, loyalOf, GRADE } from './culprit.js';
 import { Cause } from './cause.js';
 import { Blame } from './blame.js';
 import { Bump } from './bump.js';
-import { makeManner } from './manner.js';
 import { Together, TOGETHER } from './together.js';
 import { Strain } from './strain.js';
 import { SetDown } from './setdown.js';
@@ -95,7 +94,7 @@ export class Game {
   _spawnCargo() {
     this._clearCargo();
     this.cargo = new CargoBody(this.R, this.world, this.combo, V(DROP.x, DROP.y + 5.2, DROP.z), FACE[this.combo.noun.id] ?? 0, this.players.length === 1 ? 0.5 : 1);
-    this.cargo.active = false; this.manner = makeManner(this, this.combo);
+    this.cargo.active = false;
   }
   // 첫 화면 시범용: 뽑기를 건너뛰고 다리 앞에서 바로 시작한다
   stage(combo) {
@@ -105,7 +104,7 @@ export class Game {
     this.players.forEach((p, i) => { const k = i ? -1.7 : 1.7, yaw = Math.atan2(at.tx, at.tz); p.teleport({ x: x + at.tx * k, y: fy + 0.1, z: z + at.tz * k + (i ? 0.2 : -0.2), yaw: i ? yaw : yaw + Math.PI }); });
     this.phase = 'carry'; this.phaseT = 0; this.runTime = 0; cg.active = true; cg.standY = 1; this.emit({ t: 'go' });
   }
-  _clearCargo() { if (this.cargo) { this.cargo.removeFrom(this.world); this.cargo = null; } this.manner = null; for (const p of this.players) { p.grips = null; p.nudge = null; } this.holders = 0; }
+  _clearCargo() { if (this.cargo) { this.cargo.removeFrom(this.world); this.cargo = null; } for (const p of this.players) p.grips = null; this.holders = 0; }
 
   removePlayer(i) { // 중간에 나가면 남은 사람 기준으로
     if (this.players.length < 2) return;
@@ -121,7 +120,7 @@ export class Game {
     p.grips = null; p.grabCd = why === 'slip' ? 0.55 : 0.16; p.stretchT = 0; p.wet = 0; p.lastSlip = this.time; p.lower = null; p.low = 0;
     this.holders = this.players.filter((q) => q.grips).length;
     if (why !== 'leave' && why !== 'end' && this.phase === 'carry') { this.slips.push({ t: this.time, p: p.idx, why, how: how || why, blame, by: this.cause.slip(p, how || why) }); const meant = why === 'put' || (why === 'release' && (this.holders > 0 || this.padT > 0)); if (!meant) { p.slips++; for (const q of this.players) if (q !== p && why === 'release' && this.time - (q.leftAt ?? -9) < 0.25) { q.slips++; q.leftAt = -9; } } p.leftAt = meant && why === 'release' && !(this.padT > 0) ? this.time : -9; } /* 거의 같이 놓아서 떨어졌으면 둘 다 센다 */ // 살살 내려놓은 것, 친구가 들고 있을 때 손만 뺀 것, 발판에 놓은 것은 놓친 횟수에 안 센다
-    this.emit({ t: 'release', p: p.idx, why, stretch: p.stretch, pos: p.gripCenter.clone() }); this.manner?.released(p, why);
+    this.emit({ t: 'release', p: p.idx, why, stretch: p.stretch, pos: p.gripCenter.clone() });
     return true;
   }
   nearCargo(p) {
@@ -148,11 +147,11 @@ export class Game {
       const eff = cg.mass * cg.gScale * GRAV, cap = P.cap * Math.max(1, this.holders), over = eff / cap;
       this.dragging = over > 1.02;
       for (const p of this.players) {
-        let k = 1; if (p.grips) { k = 0.9 - 0.34 * clamp(over, 0, 1); if (over > 1) k = clamp(0.52 - (over - 1) * 0.14, 0.37, 0.52); k *= this.manner.walk(); if (p.lower !== null) k *= 0.25; }
+        let k = 1; if (p.grips) { k = 0.9 - 0.34 * clamp(over, 0, 1); if (over > 1) k = clamp(0.52 - (over - 1) * 0.14, 0.37, 0.52); if (p.lower !== null) k *= 0.25; }
         p.speedK += (k - p.speedK) * 0.2;
       }
       const f = cg.friction * (this.holders && this.dragging ? 0.22 : this.holders ? 0.7 : 1);
-      this.manner.tick(DT); this.manner.mark(); if (f !== this._cf) { this._cf = f; for (const [h] of cg.colOwner) this.world.getCollider(h)?.setFriction(f); }
+      if (f !== this._cf) { this._cf = f; for (const [h] of cg.colOwner) this.world.getCollider(h)?.setFriction(f); }
     } else for (const p of this.players) p.speedK += (1 - p.speedK) * 0.2;
 
     for (let s = 0; s < SUB; s++) {
@@ -167,8 +166,7 @@ export class Game {
         for (const p of this.players) if (p.grips) p.applyGrips(dt, this);
         for (const d of cg.doors) d.gripped = this.players.some((p) => p.grips?.some((q) => q.owner.door === d));
         cg.substep(dt, this.holders, (e) => this.emit(e));
-        this.manner?.sub(dt);
-        if (cg.flopKick) { cg.flopKick = 0; this.manner?.flop(); for (const p of this.players) if (p.grips) p.looseBy = 'flop', p.loose += 0.2 * cg.s * Math.min(1, Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / 2); }
+        if (cg.flopKick) { cg.flopKick = 0; for (const p of this.players) if (p.grips) p.loose += 0.2 * cg.s * Math.min(1, Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / 2); }
       }
       this.subT = s * dt; for (const h of this.hazards) h.step(dt, this);
       const v0 = cg ? cg.parts.map((q) => q.body.linvel()) : null;
@@ -182,7 +180,7 @@ export class Game {
   // 사람을 툭 쳐서 넘어뜨린다
   bop(p, vx, vy, vz, id) { if (p.state !== 'walk' || this.time - (p.lastKnock ?? -9) < 1.4) return false; p.lastKnock = this.time; if (id) this.cause.hit(p.idx, id); if (!p.knock(vx, vy, vz, this)) return false; this.emit({ t: 'bonk', p: p.idx, v: Math.hypot(vx, vy, vz) }); return true; }
   // 사람을 납작하게 만든다
-  flatten(p, dur, how = 'flat', id) { if (p.state === 'gone' || p.state === 'flat' || p.state === 'bubble') return; if (id) this.cause.hit(p.idx, id); this.release(p, 'fall', how); p.flatten(dur); this.emit({ t: 'flat', p: p.idx, pos: p.pos.clone() }); }
+  flatten(p, dur, id) { if (p.state === 'gone' || p.state === 'flat' || p.state === 'bubble') return; if (id) this.cause.hit(p.idx, id); this.release(p, 'fall', 'flat'); p.flatten(dur); this.emit({ t: 'flat', p: p.idx, pos: p.pos.clone() }); }
   // 공 모양 자리(at, r)에 물건이 닿아 있으면 dir 쪽으로 kc만큼 밀치고 dv만큼의 충격을 준다
   smack(at, r, dir, kc, dv, up, id, slab) {
     const cg = this.cargo; if (!cg || this.phase !== 'carry' || !cg.touched) return false; let near = null, nd = r;
@@ -201,7 +199,7 @@ export class Game {
   _fail(kind, pos) {
     if (this.phase !== 'carry') return;
     const holding = this.players.filter((p) => p.grips).map((p) => p.idx); for (const p of this.players) this.together.pop(p);
-    const c = findCulprit({ kind, failT: this.time, slips: this.slips, holding, habit: this.manner?.blame, offs: this.cause.offs, by: this.cause.cargo(kind), hurt: kind === 'fall' ? 'out' : this.cause.last?.how, what: this.cause.last?.what });
+    const c = findCulprit({ kind, failT: this.time, slips: this.slips, holding, offs: this.cause.offs, by: this.cause.cargo(kind), hurt: kind === 'fall' ? 'out' : this.cause.last?.how, what: this.cause.last?.what });
     this.phase = 'ending'; this.phaseT = 0; this.streakWas = this.streak; this.streak = 0;
     this._finish({ ok: false, kind, culprit: c, loyal: loyalOf({ kind, culprit: c, slips: this.slips, holding, offs: this.cause.offs, players: this.players.length }), state: { break: '박살', fall: '추락', ascend: '승천', giveup: '포기' }[kind] });
     const at = pos?.clone?.() || this.cargo?.center(V()); this.emit({ t: 'fail', kind, pos: at });

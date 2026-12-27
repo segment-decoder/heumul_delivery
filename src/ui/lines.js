@@ -25,23 +25,9 @@ const NOUN = {
   fish: { ok: ['바다를 두고 굳이 배달시키셨습니다', '물은 별도 구매입니다'], break: ['회는 주문하신 적이 없습니다'], fall: ['물고기가 별점 다섯 개를 줬습니다', '사실상 귀가입니다'], ascend: ['날치였을지도 모릅니다'] },
   glass: { ok: ['심장은 저희가 졸였습니다', '설거지는 고객님 몫입니다'], break: ['건배!', '투명해서 더 안 보이게 됐습니다'], fall: ['바다에게 한 잔 권했습니다'] },
 };
-// 부사마다 한마디
-const ADV = {
-  quickly: { ok: ['총알 배송이 이런 뜻이었군요', '물건보다 배달원이 먼저 도착했습니다'], break: ['과속 벌점은 배달원 부담입니다', '빨리 온 만큼 잘게 왔습니다'], fall: ['길이 끝났는데 발은 안 끝났습니다'] },
-  vigorously: { ok: ['끝까지 놓지 않은 손에 박수를', '로켓 배송인데 걸어왔습니다'], break: ['로켓 배송이 정말 로켓이었습니다', '힘은 좋았습니다. 방향이 문제였죠'], fall: ['궤도 진입에 실패했습니다'] },
-  fiercely: { ok: ['맞으면서 배운 배달입니다', '판정승입니다'], break: ['케이오로 끝났습니다', '물건도 배달원도 졌습니다'], fall: ['링 밖으로 떨어졌습니다'] },
-  leisurely: { ok: ['쉬엄쉬엄 왔는데 도착은 했습니다', '물건이 휴가를 마쳤습니다'], break: ['쉬는 데는 이유가 있었습니다', '오래오래 쉬게 됐습니다'], fall: ['바닥에서 계속 쉬는 중입니다'] },
-  politely: { ok: ['예의는 배달비에 없습니다', '물건이 먼저 인사드렸습니다'], break: ['이마가 바닥보다 약했습니다', '마지막까지 예의는 발랐습니다'], fall: ['절벽에도 인사드렸습니다'] },
-  gracefully: { ok: ['앙코르는 안 받습니다', '배달원이 아직도 돌고 있습니다'], break: ['무대가 좁았습니다', '착지 점수 0점입니다'], fall: ['커튼콜은 바닥에서 하겠습니다'] },
-  slyly: { ok: ['눈치 싸움에서 이겼습니다', '곧장 온 척하겠습니다'], break: ['저는 못 봤습니다', '슬쩍 깨졌습니다'], fall: ['분명히 똑바로 갔습니다', '옆길도 길입니다'] },
-  excitedly: { ok: ['박자는 정확했습니다', '이웃집에서 시끄럽다고 합니다'], break: ['마지막 곡이었습니다', '흥이 물건보다 오래갔습니다'], fall: ['신나서 길을 못 봤습니다', '무대에서 내려가셨습니다'] },
-  bravely: { ok: ['벽이 먼저 비켰습니다', '기사님이 정말 기사님이었습니다'], break: ['벽은 무사합니다', '용기와 내구성은 다릅니다'], fall: ['용기가 길보다 길었습니다'] },
-  sadly: { ok: ['휴지값은 별도입니다', '받자마자 또 울 겁니다'], break: ['이제 물건 말고 고객님이 웁니다', '울 만한 일이었습니다'], fall: ['바다가 조금 더 짜졌습니다', '아래에서 울음소리가 들립니다'] },
-  belatedly: { ok: ['물건은 아직 출발한 줄 압니다', '도착 알림은 내일 갑니다'], break: ['깨진 건 조금 이따 알게 됩니다', '아야, 는 다음 주에 나옵니다'], fall: ['떨어진 걸 아직 모릅니다', '비명은 잠시 뒤에 들립니다'] },
-};
 const OK = { 3: ['고객님이 의심하기 시작했습니다', '이게 되네', '누가 봐도 우연입니다', '흠집 하나 없음. 사람만 빼고', '이 영수증은 액자에 넣으세요'], 2: ['고객님이 금을 디자인으로 아십니다', '약간의 사용감이 있습니다', '테이프 값은 별도입니다', '살살 다루라고 전해 주세요'], 1: ['숨 쉬면 깨집니다', '도착은 했습니다. 도착만요', '고객님, 재채기 금지입니다', '문 닫는 소리에 조심하세요'] };
 export function oneLiner(res, rnd) {
-  const own = NOUN[res.combo.noun.id], hb = ADV[res.combo.adv.id]?.[res.ok ? 'ok' : res.kind]; if (hb && !(res.ok && res.stars < 2) && rnd() < 0.4) return pick(hb, rnd); if (res.ok) { if (res.rescued && rnd() < 0.6) return '풍선값은 배달비에 포함됐습니다'; if (res.diff === 3 && rnd() < 0.5) return pick(['불맛인데 안 매우신가 봅니다', '손에서 연기가 납니다', '이 정도면 흐물이 아니라 단단입니다'], rnd); return pick(res.stars === 3 && rnd() < 0.4 ? own.ok : OK[res.stars], rnd); }
+  const own = NOUN[res.combo.noun.id]; if (res.ok) { if (res.rescued && rnd() < 0.6) return '풍선값은 배달비에 포함됐습니다'; if (res.diff === 3 && rnd() < 0.5) return pick(['불맛인데 안 매우신가 봅니다', '손에서 연기가 납니다', '이 정도면 흐물이 아니라 단단입니다'], rnd); return pick(res.stars === 3 && rnd() < 0.4 ? own.ok : OK[res.stars], rnd); }
   const sea = res.map === 'hill' && res.wet, n = (own?.[res.kind] || []).filter((x) => sea || res.kind !== 'fall' || !SEA.test(x)); if (n.length && rnd() < 0.45) return pick(n, rnd);
   if (res.kind === 'fall' && !sea) return pick(LINES.fall.filter((x) => !SEA.test(x)).concat(res.wet ? FALL.river : FALL[res.map]), rnd); return pick(LINES[res.kind], rnd);
 }

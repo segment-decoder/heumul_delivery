@@ -1,24 +1,12 @@
-// 7번 단어표. 명사 = 모양과 무게, 형용사 = 성질 하나, 부사 = 성질의 세기 또는 버릇 하나.
+// 7번 단어표. 명사 = 모양과 무게, 형용사 = 성질 하나, 부사 = 성질의 세기.
+// 부사는 형용사를 바꾸는 말이다. 형용사와 상관없는 버릇이나 소품을 물건에 새로 붙이지 않는다
 
 export const ADVERBS = [
-  // 세기: 성질이 얼마나 심한지. lv는 소품 크기 (0~4)
-  { id: 'slightly', ko: '살짝', s: 0.5, lv: 0 },
-  { id: 'quite', ko: '꽤', s: 1.0, lv: 1 },
-  { id: 'very', ko: '엄청', s: 1.8, lv: 3 },
-  { id: 'crazy', ko: '미친 듯이', s: 2.5, lv: 4 },
-  // 버릇: 언제 날뛰는지 (manner.js). 성질의 세기는 모두 같다. tip은 뽑힌 뒤 화면 아래에 나오는 한 줄 규칙
-  // odd: 이 부사와 말이 안 어울려 더 웃긴 형용사. 명사까지 안 어울리면 레어
-  { id: 'quickly', ko: '빠르게', s: 1.2, lv: 2, how: 'fast', odd: 'heavy', tip: '들면 발이 저절로 빨라져요. 미리 멈춰요!' },
-  { id: 'vigorously', ko: '힘차게', s: 1.2, lv: 2, how: 'throw', odd: 'fragile', tip: '손을 놓으면 날아가요. 꼭 잡고 있어요!' },
-  { id: 'fiercely', ko: '거세게', s: 1.2, lv: 2, how: 'punch', odd: 'bouncy', tip: '쿵 하면 주먹이 나와요. 살살 다뤄요!' },
-  { id: 'leisurely', ko: '느긋하게', s: 1.2, lv: 2, how: 'rest', odd: 'flopping', tip: '자꾸 쉬었다 가요. 급하면 뛰어서 깨워요!' },
-  { id: 'politely', ko: '정중하게', s: 1.2, lv: 2, how: 'bow', odd: 'slippery', tip: '멈출 때마다 절해요. 앞이 트인 데서 멈춰요!' },
-  { id: 'gracefully', ko: '우아하게', s: 1.2, lv: 2, how: 'twirl', odd: 'flopping', tip: '확 틀면 빙글 돌아요. 멈췄다가 틀어요!' },
-  { id: 'slyly', ko: '은근슬쩍', s: 1.2, lv: 2, how: 'sneak', odd: 'floaty', tip: '곧장 가면 옆으로 새요. 눈 반대쪽으로 당겨요!' },
-  { id: 'excitedly', ko: '신나게', s: 1.2, lv: 2, how: 'dance', odd: 'heavy', tip: '하나, 둘, 셋에 맞춰 같이 뛰어요!' },
-  { id: 'bravely', ko: '용감하게', s: 1.2, lv: 2, how: 'charge', odd: 'fragile', tip: '앞이 막히면 들이받아요. 미리 멈춰요!' },
-  { id: 'sadly', ko: '서럽게', s: 1.2, lv: 2, how: 'weep', odd: 'bouncy', tip: '혼자 두면 울어요. 눈물에 미끄러져요!' },
-  { id: 'belatedly', ko: '뒤늦게', s: 1.2, lv: 2, how: 'echo', odd: 'slippery', tip: '뛰면 한 박자 뒤에 따라 뛰어요. 기다려요!' },
+  { id: 'slightly', ko: '살짝', s: 0.5 },
+  { id: 'quite', ko: '꽤', s: 1.0 },
+  { id: 'vigorously', ko: '힘차게', s: 1.5 },
+  { id: 'very', ko: '엄청', s: 1.8 },
+  { id: 'crazy', ko: '미친 듯이', s: 2.5 },
 ];
 
 export const ADJECTIVES = [
@@ -52,7 +40,7 @@ const MISMATCH = {
 export const byId = (list, id) => list.find((w) => w.id === id);
 
 export function isRare(adv, adj, noun) {
-  return (adv.id === 'crazy' || adv.odd === adj.id) && MISMATCH[adj.id].includes(noun.id);
+  return adv.id === 'crazy' && MISMATCH[adj.id].includes(noun.id);
 }
 
 export function makeCombo(advId, adjId, nounId) {
@@ -66,11 +54,11 @@ export function allCombos() {
   return out;
 }
 
-// 모든 단어 같은 확률. 직전 판의 단어는 셋 다 바로 다음 판에 안 나온다.
+// 모든 단어 같은 확률. 직전 판의 명사와 형용사는 바로 다음 판에 안 나온다.
 export function drawCombo(rand, prev) {
   const pick = (list, ban) => {
     const pool = ban ? list.filter((w) => w.id !== ban) : list;
     return pool[Math.floor(rand() * pool.length)];
   };
-  return makeCombo(pick(ADVERBS, prev?.adv.id).id, pick(ADJECTIVES, prev?.adj.id).id, pick(NOUNS, prev?.noun.id).id);
+  return makeCombo(pick(ADVERBS).id, pick(ADJECTIVES, prev?.adj.id).id, pick(NOUNS, prev?.noun.id).id);
 }

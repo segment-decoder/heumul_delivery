@@ -1,5 +1,5 @@
 // "앞으로만 누르기"로 얼마나 가는지 재는 자. 생각 없이 잡고 W만 누른 사람이 이기면 그 물건과 그 길은 심심한 것이다.
-// node tools/probe-lazy.mjs [1|2명] [map=hill,snow,neon,canyon] [diff=1] [each=5] [adv=quickly,fiercely] [one=1: 둘인데 한 명만 나른다]   V=1 이면 조합마다
+// node tools/probe-lazy.mjs [1|2명] [map=hill,snow,neon,canyon] [diff=1] [each=5] [adv=very,crazy] [one=1: 둘인데 한 명만 나른다]   V=1 이면 조합마다
 // 카메라처럼 길 방향을 한 박자 늦게 따라가며 앞으로만 민다. 놓치면 다시 다가가 잡는다. 피하기·기다리기·속도 조절은 하지 않는다.
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'; import { cpus } from 'node:os'; import { allCombos } from '../src/sim/words.js';
 if (isMainThread) {

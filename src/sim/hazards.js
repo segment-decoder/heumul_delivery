@@ -17,7 +17,6 @@ class Haz {
   constructor(game, id, c) { this.g = game; this.id = id; this.c = c; this.F = frame(c.ax || 'x', c.ox, c.oz); this.sOf = (u) => { const p = this.F.at(u, 0); return game.lv.project(p[0], p[1]).s; }; }
   reset() {}
   step() {}
-  get foe() { return false; } // 용감한 물건이 덤비는 상대인가 (spirit.js)
 }
 
 // 바람: 구역 안의 모두를 한쪽으로 민다. 바위 뒤(shelter)는 안전하다.
@@ -27,7 +26,7 @@ export class Wind extends Haz {
   step(dt, g) {
     const c = this.c, b = pulse(g.now, c), was = this.k; this.k = b.k; this.warn = b.warn; if (b.warn > 0 && !this._w) { this._w = true; g.emit({ t: 'windWarn' }); } if (b.warn === 0) this._w = false; if (was === 0 && b.k > 0) g.emit({ t: 'windOn', dur: c.on });
     if (b.k <= 0) return; const a = c.acc * b.k * c.dir, R = this.F.r, inz = (x, y, z) => { const [u, v] = this.F.uv(x, z); return u > 0 && u < c.len && Math.abs(v) < c.hw + 1.2 && y > c.y - 0.5 && y < c.y + 5 && !this.cover(x, z); };
-    for (const p of g.players) if (p.state !== 'gone' && inz(p.pos.x, p.pos.y, p.pos.z)) { p.body.applyImpulse({ x: R[0] * a * 50 * dt, y: 0, z: R[1] * a * 50 * dt }, true); p.blown = 0.2; if (b.k > 0.3) g.cause.hit(p.idx, 'wind', R[0] * c.dir, R[1] * c.dir); }
+    for (const p of g.players) if (p.state !== 'gone' && inz(p.pos.x, p.pos.y, p.pos.z)) { p.body.applyImpulse({ x: R[0] * a * 50 * dt, y: 0, z: R[1] * a * 50 * dt }, true); if (b.k > 0.3) g.cause.hit(p.idx, 'wind', R[0] * c.dir, R[1] * c.dir); }
     const cg = g.cargo; if (cg && g.phase === 'carry') { const q = cg.root.body.worldCom(), w = 0.62 * heft(g) * (cg.adj === 'slippery' || cg.adj === 'flopping' ? 1 - 0.22 * Math.min(1.6, cg.s) : 1); /* 미끄럽거나 팔딱이는 물건은 이미 버거우니 바람을 덜 탄다 */ if (inz(q.x, q.y, q.z)) { if (b.k > 0.3) g.cause.hit('cargo', 'wind', R[0] * c.dir, R[1] * c.dir); for (const p of cg.parts) p.body.applyImpulse({ x: R[0] * a * w * p.m * dt, y: 0, z: R[1] * a * w * p.m * dt }, true); } }
   }
   gates() { const c = this.c, L = [0, ...c.shelters.map((s) => s.u), c.len]; return L.slice(0, -1).map((u, i) => ({ s0: this.sOf(u + (i ? c.shelters[i - 1].w - 0.4 : 0)), s1: this.sOf(L[i + 1] - (i === L.length - 2 ? 0 : c.shelters[i].w - 0.5)), group: true, slack: 0.3, ok: (t0, t1) => calm(c, this.g.now, this.g.now + t1) })); }
@@ -35,7 +34,6 @@ export class Wind extends Haz {
 
 // 길을 가로지르는 것: 눈덩이, 배달 오토바이
 export class Crosser extends Haz {
-  get foe() { return true; }
   constructor(g, c) {
     super(g, c.kind, c); const pr = c.prof; let d = 0; this.P = pr.map((p, i) => { if (i) d += Math.hypot(p[0] - pr[i - 1][0], p[1] - pr[i - 1][1]); return { v: p[0], y: p[1], d }; }); this.len = d; this.T = d / c.speed;
     // 한 줄에 여럿이 앞뒤로 따라온다: 앞의 것이 끝까지 굴러간 뒤에야 처음으로 돌아가도록 나눠 맡는다
@@ -61,7 +59,6 @@ export class Crosser extends Haz {
 
 // 매달려 흔들리는 것: 고장 난 네온 간판
 export class Swing extends Haz {
-  get foe() { return true; }
   constructor(g, c) { super(g, 'swing', c); this.items = c.items.map((l) => ({ l, a: 0, w: 0, hitT: -9 })); this.at0 = (it, t) => c.amp * Math.sin((t / c.period + it.l.phase) * Math.PI * 2); this.step(0, g); }
   step(dt, g) {
     const c = this.c; for (const it of this.items) {
@@ -81,7 +78,6 @@ export class Swing extends Haz {
 // 발 밑에 물건 끄트머리가 끼어 있으면 돌발을 벽으로 만들지 않는다 (끼인 물건이 튕겨 나가 단번에 박살나지 않게)
 const touchesCargo = (g, it, c) => { const cg = g.cargo; if (!cg || g.phase !== 'carry') return false; let hit = false; const [hu, hv] = c.half, sh = new g.R.Cuboid(...(c.ax === 'z' ? [hv + 0.06, 1.4, hu + 0.06] : [hu + 0.06, 1.4, hv + 0.06])); g.world.intersectionsWithShape({ x: it.x, y: it.floor + 1.4, z: it.z }, { x: 0, y: 0, z: 0, w: 1 }, sh, (col) => { if (cg.colOwner.has(col.handle)) hit = true; return !hit; }); return hit; };
 export class Stomp extends Haz {
-  get foe() { return true; }
   constructor(g, c) {
     super(g, 'stomp', c); this.T = c.up + c.warn + c.fall + c.down + c.rise; const [hu, hv] = c.half, R = g.R;
     this.items = c.items.map((l) => { const p = this.F.at(l.u), h = c.ax === 'z' ? [hv, 1.4, hu] : [hu, 1.4, hv]; const body = g.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p[0], c.y + c.hi + 1.4, p[1])); const col = g.world.createCollider(R.ColliderDesc.cuboid(...h).setFriction(0.4).setCollisionGroups(GR.gate), body); g.own(col, this); col.setEnabled(false); return { l, x: p[0], z: p[1], y: c.y + c.hi, body, col, floor: c.y, st: 'up', shake: 0 }; });
@@ -95,7 +91,7 @@ export class Stomp extends Haz {
       if (it.st === 'warn' && was !== 'warn') g.emit({ t: 'stompWarn', pos: { x: it.x, y: top, z: it.z } });
       if (it.st === 'fall' && was !== 'fall') { it.floor = c.y; it.sq = false; }
       if (it.st === 'up' || it.st === 'warn') { it.y = top; it.col.setEnabled(false); }
-      else if (it.st === 'fall') { const k = (t - b) / c.fall, y = top - c.hi * k * k; if (!it.sq && y < c.y + 1.9) { it.sq = true; const cg = g.cargo, q = cg?.root.body.worldCom(); if (cg && g.phase === 'carry' && inU(q.x, q.z, 0.35)) { let tp = -9; for (const [h] of cg.colOwner) { const cl = g.world.getCollider(h), pr = cl?.projectPoint({ x: q.x, y: c.y + 9, z: q.z }, true); if (pr) tp = Math.max(tp, pr.point.y); } it.floor = clamp(tp, c.y + 0.35, c.y + 3); g.smack({ x: q.x, y: it.floor, z: q.z }, 3, { x: 0, y: -1, z: 0 }, 0, c.dv, 0, 'stomp'); } for (const p of g.players) if (inU(p.pos.x, p.pos.z, 0.12) && p.state !== 'gone' && it.floor < c.y + 1.3) g.flatten(p, c.fall * (1 - k) + c.down + 0.5, 'flat', 'stomp'); } it.y = Math.max(y, it.floor); }
+      else if (it.st === 'fall') { const k = (t - b) / c.fall, y = top - c.hi * k * k; if (!it.sq && y < c.y + 1.9) { it.sq = true; const cg = g.cargo, q = cg?.root.body.worldCom(); if (cg && g.phase === 'carry' && inU(q.x, q.z, 0.35)) { let tp = -9; for (const [h] of cg.colOwner) { const cl = g.world.getCollider(h), pr = cl?.projectPoint({ x: q.x, y: c.y + 9, z: q.z }, true); if (pr) tp = Math.max(tp, pr.point.y); } it.floor = clamp(tp, c.y + 0.35, c.y + 3); g.smack({ x: q.x, y: it.floor, z: q.z }, 3, { x: 0, y: -1, z: 0 }, 0, c.dv, 0, 'stomp'); } for (const p of g.players) if (inU(p.pos.x, p.pos.z, 0.12) && p.state !== 'gone' && it.floor < c.y + 1.3) g.flatten(p, c.fall * (1 - k) + c.down + 0.5, 'stomp'); } it.y = Math.max(y, it.floor); }
       else if (it.st === 'down') { it.y = it.floor; if (was === 'fall') { g.emit({ t: 'stomp', pos: { x: it.x, y: it.floor, z: it.z } }); it.block = it.floor < c.y + 0.1 && !touchesCargo(g, it, c) && !g.players.some((p) => p.state !== 'flat' && inU(p.pos.x, p.pos.z, 0.36)); it.col.setEnabled(it.block); } }
       else { const k = (t - e) / c.rise; it.y = it.floor + (top - it.floor) * smooth(0, 1, k); if (k > 0.35) it.col.setEnabled(false); }
       it.body.setNextKinematicTranslation({ x: it.x, y: it.y + 1.4, z: it.z });
@@ -106,7 +102,6 @@ export class Stomp extends Haz {
 
 // 모래 회오리: 길을 좌우로 쓸고 다닌다. 스치면 끌려가고, 가운데 들어가면 붕 떠서 빙글빙글
 export class Twister extends Haz {
-  get foe() { return true; }
   constructor(g, c) { super(g, 'twister', c); this.items = c.items.map((l) => ({ l, x: 0, y: 0, z: 0, v: 0 })); this.vAt = (it, t) => c.amp * Math.sin((t / c.period + it.l.phase) * Math.PI * 2); this.step(0, g); }
   step(dt, g) {
     const c = this.c; for (const it of this.items) {

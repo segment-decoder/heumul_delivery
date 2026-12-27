@@ -2,7 +2,6 @@
 // 관절로 이어진 물건은 부딪히는 힘이 여러 스텝에 나뉘어 들어오므로, 짧은 동안의 운동량 변화를 모아서 한 번으로 친다.
 import { GRAV } from './cargoBody.js';
 import { P } from './player.js';
-import { THROW } from './manner.js';
 import { DOWN } from './setdown.js';
 import { DOOR } from './kit.js';
 import { V, clamp } from './mathx.js';
@@ -88,7 +87,7 @@ export class Bump {
   // 몸이 가던 빠르기와 팔로 휘두른 몫을 나눈다. 돌려주는 것은 휘두른 몫 (m/s)
   // 걷는 빠르기까지는 걸어가 박은 것과 똑같이 치고, 미끄러지거나 달려가 박은 것도 그대로 친다
   swung(dv, dir) {
-    if (!dir || !this.g.holders || Math.abs(dir.y) > BUMP.side || this.g.manner?.blame) return 0; // 바닥에 찧었거나 버릇이 날뛰는 중이면 휘두른 것이 아니다
+    if (!dir || !this.g.holders || Math.abs(dir.y) > BUMP.side) return 0; // 바닥에 찧은 것은 휘두른 것이 아니다
     let go = P.walk; for (const H of this.went) for (const v of H) go = Math.max(go, -(v.x * dir.x + v.y * dir.y + v.z * dir.z));
     return Math.max(0, dv - go);
   }
@@ -100,7 +99,6 @@ export class Bump {
     const safe = g.phase !== 'carry' || !cg.active || !cg.touched, own = haz ? 0 : this.swung(dv, dir), dmg = safe ? 0 : this.harm(dv - own + Math.min(own * BUMP.swing, BUMP.whirl), dir); // 아무도 손대기 전에는 금이 안 간다
     g.emit({ t: 'hit', v: dv, pos, dir, dmg });
     if (dmg > 0.8) g._damage(dmg, pos, dir, { how: dir && Math.abs(dir.y) > BUMP.side ? 'floor' : own > 0.5 ? 'swing' : 'wall', what: what === 'wall' && doorway(pos) ? 'lintel' : what });
-    g.manner?.impact(dv, pos, dir, dmg);
   }
   spot(pair, at) {
     const g = this.g, pos = g.cargo.center(_a).clone(), [a, b] = pair ? pair.map((h) => g.world.getCollider(h)) : [];
@@ -116,15 +114,12 @@ export class Bump {
   }
   // 이 세기면 체력이 얼마나 깎이나
   harm(dv, dir) {
-    const g = this.g, cg = g.cargo, m = g.manner, held = g.holders > 0; let tough = cg.tough;
+    const g = this.g, cg = g.cargo, held = g.holders > 0; let tough = cg.tough;
     if (cg.calm > 0) tough += cg.flopV + 1.1;
     if (cg.adj === 'bouncy') tough += 0.5;
-    if (cg.flyT > 0) tough += THROW.soft; // 로켓이 내려앉는 것까지는 받쳐 준다
     if (g.setdown.calm > 0 || g.setdown.on) tough += DOWN.soft;
-    tough += m?.tough(dir) || 0;
     if (held) tough += 0.75; // 손에 들려 있으면 말랑한 팔이 충격을 받아 준다. 놓쳐서 떨어뜨리면 그대로 다 맞는다
-    const over = Math.max(dv - tough, m?.least(dir, dv) || 0); if (!(over > 0)) return 0;
-    const top = Math.min(52 + (cg.adj === 'fragile' ? 9 * cg.s : 0), m?.most() ?? 99);
+    const over = dv - tough, top = 52 + (cg.adj === 'fragile' ? 9 * cg.s : 0); if (!(over > 0)) return 0;
     return Math.min(17 * cg.frag * (held ? 0.62 : 1) * Math.pow(over, 1.12) * g.diff.dmg, top);
   }
 }

@@ -39,7 +39,7 @@ export class Cause {
       const low = p.pos.y - 0.9 - this.floor(p);
       if (p.grounded && low > -DROP) { // 빠졌다가 제 발로 다시 올라왔으면 없던 일로 친다
         if (f.out) { f.out = false; this.offs = this.offs.filter((o) => o.p !== p.idx); }
-        f.on = true; f.fall = false; f.ice = p.tears ? 'weep' : p.ice ? 'ice' : null; continue;
+        f.on = true; f.fall = false; f.ice = p.ice; continue;
       }
       if (f.on) { // 막 발이 떨어졌다
         f.on = false; f.fall = true; f.t = g.time; f.held = !!p.grips; f.by = this.off(p, f.ice);
@@ -51,10 +51,10 @@ export class Cause {
   floor(p) { const r = this.g.ride; return r?.on(p.pos.x, p.pos.y - 0.9, p.pos.z, 0.3) ? r.pos[1] : this.g.lv.project(p.pos.x, p.pos.z).y; }
   // 다시 일어나 물건을 잡았다: 아까 치인 것은 이제 핑계가 못 된다
   shake(who) { const m = this.log.get(who); for (const k in m || {}) if (this.g.time - m[k].t > OLD) delete m[k]; }
-  // 발이 왜 떨어졌나. 떠밀린 것 → 바닥이 없던 것 → 물건 버릇 → 제 발 순서로 본다
+  // 발이 왜 떨어졌나. 떠밀린 것 → 바닥이 없던 것 → 제 발 순서로 본다
   off(p, ice) {
     const vx = p.vel.x - p.groundVel.x, vz = p.vel.z - p.groundVel.z, l = Math.hypot(vx, vz), will = l > 0.2 ? ((p.wishX || 0) * vx + (p.wishZ || 0) * vz) / l : 0;
-    return this.of(p.idx, vx, vz) || (p.grips && this.jolt()) || this.gap(p) || (p.grips && this.g.manner?.blame) || (p.leapt ? 'jump' : will > WILL ? 'self' : ice || 'drag');
+    return this.of(p.idx, vx, vz) || (p.grips && this.jolt()) || this.gap(p) || (p.leapt ? 'jump' : will > WILL ? 'self' : ice ? 'ice' : 'drag');
   }
   // 든 물건을 방금 무언가가 세게 쳤나
   jolt() { const m = this.log.get('cargo'); for (const k in m || {}) if (SPAN[k] > 1 && this.g.time - m[k].t < JOLT) return k; }
