@@ -117,7 +117,7 @@ export class Player {
     const carry = this.holding, il = Math.hypot(inp.x, inp.z), k = il > 1 ? 1 / il : 1;
     let sp = P.walk * this.speedK;
     if (!this.grounded) sp = this.sink ? 0.9 : Math.max(sp, carry ? 2.75 : P.walk); // 빠진 발판을 밟으면 앞으로 못 나가고 쑥 빠진다
-    const tx = inp.x * k * sp + this.groundVel.x, tz = inp.z * k * sp + this.groundVel.z;
+    const tx = inp.x * k * sp + this.groundVel.x + (this.swingX || 0), tz = inp.z * k * sp + this.groundVel.z + (this.swingZ || 0); // swing: 도는 물건에 끌려간다 (spin.js)
     let dx = (tx - v.x) / 0.07, dz = (tz - v.z) / 0.07;
     const acc = !this.grounded ? 15 : this.ice ? (carry ? 9.5 : 11) : carry ? 30 : 42;
     const dl = Math.hypot(dx, dz);
@@ -204,7 +204,7 @@ export class Player {
     this.liftK = 0; this.skid = 0; this.hoist = 0; // 들어 올리는 중
     const r = best.o.part.body.rotation(); _q.setFromAxisAngle(UP, this.yaw).invert();
     this.relQ = _q.clone().multiply(new Quaternion(r.x, r.y, r.z, r.w));
-    this.stretch = 0; this.stretchT = 0; this.wet = 0; this.loose = 0;
+    this.stretch = 0; this.stretchT = 0; this.wet = 0; this.loose = 0; game.spin.take(this);
     game.emit({ t: 'grab', p: this.idx, pos: best.p.clone() });
     return true;
   }
@@ -256,7 +256,7 @@ export class Player {
       let { x, y, z } = er; if (er.w < 0) { x = -x; y = -y; z = -z; } x *= 2; y *= 2; z *= 2;
       const pullF = cg.lift > 0 && !cg.tied ? cg.liftForce(n) : 0; const maxT = Math.max(cg.mass * cg.gScale * GRAV, pullF) * (n === 1 ? (solo ? 1.08 : 0.5) * Math.max(0.35, arm) : 0.16) * (1 + this.heave) + 12;
       const I = Math.max(cg.mass * 0.55, Math.min(pullF * 0.027, part.I.x * 3.4)) / n, W = n === 1 ? 9 : 6;
-      let tx = -(W * W * x + 1.6 * W * w.x) * I, ty = -(W * W * y * 0.5 + 1.2 * W * w.y) * I, tz = -(W * W * z + 1.6 * W * w.z) * I;
+      let tx = -(W * W * x + 1.6 * W * w.x) * I, ty = -(W * W * y * 0.5 + 1.2 * W * (w.y - game.spin.w)) * I, tz = -(W * W * z + 1.6 * W * w.z) * I;
       const tl = Math.hypot(tx, ty, tz); if (tl > maxT) { const s = maxT / tl; tx *= s; ty *= s; tz *= s; }
       const lim2 = part.I.x * 60; const tl2 = Math.hypot(tx, ty, tz); if (tl2 > lim2 && part !== cg.root) { const s = lim2 / tl2; tx *= s; ty *= s; tz *= s; }
       b.applyTorqueImpulse({ x: tx * dt, y: ty * dt, z: tz * dt }, true);

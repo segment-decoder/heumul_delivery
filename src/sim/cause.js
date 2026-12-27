@@ -54,7 +54,7 @@ export class Cause {
   // 발이 왜 떨어졌나. 떠밀린 것 → 바닥이 없던 것 → 제 발 순서로 본다
   off(p, ice) {
     const vx = p.vel.x - p.groundVel.x, vz = p.vel.z - p.groundVel.z, l = Math.hypot(vx, vz), will = l > 0.2 ? ((p.wishX || 0) * vx + (p.wishZ || 0) * vz) / l : 0;
-    return this.of(p.idx, vx, vz) || (p.grips && this.jolt()) || this.gap(p) || (p.leapt ? 'jump' : will > WILL ? 'self' : ice ? 'ice' : 'drag');
+    return this.of(p.idx, vx, vz) || (p.grips && this.jolt()) || this.gap(p) || (p.leapt ? 'jump' : will > WILL ? 'self' : ice ? 'ice' : p.grips && Math.hypot(p.swingX || 0, p.swingZ || 0) > 0.15 ? 'spin' : 'drag');
   }
   // 든 물건을 방금 무언가가 세게 쳤나
   jolt() { const m = this.log.get('cargo'); for (const k in m || {}) if (SPAN[k] > 1 && this.g.time - m[k].t < JOLT) return k; }
