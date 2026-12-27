@@ -45,6 +45,7 @@ const BY = {
   door: { fell: '냉장고 문에 맞고 떨어졌어', knock: '냉장고 문에 맞았어' },
   cargo: { fell: '물건에 받혀 떨어졌어', knock: '물건에 받혔어' },
   snap: { fell: '끈적이가 쩍 떨어지는 바람에 튕겨 나갔어', arm: '끈적이에 손이 딸려 갔어', held: '끈적이가 떨어지며 튕겼어', free: '끈적이에 붙여 두고 갔어' },
+  flee: { fell: '달아나는 {}에 끌려 나갔어', arm: '{이} 손을 뿌리치고 내뺐어', held: '달아나는 {을} 못 붙들었어', free: '두고 간 사이 {이} 달아났어' },
   drop: { fell: '높은 데서 굴러떨어졌어', knock: '높은 데서 떨어져 뒹굴었어' },
 };
 const slipText = (c) => BY[c.by]?.[c.how] || (c.how === 'fell' ? FELL[c.by] : BY[c.by]?.arm) || HOW[c.how] || '마지막으로 손을 놨어';

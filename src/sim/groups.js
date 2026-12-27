@@ -14,6 +14,7 @@ export const GR = {
   debris: groups(G.DEBRIS, G.STATIC | G.OFF | G.BRIDGE | G.GATE),
   groundRay: groups(G.PLAYER, G.STATIC | G.CARGO | G.OFF | G.BRIDGE | G.GATE),
   groundRayHold: groups(G.PLAYER, G.STATIC | G.OFF | G.BRIDGE | G.GATE),
+  pathRay: groups(G.PLAYER, G.STATIC | G.BRIDGE), // 디디고 설 길만. 길옆 비탈은 뺀다
   cargoRay: groups(G.PLAYER, G.CARGO),
   viewRay: groups(G.DEBRIS, G.STATIC | G.OFF | G.GATE | G.BRIDGE), // 연기할 때 어느 쪽이 트여 있는지
   worldRay: groups(G.DEBRIS, G.STATIC | G.OFF | G.BRIDGE),

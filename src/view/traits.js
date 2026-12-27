@@ -2,6 +2,7 @@
 //   깨지기 쉬운: 달달 떨며 부스러기를 떨군다 / 미끄러운: 거품이 흘러내리고 물이 뚝뚝 떨어진다 / 팔딱거리는: 새우처럼 움츠렸다가 반대로 확 젖힌다 / 떠오르는: 부풀어 숨 쉰다
 //   무거운: 내려앉고, 걸음마다 쿵쿵 먼지가 인다 / 출렁이는: 물결친다 / 끈적이는: 붙은 데서 꿀 가닥이 늘어난다 / 뜨거운: 벌겋게 일렁이고 김이 오른다
 //   빙글빙글 도는: 들고 있어도 놓여 있어도 쉬지 않고 돈다. 팽이처럼 살짝 기울어 돌아 끝이 원을 그린다
+//   달아나는: 가는 쪽으로 몸을 숙이고 좌우로 뒤뚱뒤뚱 총총 뛴다. 들려 있어도 발을 구르며 빠져나갈 틈을 본다
 // 부사는 얼마나 심한지만 정한다: k = 0(살짝) ~ 1(미친 듯이). 모두 겉모습일 뿐이고 물리에는 영향이 없다.
 import * as T from '../../vendor/three.module.js';
 import { propMaterial } from './materials.js';
@@ -9,7 +10,7 @@ import { propMaterial } from './materials.js';
 const V = (...a) => new T.Vector3(...a), _v = V(), _w = V(), _a = V(), _b = V(), _q = new T.Quaternion();
 const mix = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); }, rnd = () => Math.random();
 
-export function makeTrait(view, combo) { return new { fragile: Tremble, slippery: Drip, flopping: Flop, floaty: Puff, heavy: Sag, bouncy: Jelly, sticky: Goo, hot: Ember, spinning: Whirl }[combo.adj.id](view, view.k); }
+export function makeTrait(view, combo) { return new { fragile: Tremble, slippery: Drip, flopping: Flop, floaty: Puff, heavy: Sag, bouncy: Jelly, sticky: Goo, hot: Ember, spinning: Whirl, fleeing: Scurry }[combo.adj.id](view, view.k); }
 
 class Trait {
   constructor(view, k) { this.view = view; this.k = k; this.casters = []; this.time = 0; }
@@ -82,6 +83,21 @@ class Jelly extends Trait { constructor(view, k) { super(view, k); view.wave = m
 const TIP = { glass: [0.15, 0.24], cake: [0.08, 0.13], fridge: [0.05, 0.09], fish: [0.07, 0.12], sloth: [0.07, 0.12], giraffe: [0.04, 0.07] };
 class Whirl extends Trait {
   tick(dt, world, body) { this.time += dt; const r = body.root.body.rotation(), up = 1 - 2 * (r.x * r.x + r.z * r.z), to = up > 0.8 ? mix(...TIP[this.view.id], this.k) : 0, v = this.view; v.lean += (to - v.lean) * Math.min(1, dt * 5); v.leanY = Math.sin(v.lean) * body.def.half[0] * 0.8; }
+}
+
+// ── 달아나는: 발이 없는 물건도 밑동을 번갈아 들며 총총 뛴다. 가는 쪽으로 몸을 숙이고, 뛰쳐나가기 전에는 반대로 움찔 웅크린다 ──
+const WADDLE = { giraffe: 0.62, sloth: 0.8, fish: 0.75, cake: 0.9, fridge: 0.85, glass: 0.95 }; // 키가 크면 조금만 기울어도 끝이 크게 흔들린다
+class Scurry extends Trait {
+  constructor(view, k) { super(view, k); this.ph = 0; this.amp = 0; this.up = this.upV = 0; this.fwd = 0; this.sag = 0; this.d = V(0, 0, 1); view.gait = { p: [0, 0, 0, 0], c: [0, 0, 0, 0], h: 1 }; }
+  tick(dt, world, body) {
+    const F = world.game.flee, m = F?.mode || 'calm', G = this.view.gait, w = WADDLE[this.view.id], go = F?.k || 0, held = m === 'held' || m === 'tell' || m === 'dash', to = (o, n, r) => o + (n - o) * (1 - Math.exp(-dt * r)); G.p = G.c; if (F) this.d.lerp(F.dir, Math.min(1, dt * 12));
+    this.ph += dt * Math.PI * mix(3.4, 6.6, this.k) * Math.max(m === 'held' ? 0.55 : 0, go); // 한 걸음에 π
+    this.amp = to(this.amp, Math.max(go, m === 'held' ? 0.42 : 0), 9); this.fwd = to(this.fwd, m === 'tell' ? -0.55 : go, m === 'tell' ? 16 : 8);
+    this.time += dt; const pant = m === 'puff' ? 0.05 + 0.035 * Math.sin(this.time * 11) : m === 'tell' ? 0.13 : 0; this.sag = to(this.sag, pant, 18); this.view.sag = this.sag; // 헐떡헐떡, 움찔
+    if (m === 'start' && this.was !== 'start') this.upV = mix(2.3, 3.3, this.k); this.was = m; this.up += this.upV * dt; this.upV -= 17 * dt; if (this.up < 0) this.up = this.upV = 0; // 화들짝 뛰어오른다
+    const roll = Math.sin(this.ph) * mix(0.14, 0.30, this.k) * this.amp * w, lean = this.fwd * mix(0.14, 0.32, this.k) * w * (held ? 0.7 : 1), hop = Math.abs(Math.sin(this.ph)) * mix(0.07, 0.18, this.k) * this.amp + this.up; G.h = Math.max(0.2, body.root.body.worldCom().y - (body.bottom ?? body.root.body.worldCom().y - body.def.half[1])); if (G.h > 3) G.h = body.def.half[1];
+    const { x, z } = this.d; G.c = [z * lean + x * roll, -x * lean + z * roll, hop, 0]; // 숙이는 축은 옆, 뒤뚱거리는 축은 앞
+  }
 }
 
 // ── 뜨거운: 불빛이 일렁이고 김이 피어오른다. 내려놓고 식히면 불빛이 가라앉고, 바닥에 닿는 순간 치익 하고 김이 솟는다 ──

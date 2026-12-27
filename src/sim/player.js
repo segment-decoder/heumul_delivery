@@ -225,7 +225,7 @@ export class Player {
     for (const gr of this.grips) {
       const p = cg.toWorld(gr.owner, gr.local, gr.world);
       const e = this.liftK * this.liftK * (3 - 2 * this.liftK);
-      _t.copy(this.pos).addScaledVector(_f, P.reach).addScaledVector(_s, gr.side * 0.27); _t.y = feet + this.liftH * e + (1 - e) * (p.y - feet) - this.low + cg.rise * e; if (cg.adj === 'slippery') _t.y -= SLIDE * this.wet * this.wet + (0.12 + 0.06 * cg.s) * this.skid; cg.handY = _t.y;
+      _t.copy(this.pos).addScaledVector(_f, P.reach).addScaledVector(_s, gr.side * 0.27); _t.y = feet + this.liftH * e + (1 - e) * (p.y - feet) - this.low + cg.rise * e; game.flee.reach(_t); if (cg.adj === 'slippery') _t.y -= SLIDE * this.wet * this.wet + (0.12 + 0.06 * cg.s) * this.skid; cg.handY = _t.y;
       if (over > 1.02) _t.y = Math.min(_t.y, feet + 0.75);
       if (this.tire > 0.35) _t.y -= 0.3 * game.strain.shake(this); // 팔에 힘이 빠지면 점점 처진다
       if (this.heave > 0) { _t.y += 0.3 * this.heave; _t.x += (this.wishX * 0.25 - this.wishZ * this.heaveSide * 0.3) * this.heave; _t.z += (this.wishZ * 0.25 + this.wishX * this.heaveSide * 0.3) * this.heave; }

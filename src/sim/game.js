@@ -11,6 +11,7 @@ import { Together, TOGETHER } from './together.js';
 import { Strain } from './strain.js';
 import { Heat, HEAT } from './heat.js';
 import { Spin } from './spin.js';
+import { Flee } from './flee.js';
 import { SetDown } from './setdown.js';
 import { Sticky } from './sticky.js';
 import { drawCombo, makeCombo } from './words.js';
@@ -38,7 +39,7 @@ export class Game {
     this.hazards = this.lv.hazards(this);
     this.players = [];
     for (let i = 0; i < this.nPlayers; i++) this.players.push(new Player(R, w, i, SPAWN[i]));
-    this.together = new Together(this); this.strain = new Strain(this); this.setdown = new SetDown(this); this.sticky = new Sticky(this); this.heat = new Heat(this); this.spin = new Spin(this); this.cause = new Cause(this); this.bump = new Bump(this); this.soloRules = this.nPlayers === 1;
+    this.together = new Together(this); this.strain = new Strain(this); this.setdown = new SetDown(this); this.sticky = new Sticky(this); this.heat = new Heat(this); this.spin = new Spin(this); this.flee = new Flee(this); this.cause = new Cause(this); this.bump = new Bump(this); this.soloRules = this.nPlayers === 1;
     this.phase = 'ready'; this.phaseT = 0; this.puller = 0; this.combo = null; this.prevCombo = null; this.cargo = null;
     this.streak = 0; this.best = 0; this.round = 0; this.hp = 100; this.scene = null;
     this.result = null; this.slips = []; this.giveUp = 0; this.holders = 0; this.dragging = false;
@@ -79,7 +80,7 @@ export class Game {
       const sp = retry ? { x: i ? -2.4 : 2.4, y: 12, z: 7, yaw: Math.PI + (i ? -0.6 : 0.6) } : SPAWN[this.players.length === 1 ? 0 : i === this.puller ? 0 : 1];
       p.teleport(sp); p.col.setFriction(0);
     });
-    if (this.players.length === 1) this.puller = 0; this.together.reset(); this.strain.reset(); this.setdown.reset(); this.sticky.reset(); this.heat.reset(); this.spin.reset(); this.cause.reset();
+    if (this.players.length === 1) this.puller = 0; this.together.reset(); this.strain.reset(); this.setdown.reset(); this.sticky.reset(); this.heat.reset(); this.spin.reset(); this.flee.reset(); this.cause.reset();
     if (retry && this.combo) { this._reveal(); } else { this.combo = null; this.emit({ t: 'ready', puller: this.puller }); }
   }
 
@@ -141,7 +142,7 @@ export class Game {
   step(inputs) {
     this.time += DT; this.phaseT += DT; this.frame++; this.clock += DT;
     this.players.forEach((p, i) => { const s = inputs?.[p.idx] ?? inputs?.[i]; if (s) Object.assign(p.input, s); });
-    this._flow(); this._cheer(); this.scene?.step(DT); this.together.step(DT); this.strain.step(DT); this.heat.step(DT); this.spin.step(DT);
+    this._flow(); this._cheer(); this.scene?.step(DT); this.together.step(DT); this.strain.step(DT); this.heat.step(DT); this.spin.step(DT); if (this.flee.on) this.flee.step(DT);
     const cg = this.cargo;
     const frozen = this.phase === 'receipt';
     this.holders = this.players.filter((p) => p.grips).length;
@@ -153,7 +154,7 @@ export class Game {
         let k = 1; if (p.grips) { k = 0.9 - 0.34 * clamp(over, 0, 1); if (over > 1) k = clamp(0.52 - (over - 1) * 0.14, 0.37, 0.52); if (p.lower !== null) k *= 0.25; else if (p.heat > HEAT.from) k *= 1 + HEAT.hurry * this.heat.antsy(p); }
         p.speedK += (k - p.speedK) * 0.2;
       }
-      const f = cg.friction * (this.holders && this.dragging ? 0.22 : this.holders ? 0.7 : 1);
+      const f = cg.friction * (this.holders && this.dragging ? 0.22 : this.holders ? 0.7 : this.flee.k > 0.3 ? 0.15 : 1); // 총총 뛰는 동안은 바닥에 덜 끌린다
       if (f !== this._cf) { this._cf = f; for (const [h] of cg.colOwner) this.world.getCollider(h)?.setFriction(f); }
     } else for (const p of this.players) p.speedK += (1 - p.speedK) * 0.2;
 
@@ -169,7 +170,7 @@ export class Game {
         this.setdown.step(dt); this.spin.hold(dt);
         for (const p of this.players) if (p.grips) p.applyGrips(dt, this);
         for (const d of cg.doors) d.gripped = this.players.some((p) => p.grips?.some((q) => q.owner.door === d));
-        cg.substep(dt, this.holders, (e) => this.emit(e)); this.sticky.step(dt); this.spin.sub(dt);
+        cg.substep(dt, this.holders, (e) => this.emit(e)); this.sticky.step(dt); this.spin.sub(dt); this.flee.sub(dt);
         if (cg.flopKick) { cg.flopKick = 0; for (const p of this.players) if (p.grips) p.loose += 0.2 * cg.s * Math.min(1, Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / 2); }
       }
       this.subT = s * dt; for (const h of this.hazards) h.step(dt, this);

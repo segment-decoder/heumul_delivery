@@ -5,7 +5,7 @@
 export const SPAN = {
   ball: 1.6, bike: 1.6, swing: 1.6, stomp: 1.6, gate: 1.2, door: 1.2, cargo: 1.2, drop: 1.2, snap: 0.9, twister: 0.9, // 한 번 세게 친다
   crumble: 0.45, gondola: 0.3, gondola0: 0.3, lift: 0.3, lift0: 0.3,                                       // 밟고 선 바닥
-  wind: 0.25, sand: 0.25, belt: 0.25,                                                                      // 계속 민다: 밀리는 쪽으로 갔을 때만
+  wind: 0.25, sand: 0.25, belt: 0.25, flee: 0.4,                                                                      // 계속 민다: 밀리는 쪽으로 갔을 때만
 };
 const DROP = 0.5;   // 발이 길보다 이만큼(m) 내려가면 길에서 빠진 것으로 친다
 const JOLT = 0.7;   // 든 물건이 세게 맞고 이만큼(초) 안에 발이 빠졌으면 그 탓이다
