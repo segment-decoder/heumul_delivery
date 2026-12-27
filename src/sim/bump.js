@@ -130,7 +130,7 @@ export class Bump {
     if (!held && g.time - g.softT < (cg.adj === 'bouncy' ? 1.4 : 0.7) && (dv < 3.6 || cg.adj === 'bouncy')) return 0; // 내려놓은 뒤 바닥에 자리 잡는 덜컹거림
     const [arm, k] = haz ? BUMP.haz : BUMP.held; if (held && !jolt) tough += arm; // 들고 있어도 부딪히면 깨진다. 말랑한 팔이 아주 조금 받아 줄 뿐이다
     if (held && cg.haul && floor && !haz) tough += BUMP.stair; // 끌고 가다 계단 턱에서 덜컹거리는 것은 괜찮다
-    const over = dv - tough, top = 52 + (cg.adj === 'fragile' ? 9 * cg.s : 0); if (!(over > 0)) return 0;
+    const over = dv - tough, top = (52 + (cg.adj === 'fragile' ? 9 * cg.s : 0)) * (haz ? (cg.haul?.firm ?? 1) ** 2 : 1); // 무거운 것은 느려서 못 피하는 대신 덜 다친다 if (!(over > 0)) return 0;
     return Math.min(17 * cg.frag * (held ? k : 1) * Math.pow(over, 1.12) * g.diff.dmg, top);
   }
 }
