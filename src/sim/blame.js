@@ -109,7 +109,7 @@ export class Blame {
     };
     const pick = () => {
       if (!up.length) for (const [k, side] of SOAK) { const W = this.wash(L, k, side); if (W && shot(W.map((f) => V(f.x, f.y, f.z)), W.every((f) => this.wade(f)), W)) return; }
-      if (a && up.length === n && L.every((p) => p.pos.distanceTo(a.pos) < 3.6) && shot(L.map((p) => p.pos.clone()), L.every((p) => p.grounded && this.fits(p.pos)))) return;
+      if (a && up.length === n && L.every((p) => p.pos.distanceTo(a.pos) < 2.7) && shot(L.map((p) => p.pos.clone()), L.every((p) => p.grounded && this.fits(p.pos)))) return;
       if (a && n > 1 && a.grounded && this.fits(a.pos)) { const t = g.lv.at(g.lv.project(a.pos.x, a.pos.z).s, {}); for (const [x, z] of [[t.tx, t.tz], [-t.tx, -t.tz], [-t.tz, t.tx], [t.tz, -t.tx]]) if (this.ground(a, x, z, 1.8)) { const q = V(a.pos.x + x * 1.8, a.pos.y, a.pos.z + z * 1.8); if (this.fits(q) && shot(L.map((p) => (p === a ? a.pos.clone() : q.clone())), true)) return; } }
       const s0 = g.lv.project((a?.pos || this.item).x, (a?.pos || this.item).z).s, h = n > 1 ? 1 : 0; for (const ds of NEARBY) { const s = s0 + ds; if (s < 0 || s > g.lv.len) continue; const t = g.lv.at(s, {}); for (const [x, z] of n > 1 ? [[t.tx, t.tz], [-t.tz, t.tx]] : [[0, 0]]) { const P = L.map((p, i) => this.floor(t.x + x * h * (i ? -1 : 1), t.y, t.z + z * h * (i ? -1 : 1))); if (P.every((q) => q && this.fits(q)) && shot(P, true)) return; } }
     }; pick();

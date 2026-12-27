@@ -28,11 +28,13 @@ export class StreetLife {
     if (lights.length) G.add(pools(lights));
     this.y = y; this.w = walkers.map((o, i) => { const m = jelly2(mat, ['#ff6a4a', '#3a9bff', '#ffc23a', '#8a62ff', '#46c98a', '#ff7ab0'][i % 6], [['#e8f2f6', '#b9d4e0'], ['#d8342a', '#f4ead6'], ['#2f62b8', '#f0c23a'], ['#1f8a78', '#f4ead6'], ['#f2b52c', '#f7ecd0'], ['#8a3fa8', '#f1d6ea']][(i * 5 + 1) % 6]); G.add(m); return { ...o, m }; }); this.r = ride; this.s = scooter(mat); G.add(this.s);
   }
-  render(t) {
+  // view: 망한 뒤 얼굴을 잡는 장면이면 { eye, at: 배우 자리들 }. 카메라와 배우 사이를 지나가는 사람은 그 장면이 끝날 때까지 안 보인다
+  render(t, view = null) {
+    const near = (p) => view.at.some((q) => { const dx = q.x - view.eye.x, dz = q.z - view.eye.z, L = Math.hypot(dx, dz) || 1, u = Math.min(L + 0.6, Math.max(-0.5, ((p.x - view.eye.x) * dx + (p.z - view.eye.z) * dz) / L)); return Math.abs(p.y - q.y) < 3 && Math.hypot(p.x - view.eye.x - dx / L * u, p.z - view.eye.z - dz / L * u) < 1.3; });
     for (const o of this.w) { // 끝까지 걸어갔다가 돌아온다
       const L = o.x1 - o.x0, T1 = L / o.v, p = ((t + o.p) % (2 * T1 + 2.4)), tw = 1.2; let x, yaw, mv = 1; if (p < T1) { x = o.x0 + p * o.v; yaw = 0; } else if (p < T1 + tw) { x = o.x1; yaw = Math.PI * ((p - T1) / tw); mv = 0.3; } else if (p < 2 * T1 + tw) { x = o.x1 - (p - T1 - tw) * o.v; yaw = Math.PI; } else { x = o.x0; yaw = Math.PI * (1 + (p - 2 * T1 - tw) / tw); mv = 0.3; }
-      const ph = (t + o.p) * o.v * 4.2, { b, f } = o.m.userData; o.m.position.set(x, this.y, o.z); o.m.rotation.y = -yaw; b.position.y = Math.abs(Math.sin(ph)) * 0.05 * mv; b.rotation.x = Math.sin(ph) * 0.07 * mv; f.forEach((q, i) => { const s = Math.sin(ph + i * Math.PI); q.position.x = Math.cos(ph + i * Math.PI) * 0.16 * mv; q.position.y = Math.max(0, s) * 0.10 * mv; });
+      const ph = (t + o.p) * o.v * 4.2, { b, f } = o.m.userData; o.m.position.set(x, this.y, o.z); if (!view) o.m.visible = true; else if (near(o.m.position)) o.m.visible = false; o.m.rotation.y = -yaw; b.position.y = Math.abs(Math.sin(ph)) * 0.05 * mv; b.rotation.x = Math.sin(ph) * 0.07 * mv; f.forEach((q, i) => { const s = Math.sin(ph + i * Math.PI); q.position.x = Math.cos(ph + i * Math.PI) * 0.16 * mv; q.position.y = Math.max(0, s) * 0.10 * mv; });
     }
-    const r = this.r, T1 = (r.x1 - r.x0) / r.v, p = (t + 3) % (T1 + r.gap); this.s.visible = p < T1; this.s.position.set(r.x0 + p * r.v, this.y + Math.sin(t * 31) * 0.008, r.z);
+    const r = this.r, T1 = (r.x1 - r.x0) / r.v, p = (t + 3) % (T1 + r.gap); this.s.visible = p < T1 && !view; this.s.position.set(r.x0 + p * r.v, this.y + Math.sin(t * 31) * 0.008, r.z);
   }
 }

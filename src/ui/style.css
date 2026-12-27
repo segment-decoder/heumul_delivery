@@ -108,6 +108,15 @@ button:focus-visible,input:focus-visible{outline:calc(var(--u)*.45) solid var(--
 #pline{display:flex;flex-wrap:wrap;gap:0 1.1em;font-size:calc(var(--u)*2.4);line-height:1.25;-webkit-text-stroke:0;color:var(--cream);background:rgba(43,26,20,.74);border-radius:99px;padding:.36em 1.05em .3em;margin-top:calc(var(--u)*-.5);width:max-content;max-width:calc(var(--u)*74)}
 #pline span+span::before{content:"";display:inline-block;width:.26em;height:.26em;border-radius:50%;background:var(--gold);margin:0 .72em .2em -.38em}
 #best{align-self:center;font-size:calc(var(--u)*2.4);line-height:1;color:var(--cream);background:rgba(43,26,20,.72);border-radius:99px;padding:.62em 1em .52em;white-space:nowrap}#best[hidden]{display:none}#best b{font-weight:400;color:var(--gold)}#best u{text-decoration:none;opacity:.35}
+#bTry{align-self:center;font-size:calc(var(--u)*2.4);line-height:1;color:var(--cream);background:rgba(43,26,20,.72);border-radius:99px;padding:.72em 1.1em .62em;white-space:nowrap}#bTry:hover{background:rgba(43,26,20,.9)}
+/* 체험 모드: 낱말 세 줄에서 하나씩 고른다 */
+#lab{position:absolute;inset:0;background:rgba(43,26,20,.62);display:none;align-items:center;justify-content:center;pointer-events:auto}#lab.on{display:flex}
+#lab .box{background:var(--cream);border-radius:calc(var(--u)*2.6);padding:calc(var(--u)*3.2) calc(var(--u)*4) calc(var(--u)*3.4);width:calc(var(--u)*92);max-width:94vw;display:grid;gap:calc(var(--u)*2.2)}
+#lab h2{font:400 calc(var(--u)*5)/1 "Black Han Sans";margin:0;text-align:center}
+#lab .words{display:grid;grid-template-columns:4em 1fr;font-size:calc(var(--u)*2.7);align-items:start}#lab .words>span{color:#8a6f5c;padding-top:.5em;line-height:1}
+#lab .words>div{display:flex;flex-wrap:wrap;gap:.36em}
+.chip{line-height:1;padding:.56em .8em .46em;border-radius:99px;background:#fff6e2;box-shadow:inset 0 0 0 .07em #dcc8a2;color:#5d4636;white-space:nowrap}.chip:hover{color:var(--ink);background:#fff}.chip.sel{background:var(--red);color:#fff;box-shadow:none}.chip:disabled{opacity:.32;cursor:default;background:none}
+#lab .acts{display:flex;justify-content:center;gap:calc(var(--u)*1.4)}#lab.playing [data-n="1"],#lab.playing [data-n="2"],#lab:not(.playing) [data-n="0"]{display:none}
 /* 동네를 갈아 끼우는 동안 */
 #veil{position:absolute;inset:0;opacity:0;transition:opacity .24s;background:#2b1a14}
 #veil.on{opacity:1}

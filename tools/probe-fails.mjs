@@ -1,5 +1,5 @@
 // 망한 뒤 결과창 뒤 장면이 제대로 보이는지 재는 자. 길 곳곳에서 일부러 망하게 한 다음, 영수증이 올라왔을 때 범인 얼굴이 보이는지, 몸이 어디에 끼었는지, 카메라가 무엇에 박혔는지 센다.
-//   node tools/probe-fails.mjs [map=hill,snow,neon,canyon] [step=5: 몇 m마다] [n=1,2] [kind=break,fall,off,drop,ascend] [root=이전 버전 폴더] [shot=폴더: 나쁜 장면을 찍어 모은다] [every=10: 멀쩡한 장면도 열에 하나씩 찍는다] [max=24] [aspect=1.78]
+//   node tools/probe-fails.mjs [map=hill,snow,neon,canyon] [step=5: 몇 m마다] [from=, to=: 길의 어디부터 어디까지] [n=1,2] [kind=break,fall,off,drop,ascend] [root=이전 버전 폴더] [shot=폴더: 나쁜 장면을 찍어 모은다] [every=10: 멀쩡한 장면도 열에 하나씩 찍는다] [max=24] [aspect=1.78]
 //   kind: break 길에서 박살, fall 다 같이 길 밖으로, off 한 사람만 물건과 함께 길 밖으로, drop 물건만 길 밖으로, ascend 길에서 하늘로
 import path from 'node:path'; import { open, sheet } from './shot.mjs';
 const A = Object.fromEntries(process.argv.slice(2).filter((s) => s.includes('=')).map((s) => s.split('='))), L = (k, d) => (A[k] || d).split(',');
@@ -7,7 +7,7 @@ const all = []; await Promise.all(L('map', 'hill,snow,neon,canyon').map(async (m
   const aspect = +(A.aspect || 1.78), G = await open({ map, seed: 7, diff: 1, root: A.root, size: `${Math.round(360 * aspect)}x360` });
   for (const n of L('n', '1,2').map(Number)) {
     await G.begin(n); const len = await G.page.evaluate(() => app.game.lv.len);
-    for (const kind of L('kind', 'break,fall,off,drop')) { if (n === 1 && kind === 'off') continue; for (let s = 9; s < len - 3; s += +(A.step || 5)) for (const side of kind === 'break' || kind === 'ascend' ? [0] : [1, -1]) {
+    for (const kind of L('kind', 'break,fall,off,drop')) { if (n === 1 && kind === 'off') continue; for (let s = +(A.from || 9); s < Math.min(len - 3, +(A.to || 999)); s += +(A.step || 5)) for (const side of kind === 'break' || kind === 'ascend' ? [0] : [1, -1]) {
       const r = await G.page.evaluate(async ([kind, s, side]) => {
         const { makeCombo } = await import('/src/sim/words.js'), w = app.world, st = w.stage, g = app.game, lv = g.lv, a = lv.at(s, {}), R = g.R, GR = (await import('/src/sim/groups.js')).GR, ray = (o, d, far) => g.world.castRay(new R.Ray(o, d), far, true, undefined, GR.worldRay)?.timeOfImpact ?? far;
         app.ui.hideReceipt?.(); const px = -a.tz * side, pz = a.tx * side;
@@ -30,7 +30,7 @@ const all = []; await Promise.all(L('map', 'hill,snow,neon,canyon').map(async (m
         if (cell(e.x, e.y, e.z) & 1) bad.push('카메라가 집 속'); { let k = 0; for (let i = 0; i < 6; i++) { const d = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]][i]; if (ray({ x: e.x, y: e.y, z: e.z }, { x: d[0], y: d[1], z: d[2] }, 0.25) < 0.24) k++; } if (k) bad.push('카메라가 벽 속'); } if (e.y < lv.terrainCut(e.x, e.z)) bad.push('카메라가 땅 속');
         return { bad, P, cam: [e.x, e.y, e.z].map((q) => +q.toFixed(1)), k: g.result?.kind };
       }, [kind, s, side]);
-      if (!r) continue; all.push({ map, n, kind, s, side, ...r }); if ((r.bad.length || (A.every && all.length % +A.every === 0)) && A.shot) { await G.page.evaluate(() => app.world.stage.render && window.adv(1 / 60)); all.at(-1).file = await G.shot(path.join(A.shot, `${map}_${n}_${kind}_${s}_${side}.png`)); }
+      if (!r) continue; const rec = { map, n, kind, s, side, ...r }; all.push(rec); if ((r.bad.length || (A.every && all.length % +A.every === 0)) && A.shot) { await G.page.evaluate(() => app.world.stage.render && window.adv(1 / 60)); rec.file = await G.shot(path.join(A.shot, `${map}_${n}_${kind}_${s}_${side}.png`)); }
     } }
   }
   if (G.errors.length) console.log(map, G.errors); all.G ||= G; if (all.G !== G) await G.close();

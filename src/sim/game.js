@@ -74,7 +74,8 @@ export class Game {
 
   // ── 판 시작 ───────────────────────────────
   startRound(retry = false) {
-    this.scene?.clear(); this.scene = null; this._clearCargo();
+    if (this.trial) { this.combo = this.lastCombo = this.trial; retry = true; } // 체험 모드: 뽑기 없이 고른 물건이 바로 나온다
+    this.scene?.clear(); this.scene = null; this._clearCargo(); this._clearCargoSoon = false; // 부서지는 바로 그 순간에 다시 시작해도 된다
     this.phase = 'ready'; this.phaseT = 0; this.hp = 100; this.slips = []; this.result = null; this.giveUp = 0; this.runTime = 0; this.padT = 0;
     this.bump.drop(); this.floatT = 0; this.rescueT = 0; this.stat = { section: 0, maxS: 0 }; this.clock = 0; this.rescues = this.diff.rescue; this.rescued = 0; this.lean = newLean(Math.floor(this.rand() * 1e9)); this.softT = -9; this.plant = false; this.dropT = undefined; this.dropD = this.drops = this.rests = 0; this.dropBad = false; for (const h of this.hazards) h.reset();
     if (!retry && this.round > 0) this.puller = (this.puller + 1) % this.players.length;
@@ -87,6 +88,10 @@ export class Game {
     if (this.players.length === 1) this.puller = 0; this.together.reset(); this.sticky.reset(); this.heat.reset(); this.spin.reset(); this.flee.reset(); this.doze.reset(); this.flop.reset(); this.tugT = this.tug = 0; this.cause.reset();
     if (retry && this.combo) { this._reveal(); } else { this.combo = null; this.emit({ t: 'ready', puller: this.puller }); }
   }
+
+  // 이번 판 포기하고 다시 시작. 물건을 뽑은 뒤에 그만두면 이어 온 배달이 끊긴다
+  quit() { if (this.canQuit) this.streak = 0; this.startRound(); }
+  get canQuit() { return this.phase === 'spin' || this.phase === 'reveal' || this.phase === 'carry'; }
 
   pullLever(combo) {
     if (this.phase !== 'ready') return;
@@ -304,6 +309,8 @@ export class Game {
   }
 
   _flow() {
+    // 다 같이 포기 2초. 나르는 중이면 영수증(공동 포기)이 나오고, 아직 뽑는 중이면 곧바로 처음부터
+    if (this.canQuit) { if (this.players.every((p) => p.input.giveup)) { this.giveUp += DT; if (this.giveUp >= 2) { if (this.phase === 'carry') this._fail('giveup'); else return this.quit(); } } else this.giveUp = Math.max(0, this.giveUp - DT * 3); }
     const t = this.phaseT;
     if (this.phase === 'ready') {
       const p = this.players[this.puller]; if (!p) return;
@@ -318,8 +325,6 @@ export class Game {
     } else if (this.phase === 'carry') {
       this.runTime += DT;
       for (const p of this.players) if (p.grips) p.holdTime += DT;
-      // 다 같이 포기 2초
-      if (this.players.every((p) => p.input.giveup)) { this.giveUp += DT; if (this.giveUp >= 2) this._fail('giveup'); } else this.giveUp = Math.max(0, this.giveUp - DT * 3);
     } else if (this.phase === 'ending') {
       if (t >= (this.result.ok ? 3.0 : this.scene?.end ?? 0.5)) { this.phase = 'receipt'; this.phaseT = 0; for (const p of this.players) this.release(p, 'end'); this.emit({ t: 'receipt', result: this.result }); }
     }
