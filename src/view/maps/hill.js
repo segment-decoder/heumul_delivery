@@ -13,7 +13,7 @@ import { mulberry32 } from '../../sim/rng.js';
 const HAZ = 16;
 function buildTown() {
   const g = new Geo(), R = mulberry32(20261223);
-  const cloths = [], leaves = [], trees = [], decals = [], lamps = [], wires = [];
+  const cloths = [], leaves = [], trees = [], decals = [], lamps = [];
   const q = new T.Quaternion(), e = new T.Euler();
   const yawOf = (M) => { q.setFromRotationMatrix(M); e.setFromQuaternion(q, 'YXZ'); return e.y; };
   const ctx = {
@@ -133,13 +133,6 @@ function buildTown() {
     }
   }
 
-  // ── 전봇대와 전깃줄 ──
-  const poles = [[5.9, -0.9, 13], [-5.4, -22.0, 5.2], [5.7, -20.3, 8.4], [16.2, -27.6, 7.2], [40.6, -28.2, 7.4], [57.6, -26.2, 11], [22, -20.5, 9.5], [-9.2, 1.6, 12.6], [14.6, -12.8, 12]].map(([x, z, y]) => ({ x, z, y: Math.min(y, terrainCut(x, z) + 1.5) - 0.4 }));
-  for (const o of poles) { const dn = Math.max(0, o.y - terrainCut(o.x, o.z) + 0.7); g.cyl(o.x, o.y - dn, o.z, 0.17 + dn * 0.006, 8.2 + dn, '#b3ada1', MAT.concrete, 9, { r1: 0.12, seg: 2 }); for (const h of [7.3, 7.8]) { g.box(o.x, o.y + h, o.z, 1.5, 0.09, 0.09, '#8b8f8f', MAT.metal, { r: 0 }); for (const s2 of [-0.65, -0.25, 0.25, 0.65]) g.lathe(o.x + s2, o.y + h + 0.04, o.z, [[0.03, 0], [0.06, 0.04], [0.035, 0.08], [0.055, 0.12], [0.001, 0.16]], '#e9e4d8', MAT.paint, 7); } g.cyl(o.x + 0.36, o.y + 5.9, o.z, 0.26, 0.85, '#9aa1a3', MAT.metal, 12); g.tube([[o.x, o.y + 5.4, o.z], [o.x + 0.2, o.y + 5.5, o.z + 0.5], [o.x + 0.3, o.y + 5.45, o.z + 0.95]], 0.035, '#8b8f8f', MAT.metal, 6); g.tf([o.x + 0.32, o.y + 5.4, o.z + 1.1], [0.2, 0.3, 0], () => { g.box(0, 0, 0, 0.2, 0.1, 0.45, '#d9d9d2', MAT.paint, { r: 0.03 }); }); }
-  const link = (a, b, h, off, sag = 0.7) => { const A = poles[a], B = poles[b], n = 12, pts = []; for (let i = 0; i <= n; i++) { const t2 = i / n; pts.push([A.x + (B.x - A.x) * t2 + off, A.y + h + (B.y - A.y) * t2 - sag * 4 * t2 * (1 - t2), A.z + (B.z - A.z) * t2]); } wires.push(pts); };
-  for (const [a, b] of [[7, 0], [0, 2], [2, 3], [7, 1], [3, 6], [4, 5], [0, 8], [8, 6]]) { link(a, b, 7.95, -0.6, 0.6); link(a, b, 7.95, 0.62, 0.75); link(a, b, 7.45, 0.2, 0.9); link(a, b, 6.6, 0.05, 1.1); }
-  wires.forEach((w) => g.tube(w, 0.017, '#23252a', MAT.paint, 4));
-
   // ── 길가 소품 ──
   const lv = ctx.leaves(g);
   for (const [x, z, y] of [[4.0, -1.1, 12], [3.45, -0.8, 12], [4.15, -2.0, 12], [-4.4, -0.8, 12], [4.1, -15.4, 8.4], [4.2, -16.2, 8.4], [3.5, -18.5, 8.4], [2.9, -18.45, 8.4], [16.5, -29.1, 7.2], [17.2, -29.05, 7.2], [18.1, -29.1, 7.2], [16.4, -34.2, 7.2], [38.4, -29.3, 7.2], [37.7, -29.25, 7.2], [38.5, -34.0, 7.2]]) pot(g, x, y, z, R, lv);
@@ -177,7 +170,7 @@ function buildTown() {
   for (let i = 0; i < 260; i++) { const z = -46 + R() * 34, s2 = R() < 0.5 ? -1 : 1, x = 28 + 2.2 * Math.sin((z + 31) * 0.09) + s2 * (4.5 + R() * 5); if (x > 20.2 && x < 35.8 && Math.abs(z + 31.65) < 3.4 && terrainCut(x, z) > 5) continue; const y = terrainCut(x, z); if (y < 1.8 || !boxes.slice(0, 4).every((b) => x < b[0] || x > b[1] || z < b[2] || z > b[3])) continue; if (x > 34.5 && z > -36 && z < -27.4) continue; bushes.push({ x, y, z, s: 0.5 + R() * 0.8, k: R() }); }
   // 길가 풀포기
   for (let i = 0; i < 5200; i++) { const x = -22 + R() * 84, z = -46 + R() * 52; if (!free(x, z, 0.15)) continue; const y = terrainCut(x, z); if (y < 2.4) continue; const sl = Math.hypot(terrainCut(x + 0.3, z) - y, terrainCut(x, z + 0.3) - y) / 0.3; if (sl > 0.75 || placed.some((h) => Math.abs(h.x - x) < h.w / 2 + 0.1 && Math.abs(h.z - z) < h.d / 2 + 0.1)) continue; bushes.push({ x, y, z, s: 0.32 + R() * 0.42, k: 0.9 }); }
-  return { g, tg, cloths, leaves, trees, decals, lamps, placed, bushes, poles };
+  return { g, tg, cloths, leaves, trees, decals, lamps, placed, bushes };
 }
 
 export async function build({ stage, G, say }) {

@@ -1,10 +1,27 @@
 // 창고: 어느 맵에서나 똑같은 출발점. 안쪽과 벽은 같고 지붕만 맵마다 바꿔 얹는다.
 import * as T from '../../vendor/three.module.js';
-import { MAT } from './geo.js';
+import { Geo, MAT } from './geo.js';
+import { mesh } from './hazards.js';
+import { propMaterial } from './materials.js';
 import { windowUnit } from './houses.js';
 import { WH as W, DOOR as D } from '../sim/kit.js';
+import { SHOP } from './shop.js';
 
 const HAZ = 16;
+// 내려간 앞벽의 윗면. 벽을 잘라 낸 자리는 속이 비어 보여서, 잘린 높이를 따라다니는 얇은 갓돌을 덮는다
+export class WallTop {
+  constructor(scene) {
+    const put = (g) => { const m = mesh(g.build(), propMaterial({})); m.visible = false; scene.add(m); return m; };
+    const both = (part) => { const g = new Geo(); for (const s of [-1, 1]) part(g, s); return put(g); }, slab = (g, x0, x1, d, c) => g.box((x0 + x1) / 2, -0.05, 0, Math.abs(x1 - x0), 0.1, d, c, 0.6, { r: 0.02 });
+    this.low = both((g, s) => slab(g, s * (D.x1 + 0.18), s * 6.6, 0.56, '#f4efe2')); this.posts = both((g, s) => slab(g, s * D.x1, s * (D.x1 + 0.2), 0.7, '#2b2620'));
+    { const g = new Geo(); slab(g, D.x0 - 0.2, D.x1 + 0.2, 0.56, '#f4efe2'); this.lintel = put(g); }
+  }
+  // cut: 앞벽이 남은 높이, door: 문틀이 남은 높이 (view/shop.js)
+  render(cut, door) {
+    const on = cut < 90, over = cut > SHOP.door; this.low.visible = on; this.lintel.visible = on && over; this.posts.visible = on && !over && door < W.y + D.h;
+    this.low.position.y = this.lintel.position.y = cut + 0.04; this.posts.position.y = Math.max(cut, door) + 0.04;
+  }
+}
 export function warehouse(g, R, lamps, skin = {}) {
     const wallC = '#e9dcc2';
     g.box(0, W.y - 1.5, 7.62, 14, 3, 15.76, '#a9a69a', MAT.whfloor, { r: 0.0, seg: 1, skip: '-y' });

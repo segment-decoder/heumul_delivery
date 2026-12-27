@@ -4,19 +4,30 @@ import { U, COMMON, CUTAWAY } from './glsl.js';
 import { mk } from './materials.js';
 import { MAT } from './geo.js';
 import { SIGN_V, SIGN_F } from './mat/neon.js';
+import { icon } from './icons.js';
 export const WET = 20, WALL = 21, GLASS = 22, TUBE = 23, TARP = 24, GREEN = 25, TOWER = 26, PLAS = 27;
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), lin = (c) => { const k = new T.Color(c); return [k.r, k.g, k.b]; };
 
 export class Signs {
   constructor(N = 2048) { const c = this.c = document.createElement('canvas'); c.width = c.height = this.N = N; this.g = c.getContext('2d'); this.g.fillStyle = '#05060a'; this.g.fillRect(0, 0, N, N); this.x = 4; this.y = 4; this.row = 0; this.memo = new Map(); this.p = []; this.n = []; this.u = []; this.k = []; this.i = []; this.lights = []; }
   slot(w, h) { if (this.x + w + 4 > this.N) { this.x = 4; this.y += this.row + 6; this.row = 0; } const r = [this.x, this.y]; this.x += w + 6; this.row = Math.max(this.row, h); if (this.y + h > this.N) console.warn('간판 그림책이 넘쳤다', w, h); return r; }
-  // 글자 간판. st: tube(네온관) | box(불 켜진 판) | dots(전구 테두리)
-  text(t, col, st = 'tube', o = {}) {
-    const key = [t, col, st, o.v ? 1 : 0, o.bg, o.sub].join(); if (this.memo.has(key)) return this.memo.get(key); const g = this.g, S = o.s || 104, ch = [...t], v = o.v, F = (s) => `${s}px "Black Han Sans", sans-serif`; g.save(); g.font = F(S); const pad = S * 0.34, w = Math.round(v ? S * 1.42 : g.measureText(t).width + pad * 2.2), h = Math.round(v ? ch.length * S * 1.06 + pad * 1.6 : S * (o.sub ? 1.9 : 1.5)), [x, y] = this.slot(w, h); g.translate(x, y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    const each = (f) => { if (v) ch.forEach((c, i) => f(c, w / 2, pad * 0.8 + S * 1.06 * (i + 0.5) + S * 0.04)); else f(t, w / 2, (o.sub ? S * 0.78 : h / 2) + S * 0.04); };
-    if (st === 'box') { const bg = o.bg || '#fff3d8', gr = g.createLinearGradient(0, 0, v ? w : 0, v ? 0 : h); gr.addColorStop(0, bg); g.fillStyle = bg; g.fillRect(0, 0, w, h); const sh = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.62); sh.addColorStop(0, 'rgba(255,255,255,.22)'); sh.addColorStop(1, 'rgba(0,0,0,.42)'); g.fillStyle = sh; g.fillRect(0, 0, w, h); g.fillStyle = col; each((c, a, b) => g.fillText(c, a, b)); if (o.sub) { g.font = F(S * 0.34); g.fillText(o.sub, w / 2, h - S * 0.36); } g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 8; g.strokeRect(0, 0, w, h); }
-    else { g.fillStyle = o.bg || '#0a0b12'; g.fillRect(0, 0, w, h); const line = (b, a, lw, c2) => { g.save(); g.shadowColor = col; g.shadowBlur = b; g.globalAlpha = a; g.strokeStyle = c2 || col; g.lineWidth = lw; each((c, p, q) => g.strokeText(c, p, q)); if (o.frame !== false) { const m = S * 0.12; g.beginPath(); g.roundRect(m, m, w - 2 * m, h - 2 * m, S * 0.16); g.stroke(); } g.restore(); }; line(30, 0.26, 7); line(9, 0.5, 6.5); line(0, 1, 6.5); g.globalAlpha = 0.10; g.fillStyle = col; each((c, p, q) => g.fillText(c, p, q)); g.globalAlpha = 1; line(0, 0.92, 2.2, '#ffffff'); if (o.sub) { g.font = F(S * 0.34); g.fillStyle = o.subc || '#fff'; g.shadowColor = g.fillStyle; g.shadowBlur = 3; g.globalAlpha = 0.86; g.fillText(o.sub, w / 2, h - S * 0.42); g.globalAlpha = 1; g.shadowBlur = 0; } }
-    if (st === 'dots') { const m = S * 0.10, step = S * 0.2; for (let q = m; q < w - m; q += step) for (const yy of [m, h - m]) this.dot(q, yy, S * 0.05); for (let q = m; q < h - m; q += step) for (const xx of [m, w - m]) this.dot(xx, q, S * 0.05); }
+  // 그림 간판 (icons.js). st: tube(네온관) | box(불 켜진 판) | dots(전구 테두리). o: { bg 판 색, ar 가로/세로, s 높이(px) }
+  icon(name, col, st = 'tube', o = {}) {
+    const key = [name, col, st, o.bg, o.ar].join(); if (this.memo.has(key)) return this.memo.get(key);
+    const g = this.g, h = o.s || 200, w = Math.round(h * (o.ar || 1)), [x, y] = this.slot(w, h), size = h * 0.66, put = (s) => icon(g, name, w / 2, h / 2, size, s);
+    g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, w, h); g.clip();
+    if (st === 'box') {
+      const bg = o.bg || '#fff3d8'; g.fillStyle = bg; g.fillRect(0, 0, w, h);
+      const sh = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.62); sh.addColorStop(0, 'rgba(255,255,255,.2)'); sh.addColorStop(1, 'rgba(0,0,0,.36)'); g.fillStyle = sh; g.fillRect(0, 0, w, h);
+      put({ line: col, w: 9 });
+    } else {
+      g.fillStyle = '#0a0b12'; g.fillRect(0, 0, w, h); const m = h * 0.07;
+      for (const [blur, a, lw, c] of [[34, 0.3, 9, col], [10, 0.55, 8, col], [0, 1, 8, col], [0, 0.92, 2.6, '#ffffff']]) { // 번진 빛, 관, 관 속의 흰 심지
+        g.save(); g.shadowColor = col; g.shadowBlur = blur; g.globalAlpha = a; put({ line: c, w: lw });
+        g.strokeStyle = c; g.lineWidth = lw * size / 100; g.beginPath(); g.roundRect(m, m, w - 2 * m, h - 2 * m, h * 0.14); g.stroke(); g.restore();
+      }
+      if (st === 'dots') { const e = h * 0.035, n = Math.round(w / (h * 0.11)), k = Math.round(h / (h * 0.11)); for (let q = 0; q <= n; q++) for (const yy of [e, h - e]) this.dot(e + (w - 2 * e) * q / n, yy, h * 0.022); for (let q = 1; q < k; q++) for (const xx of [e, w - e]) this.dot(xx, e + (h - 2 * e) * q / k, h * 0.022); }
+    }
     g.restore(); const r = { u0: x / this.N, u1: (x + w) / this.N, v0: 1 - (y + h) / this.N, v1: 1 - y / this.N, a: w / h, col, st, bg: o.bg }; this.memo.set(key, r); return r;
   }
   dot(x, y, r) { const g = this.g, q = g.createRadialGradient(x, y, 0, x, y, r * 2.2); q.addColorStop(0, '#fff'); q.addColorStop(0.4, '#ffe9a8'); q.addColorStop(1, 'rgba(255,190,80,0)'); g.fillStyle = q; g.beginPath(); g.arc(x, y, r * 2.2, 0, 7); g.fill(); }
