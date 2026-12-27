@@ -179,9 +179,9 @@ export class Player {
   tryGrab(game) {
     const cg = game.cargo; if (!cg || this.grabCd > 0 || this.state !== 'walk') return false;
     _f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); _s.set(_f.z, 0, -_f.x);
-    let best = null, bd = 0.56;
+    let best = null, bd = 0.56; const up = cg.riseMax && cg.low > 0.1 ? Math.min(0.7, cg.low) : 0; // 떠 있는 물건은 그만큼 손을 뻗어, 바닥에 있을 때와 같은 자리를 잡는다
     for (const h of [-0.1, -0.5, 0.35]) {
-      _a.copy(this.pos).addScaledVector(_f, 0.42); _a.y += h;
+      _a.copy(this.pos).addScaledVector(_f, 0.42); _a.y += h + up;
       for (const [handle, o] of cg.colOwner) {
         const col = this.world.getCollider(handle); if (!col) continue;
         const pr = col.projectPoint(_a, true); if (!pr) continue;

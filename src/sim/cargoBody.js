@@ -29,7 +29,7 @@ export class CargoBody {
     // 떠오름: 중력이 줄다가 뒤집힌다
     this.gScale = 1; this.lift = 0;
     if (adj === 'floaty') { const g = 1 - 0.68 * s; if (g >= 0) this.gScale = g; else { this.gScale = 0; this.lift = -g; } }
-    this.riseMax = adj === 'floaty' ? Math.min(0.85, 0.55 + 0.14 * s) : 0; this.rise = 0; this.bob = 0; this.hover = adj === 'floaty' && !this.lift ? 0.35 + 0.6 * s : 0; this.low = null; /* 놓으면 바닥에서 이만큼(m)까지 떠올라 머문다. 아주 센 것은 머물지 않고 하늘로 간다. low: 지금 바닥에서 떨어진 만큼 */ // 들고 있으면 이만큼(m) 더 떠오르고, 거기서 둥실거린다 (떠오르는 상한)
+    this.riseMax = adj === 'floaty' ? Math.min(0.85, 0.55 + 0.14 * s) : 0; this.rise = 0; this.bob = 0; this.hover = adj === 'floaty' && !this.lift ? 0.30 + 0.35 * s : 0; this.hang = adj === 'floaty' ? 0.30 + 0.06 * s : 0; /* 등장할 때는 바닥에 안 닿고 이 높이에서 둥실거린다 */ this.low = null; /* 놓으면 바닥에서 이만큼(m)까지 떠올라 머문다. 아주 센 것은 머물지 않고 하늘로 간다. low: 지금 바닥에서 떨어진 만큼 */ // 들고 있으면 이만큼(m) 더 떠오르고, 거기서 둥실거린다 (떠오르는 상한)
     // 팔딱: 주기와 튀는 힘
     if (adj === 'flopping') {
       const k = (s - 0.5) / 2;
@@ -185,16 +185,17 @@ export class CargoBody {
       const ease = nHeld && this.lift > 0 && this.limbs.length ? 1 - 1.3 * clamp((this.root.body.worldCom().y - (this.handY ?? 1e9) - 0.35) / 0.6, 0, 1) : 1;
       for (const p of this.parts) {
         const pv = p.body.linvel();
-        let up = this.tied && this.lift ? (Math.abs(pv.y) < 9 ? -p.m * GRAV * 0.8 : 0) : this.lift > 0 ? this.liftForce(nHeld) * p.frac * ease : 0;
-        if (this.hover && this.touched && !this.tied) { // 약하게 떠오르는 것: 팔다리와 꼬리가 둥실 들리고, 놓으면 떠올라 머문다
+        let up = this.tied && this.lift && this.touched ? (Math.abs(pv.y) < 9 ? -p.m * GRAV * 0.8 : 0) : this.lift > 0 ? this.liftForce(nHeld) * p.frac * ease : 0;
+        if (!this.touched) { up = this.low === null || this.low > 2.2 ? p.m * (GRAV * this.gScale - (pv.y > -4.5 ? 7 : 0)) : p.m * clamp(GRAV * this.gScale + (this.hang + 0.09 * Math.sin(this.bob * 2.3) - this.low) * 9 - pv.y * 4.5, -6, GRAV * this.gScale + 14); if (p !== this.root && this.low < 2.2) up += p.m * GRAV * 0.3; }
+        else if (this.hover && !this.tied) { // 약하게 떠오르는 것: 팔다리와 꼬리가 둥실 들리고, 놓으면 떠올라 머문다
           if (p !== this.root) up = p.m * GRAV * (this.gScale + 0.22);
           if (!nHeld && this.low !== null) up = p.m * clamp(GRAV * this.gScale + (this.hover + 0.10 * Math.sin(this.bob * 2.3) - this.low) * 5 - pv.y * 2.4, 0, GRAV * this.gScale + 2.6);
         }
-        p.body.applyImpulse({ x: -pv.x * p.m * 0.25 * dt, y: up * dt - pv.y * p.m * drag * dt, z: -pv.z * p.m * 0.25 * dt }, true);
+        const air = nHeld ? 0.25 : this.low !== null && this.low < 2 ? 2.4 : 0.6; p.body.applyImpulse({ x: -pv.x * p.m * air * dt, y: up * dt - pv.y * p.m * drag * dt, z: -pv.z * p.m * air * dt }, true); // 스쳐도 멀리 떠내려가지 않는다
       }
       // 뜬 물건은 천천히 똑바로 서려고 한다
       // (띄우는 힘이 머리 쪽에 걸린 풍선처럼)
-      this.up(_u); _v.set(0, 1, 0).cross(_u).multiplyScalar(-(this.root.I.x * 3.0 + (this.lift > 0 && !this.tied ? this.liftForce(nHeld) * 0.95 : 0)) * dt);
+      this.up(_u); _v.set(0, 1, 0).cross(_u).multiplyScalar(-(this.root.I.x * (this.touched ? 3.0 : 9) + (this.lift > 0 && !this.tied ? this.liftForce(nHeld) * 0.95 : 0)) * dt);
       if (this.lift > 0) { const w = this.root.body.angvel(), k = this.root.I.x * 2.5 * dt; _v.x -= w.x * k; _v.z -= w.z * k; }
       this.root.body.applyTorqueImpulse(_v, true);
     }
