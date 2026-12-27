@@ -79,7 +79,7 @@ class Sag extends Trait {
 class Jelly extends Trait { constructor(view, k) { super(view, k); view.wave = mix(0.020, 0.056, k); } }
 
 // ── 빙글빙글 도는: 도는 것은 규칙(sim/spin.js)이 한다. 여기서는 팽이처럼 기울기만 준다. 넘어져 있으면 안 기운다 ──
-const TIP = { glass: [0.10, 0.20], cake: [0.05, 0.10], fridge: [0.04, 0.08], fish: [0.05, 0.10], sloth: [0.05, 0.10], giraffe: [0.03, 0.06] };
+const TIP = { glass: [0.15, 0.24], cake: [0.08, 0.13], fridge: [0.05, 0.09], fish: [0.07, 0.12], sloth: [0.07, 0.12], giraffe: [0.04, 0.07] };
 class Whirl extends Trait {
   tick(dt, world, body) { this.time += dt; const r = body.root.body.rotation(), up = 1 - 2 * (r.x * r.x + r.z * r.z), to = up > 0.8 ? mix(...TIP[this.view.id], this.k) : 0, v = this.view; v.lean += (to - v.lean) * Math.min(1, dt * 5); v.leanY = Math.sin(v.lean) * body.def.half[0] * 0.8; }
 }

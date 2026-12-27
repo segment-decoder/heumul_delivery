@@ -55,9 +55,11 @@ npm start
 | 둘 중 한 명만 들 때 몇 초 버티고 어떻게 놓치는지 | `src/sim/strain.js` 의 `STRAIN` |
 | 멈춰서 놓으면 얼마나 빨리, 얼마나 살살 내려가는지 | `src/sim/setdown.js` 의 `DOWN` |
 | 큰 물건을 들 때 카메라가 얼마나 비켜 서고 올라가는지 | `src/view/camera.js` 의 `SIDE` |
+| 모퉁이와 탈것 앞에서 카메라가 어디를 미리 보여 줄지(카메라의 의도) | `src/maps/*.js` 의 `intent` (얼마나, 언제 켜지는지는 `src/view/intent.js` 의 `INTENT`) |
 | 부딪히면 얼마나 깎이는지, 돌다가 휘둘려 박은 것은 얼마나 덜 세는지 | `src/sim/bump.js` 의 `BUMP` |
 | 영수증에 적히는 벽·장애물 이름 | `src/ui/reasons.js` |
 | 뜨거운 물건을 몇 초 들고, 얼마나 쉬면 식는지 | `src/sim/heat.js` 의 `HEAT` (동네별 식는 정도는 `src/maps/*.js` 의 `chill`) |
+| 도는 물건이 얼마나 빨리 돌고 사람을 얼마나 끄는지 | `src/sim/spin.js` 의 `SPIN` |
 | 간판과 바닥에 그리는 그림 | `src/view/icons.js` |
 | 길바닥에 이어진 길 자국(벽돌, 썰매 자국, 바닥 등, 흰 돌) | `src/view/trail.js` |
 | 맞은 자리의 잔금 | `src/view/scars.js` |
@@ -80,7 +82,7 @@ npm start
 npm test
 ```
 
-규칙 280가지쯤을 확인하고, 언덕 마을 보통맛에서 324가지 조합을 혼자와 둘이서 봇으로 끝까지 배달해 본다(3분쯤).
+규칙 330가지쯤을 확인하고, 언덕 마을 보통맛에서 396가지 조합을 혼자와 둘이서 봇으로 끝까지 배달해 본다(3분쯤).
 다른 동네와 난이도는 이렇게 고른다. 전부 돌리면 한두 시간 걸린다.
 
 ```bash
@@ -91,6 +93,12 @@ node tools/test-delivery.mjs 1,2 6 map=hill,snow,neon,canyon diff=0,1,2,3
 
 ```bash
 node tools/probe-camera.mjs 1,2
+```
+
+카메라의 의도를 고쳤으면 화면이 사람보다 몇 초 먼저 모퉁이를 보는지, 앞길이 얼마나 더 보이는지, 너무 돌지는 않는지 잰다.
+
+```bash
+node tools/probe-intent.mjs 1,2
 ```
 
 범인 규칙을 고쳤으면 서툰 사람을 흉내 내 일부러 망하게 하고, 실제로 떠민 것과 영수증 글을 견준다(1분쯤). `V=2`면 판마다 보여 준다.

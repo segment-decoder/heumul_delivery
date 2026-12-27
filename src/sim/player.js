@@ -229,7 +229,7 @@ export class Player {
       if (over > 1.02) _t.y = Math.min(_t.y, feet + 0.75);
       if (this.tire > 0.35) _t.y -= 0.3 * game.strain.shake(this); // 팔에 힘이 빠지면 점점 처진다
       if (this.heave > 0) { _t.y += 0.3 * this.heave; _t.x += (this.wishX * 0.25 - this.wishZ * this.heaveSide * 0.3) * this.heave; _t.z += (this.wishZ * 0.25 + this.wishX * this.heaveSide * 0.3) * this.heave; }
-      _vt.copy(this.vel); _vt.y *= 0.5;
+      _vt.copy(this.vel); _vt.y *= 0.5; if (game.spin.w) game.spin.skim(p, _vt);
       cg.pullPoint(gr.owner.part, p, _t, _vt, share, 12.5, 0.95, lim, dt, _j);
       fx -= _j.x; fy -= _j.y; fz -= _j.z; gr.f = _j.length() / dt;
       c.addScaledVector(p, 0.5);

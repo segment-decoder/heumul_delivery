@@ -7,12 +7,12 @@ import { GR } from './groups.js';
 import { V, Quaternion, clamp, wrapPi } from './mathx.js';
 
 export const SPIN = {
-  held: [0.55, 0.6],   // 들고 있을 때 도는 빠르기 (rad/s) = 0.55 + 0.6 × 세기. 한 바퀴에 살짝 7초, 꽤 5.5초, 미친 듯이 3초
-  top: [1.1, 0.9],     // 놓았을 때. 한 바퀴에 살짝 4초, 꽤 3초, 미친 듯이 2초
-  pull: [0.03, 0.10],  // 든 사람을 옆으로 끄는 빠르기 = 걷는 빠르기 × (0.03 + 0.10 × 세기)
+  held: [1.5, 0.95],   // 들고 있을 때 도는 빠르기 (rad/s) = 1.5 + 0.95 × 세기. 한 바퀴에 살짝 3초, 꽤 2.6초, 미친 듯이 1.6초
+  top: [1.8, 1.0],     // 놓았을 때. 한 바퀴에 살짝 2.7초, 꽤 2.2초, 미친 듯이 1.5초
+  pull: [0.08, 0.14],  // 든 사람을 옆으로 끄는 빠르기 = 걷는 빠르기 × (0.08 + 0.14 × 세기)
   lie: 0.45,           // 쓰러져 누웠으면 이만큼만 (긴 목이 사람을 치지 않게)
   toe: 0.55,           // 이만큼(m) 앞에 딛을 바닥이 없으면 끌려가지 않고 버틴다
-  gyro: [14, 26, 34, 7], // 도는 힘과 그 상한, 팽이처럼 스스로 서려는 힘과 그 흔들림을 재우는 힘 (모두 관성 배)
+  gyro: [18, 60, 40, 8], // 도는 힘과 그 상한, 팽이처럼 스스로 서려는 힘과 그 흔들림을 재우는 힘 (모두 관성 배)
   ease: 5, skin: 12, regrip: 2, // 끄는 힘이 붙는 빠르기, 손이 겉면을 따라가는 빠르기, 손을 몸 앞으로 고쳐 짚는 빠르기
 };
 const _q = new Quaternion(), _qi = new Quaternion(), _y = new Quaternion(), _a = V(), _b = V(), UP = V(0, 1, 0);
@@ -20,7 +20,7 @@ const yawOf = (q) => Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y 
 
 export class Spin {
   constructor(g) { this.g = g; this.reset(); }
-  reset() { this.w = 0; for (const p of this.g.players) { p.swingX = p.swingZ = 0; } }
+  reset() { this.w = this.orbit = 0; for (const p of this.g.players) { p.swingX = p.swingZ = 0; } }
   get on() { return this.g.cargo?.adj === 'spinning'; }
   rate([a, b]) { return a + b * this.g.cargo.s; }
 
@@ -48,12 +48,15 @@ export class Spin {
 
   // 서브스텝마다, 손힘을 주기 전에: 물건을 돌리고, 도는 만큼 손을 겉면에서 미끄러뜨린다. 벽에 걸려 못 돌면 손도 가만히 있다
   hold(dt) {
-    this.w = 0; const g = this.g, H = g.players.filter((p) => p.grips); if (!this.on || !H.length) return;
+    this.w = this.orbit = 0; const g = this.g, H = g.players.filter((p) => p.grips); if (!this.on || !H.length) return;
+    if (H.length > 1) { const [p, q] = H, x = q.pos.x - p.pos.x, z = q.pos.z - p.pos.z; this.orbit = (z * (q.vel.x - p.vel.x) - x * (q.vel.z - p.vel.z)) / Math.max(0.5, x * x + z * z); } // 둘이 마주 잡고 물건 둘레를 함께 도는 빠르기. 이것이 물건을 더 돌리지는 않는다
     const cg = g.cargo, b = cg.root.body, r = b.rotation(), v = b.angvel(), I = cg.root.I, [turn, tmax, up, damp] = SPIN.gyro, put = H.some((p) => p.lower !== null);
     this.w = put ? 0 : this.rate(SPIN.held); _q.set(r.x, r.y, r.z, r.w); _a.copy(UP).applyQuaternion(_q); const top = _a.y > 0.5; _b.copy(_a).cross(UP); // top: 서 있나 (누웠으면 누운 채로 돈다)
-    for (const p of H) { if (put) break; p.relQ.setFromAxisAngle(UP, -p.yaw).multiply(top ? _y.setFromAxisAngle(UP, yawOf(r)) : _q); this.slide(p, v.y, dt); }
+    for (const p of H) { if (put) break; p.relQ.setFromAxisAngle(UP, -p.yaw).multiply(top ? _y.setFromAxisAngle(UP, yawOf(r)) : _q); this.slide(p, v.y - this.orbit, dt); }
     b.applyTorqueImpulse({ x: top ? (_b.x * up - v.x * damp) * I.x * dt : 0, y: clamp((this.w - v.y) * turn, -tmax, tmax) * I.y * dt, z: top ? (_b.z * up - v.z * damp) * I.z * dt : 0 }, true);
   }
+  // 손은 도는 겉면 위에서 미끄러진다: 그 자리 겉면이 흐르는 만큼은 붙잡지 않는다 (안 그러면 둘이 마주 잡은 손이 브레이크가 된다)
+  skim(at, v) { const b = this.g.cargo.root.body, c = b.worldCom(), w = b.angvel().y - this.orbit; v.x += w * (at.z - c.z); v.z -= w * (at.x - c.x); }
   slide(p, w, dt) {
     const cg = this.g.cargo, b = cg.root.body, r = b.rotation(), c = b.worldCom(), t = b.translation(), fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); _q.set(r.x, r.y, r.z, r.w); _qi.copy(_q).invert();
     for (const gr of p.grips) {
