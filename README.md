@@ -53,6 +53,7 @@ npm start
 |---|---|
 | 부사·형용사·명사와 성질 | `src/sim/words.js` |
 | 부사마다의 버릇과 그 박자·세기 | `src/sim/manner.js`, `poise.js`, `spirit.js`, `heart.js` (소품은 `src/view/habits.js`, `poise.js`, `spirit.js`, `heart.js`) |
+| 문을 나설 때 내려가는 창고 앞벽 | `src/view/shop.js` (언제 내릴지는 `src/view/camera.js`의 `_shop`) |
 | 피해량·판정·한 판의 흐름 | `src/sim/game.js` |
 | 흩어졌을 때 누구를 따라가고 언제 비눗방울이 오는지 | `src/sim/together.js` |
 | 둘 중 한 명만 들 때 몇 초 버티고 어떻게 놓치는지 | `src/sim/strain.js` 의 `STRAIN` |

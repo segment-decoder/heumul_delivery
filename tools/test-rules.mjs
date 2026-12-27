@@ -266,7 +266,7 @@ function levelHole() { const g = new Game(RAPIER, { players: 1, seed: 1, map: 'h
   // 무너지는 돌판: 머리 위로 들고 지나가는 물건 때문에는 금이 가지 않는다
   { const g = new Game(RAPIER, { players: 1, seed: 1, map: 'canyon', diff: 1 }); g.forced = makeCombo('slightly', 'heavy', 'fish'); g.startRound(true); step(g, bots(g), 20, (q) => q.phase === 'carry'); const c = g.crumble, it = c.items.find((i) => !i.solid); g.holders = 1; g.dragging = false; const q = g.cargo.root.body; q.setTranslation({ x: it.x, y: c.c.y + 1.2, z: it.z }, true); c.step(1 / 60, g); ok(it.st === 'ok', '들고 지나가면 돌판이 멀쩡하다'); g.dragging = true; c.step(1 / 60, g); ok(it.st === 'crack', '끌고 지나가면 금이 간다'); g.world.free(); } }
 // 카메라: 그리지 않고 카메라만 돌려서, 앞으로만 누르는 사람에게 무엇이 보이는지 잰다 (자세히 재려면 tools/probe-camera.mjs)
-{ const { CameraRig } = await import('../src/view/camera.js'), { GR } = await import('../src/sim/groups.js'), T = await import('../vendor/three.module.js'), V = (x, y, z) => new T.Vector3(x, y, z);
+{ const { CameraRig } = await import('../src/view/camera.js'), { gone } = await import('../src/view/shop.js'), { GR } = await import('../src/sim/groups.js'), T = await import('../vendor/three.module.js'), V = (x, y, z) => new T.Vector3(x, y, z);
   const ride = (map, combo, players, stay, sec, each) => { // stay: 둘째는 창고에 남는다
     const g = new Game(RAPIER, { players, seed: 7, map, diff: 1 }), cam = new T.PerspectiveCamera(46, 1.78, 0.1, 200), rig = new CameraRig(cam), st = g.players.map(() => 0); let last = V(0, 13, 6), mode = null;
     g.forced = makeCombo(...combo); g.startRound(); g.players.forEach((p, i) => p.teleport({ x: 0, y: 12, z: 6.2 + (i ? -2.3 : 2.3), yaw: i ? 0 : Math.PI })); g.pullLever(g.forced);
@@ -277,11 +277,25 @@ function levelHole() { const g = new Game(RAPIER, { players: 1, seed: 1, map: 'h
       rig.update(1 / 60, { lv: g.lv, phase: g.phase, cargo: t ? last.clone() : null, lastCargo: last, players: g.players.map((p) => ({ idx: p.idx, state: p.float ? 'float' : p.state, vel: p.vel, s: p.s ?? 0, pos: p.pos.clone(), grips: !!p.grips })), aspect: 1.78, mode, tall: 0, cine: null, tut: false, rush: 0, scene: g.scene, phaseT: g.phaseT, lead: g.together.lead, ray, see });
       if (each(g, cam, { ray, see, rig, last }) === false) break;
     } g.world.free(); };
-  const shown = (cam, p, ray) => { const q = p.clone().project(cam), e = cam.position; return q.z < 1 && Math.abs(q.x) < 0.97 && Math.abs(q.y) < 0.97 && ray(e.x, e.y, e.z, p.x - e.x, p.y - e.y, p.z - e.z) > 0.93; };
+  // 화면에 보이는가. 벽에 막혀도 그 자리가 지워진 창고 앞벽이면(view/shop.js) 지나가서 더 본다
+  const shown = (cam, p, ray, rig) => {
+    const q = p.clone().project(cam); if (q.z >= 1 || Math.abs(q.x) >= 0.97 || Math.abs(q.y) >= 0.97) return false;
+    const e = cam.position.clone(), way = p.clone().sub(e), near = way.length() * 0.07, one = way.clone().normalize();
+    for (let i = 0; i < 40; i++) { const d = p.clone().sub(e); if (d.dot(one) < near) return true; const t = ray(e.x, e.y, e.z, d.x, d.y, d.z); e.addScaledVector(d, t); if (p.distanceTo(e) < near) return true; if (!rig || !gone(e.x, e.y, e.z, rig.shopCut, rig.shopDoor)) return false; e.addScaledVector(one, 0.2); }
+    return false;
+  };
   { let all = 0, hid = 0, turn = 0; const f = V(); ride('neon', ['slightly', 'heavy', 'fridge'], 1, false, 40, (g, cam, { see, rig, last }) => { if (g.phase !== 'carry' || last.z > -10) return; const e = cam.position, s = g.lv.project(last.x, last.z).s; for (const u of [3, 4.5]) { const a = g.lv.at(s + u, {}); all++; if (!see(e.x, e.y, e.z, a.x, a.y + 0.15, a.z)) hid++; } cam.getWorldDirection(f); turn += Math.abs(Math.atan2(f.x * rig.dir.z - f.z * rig.dir.x, f.x * rig.dir.x + f.z * rig.dir.z)); });
     ok(all > 1000 && hid / all < 0.65, '냉장고를 혼자 들고 가도 앞길 가림이 65%를 안 넘는다 (비켜 보기 전에는 80%)', (hid / all * 100).toFixed(0) + '% 가림, ' + all + '번'); ok(turn / all * 2 * 57.3 < 6, '몸이 보이면 화면은 길 방향 그대로다', (turn / all * 2 * 57.3).toFixed(1) + '도'); }
-  { let all = 0, out = 0, end = 0, lost = 0; ride('canyon', ['slightly', 'heavy', 'cake'], 2, true, 24, (g, cam, { ray, last }) => { const p = g.players[0]; if (g.phase === 'carry' && p.state === 'walk' && p.pos.z < -4) { all++; if (!shown(cam, V(p.pos.x, p.pos.y + 0.3, p.pos.z), ray)) out++; } if (g.scene && !g.scene.beat && g.scene.t > 0.2 && g.scene.t < 0.6) { end++; if (!shown(cam, last, ray)) lost++; } return g.phase === 'ending' && g.scene?.beat ? false : undefined; });
+  { let all = 0, out = 0, end = 0, lost = 0; ride('canyon', ['slightly', 'heavy', 'cake'], 2, true, 24, (g, cam, { ray, rig, last }) => { const p = g.players[0]; if (g.phase === 'carry' && p.state === 'walk' && p.pos.z < -4) { all++; if (!shown(cam, V(p.pos.x, p.pos.y + 0.3, p.pos.z), ray, rig)) out++; } if (g.scene && !g.scene.beat && g.scene.t > 0.2 && g.scene.t < 0.6) { end++; if (!shown(cam, last, ray)) lost++; } return g.phase === 'ending' && g.scene?.beat ? false : undefined; });
     ok(all > 100 && out / all < 0.03, '친구가 창고에 남아도 들고 나간 사람이 화면에 있다', out + '/' + all); ok(end > 10 && lost === 0, '친구가 멀리 있어도 떨어지는 물건이 벽에 안 가린다', lost + '/' + end); }
+  // 창고 문: 문을 나서기 전부터 앞길이 보이고(3~9m를 13곳 잰다. 언덕은 45%가 벽에 가렸다), 멀리 가면 벽이 다시 선다. 앞벽은 그림만 없어지고 몸은 막힌다
+  const AHEAD = Array.from({ length: 13 }, (_, i) => 3 + i * 0.5);
+  for (const [map, noun, n] of [['hill', 'cake', 1], ['neon', 'glass', 1], ['snow', 'fish', 2], ['canyon', 'sloth', 2]]) {
+    let all = 0, road = 0, body = 0, up = null; ride(map, ['slightly', 'heavy', noun], n, false, 25, (g, cam, { ray, rig, last }) => {
+      if (g.phase !== 'carry' || !g.players.some((p) => p.grips)) return; if (last.z < -14) { up = rig.shopCut; return rig.pos.z > -8 ? undefined : false; } if (last.z > 3 || last.z < -5) return;
+      const s = g.lv.project(last.x, last.z).s, p = g.players[0].pos; all++; road += AHEAD.filter((u) => { const a = g.lv.at(s + u, {}); return shown(cam, V(a.x, a.y + 0.3, a.z), ray, rig); }).length / AHEAD.length; if (shown(cam, V(p.x, p.y + 0.3, p.z), ray, rig)) body++; });
+    ok(all > 60 && road / all > 0.9 && body / all > 0.97, `${map} ${noun}: 창고 문을 나설 때 앞길 9m와 내 몸이 벽에 안 가린다`, `앞길 ${(road / all * 100).toFixed(0)}% 몸 ${(body / all * 100).toFixed(0)}% 보임`); ok(up === 99, `${map} ${noun}: 멀리 가면 창고 앞벽이 다시 선다`, up);
+  }
 }
 // 15바퀴 점검에서 고친 것
 { // 뜨는 물건도 "여기에 놓기"에서 놓으면 줄이 걸려 배달된다. 매트 밖에서 놓으면 그대로 날아간다. 가볍기만 한 물건(뜨는 힘이 없는 부사)은 줄을 걸 일이 없다

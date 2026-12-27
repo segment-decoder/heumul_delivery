@@ -10,6 +10,7 @@ import { CharacterView } from './character.js';
 import { CargoView } from './cargoView.js';
 import { Particles, Debris, Crown } from './fx.js';
 import { Strays } from './traits.js';
+import { WallTop } from './warehouse.js';
 import { CameraRig } from './camera.js';
 import { Blockers } from './blockers.js';
 import { GR } from '../sim/groups.js';
@@ -25,7 +26,7 @@ const drop = (g) => { g.removeFromParent(); g.traverse((o) => { o.geometry?.disp
 export class World {
   constructor(canvas, o = {}) { this.o = o; this.stage = new Stage(canvas, o); this.rig = new CameraRig(this.stage.cam); this.chars = []; this.cargo = null; this.mode = null; this.light = 1; this.gold = 0; this.time = 0; this.cine = null; this.views = []; }
   // 어느 맵에서나 쓰는 것: 뽑기 기계, 기록판, 튀는 입자
-  build() { const sc = this.stage.scene; this.slot = new SlotView(sc); this.board = new BoardView(sc); this.fx = new Particles(sc); this.crowns = [0, 1, 2].map((i) => new Crown(sc, i)); /* 물건, 사람 1, 사람 2 */ this.makeBeam(); this.debris = new Debris(sc, (x, y, z) => this.castDown(x, y, z)); this.strays = new Strays(sc, (x, y, z) => this.castDown(x, y, z)); }
+  build() { const sc = this.stage.scene; this.slot = new SlotView(sc); this.board = new BoardView(sc); this.wallTop = new WallTop(sc); this.fx = new Particles(sc); this.crowns = [0, 1, 2].map((i) => new Crown(sc, i)); /* 물건, 사람 1, 사람 2 */ this.makeBeam(); this.debris = new Debris(sc, (x, y, z) => this.castDown(x, y, z)); this.strays = new Strays(sc, (x, y, z) => this.castDown(x, y, z)); }
   // 맵 갈아 끼우기: 이전 맵은 그래픽 메모리까지 비운다
   async setMap(id, onStep) {
     if (this.mapId === id) return; const st = this.stage, say = async (k) => { onStep?.(k); await new Promise((r) => setTimeout(r)); }; await say(0.02);
@@ -158,6 +159,7 @@ export class World {
     const cg = this.cargo; if (cg) { if (this.customer.on && this.customer.pull !== undefined) { const off = _v.copy(this.customer.item || this.customer.from).sub(this.customer.from); cg.u.uOff.value.copy(off); const s = 1 - 0.62 * clamp(this.customer.pull * 1.5 - 0.1, 0, 1); cg.group.visible = !this.customer.taken; cg.render(al); cg.u.uDef.value.multiplyScalar(s); } else cg.render(al); cg.u.uGlow.value = this.gold * (g.combo?.rare ? 0.22 : 0); cg.trait.render(al); cg.habit?.render(al); }
     const P = g.players.map((p) => { const c = this.char(p.idx), a = c.prev[1].p, b = c.cur[1].p; return { idx: p.idx, state: p.float ? 'float' : p.state, vel: p.vel, s: p.s ?? 0, grips: !!p.grips, pos: V(a.x + (b.x - a.x) * al, p.float ? p.float.y - 0.18 : a.y + (b.y - a.y) * al, a.z + (b.z - a.z) * al) }; }); let cp = null; if (cg) { cp = V().copy(cg.prev[0].p).lerp(cg.cur[0].p, al); cp.y += 0.7; this.lastCargo = cp.clone(); }
     this.rig.update(rdt, { lv: g.lv, phase: g.phase === 'receipt' ? 'ending' : g.phase, cargo: cp, lastCargo: this.lastCargo || V(0, 13, 6), players: P, aspect: st.w / st.h, mode: this.mode, tall: g.combo?.noun.id === 'giraffe' ? 3 : 0, cine: this.cine, tut: this.board.floor[0].m.visible, rush: g.phase === 'carry' ? this.cargo?.habit?.rush || 0 : 0, scene: g.scene, paper: g.phase === 'receipt', phaseT: g.phaseT, lead: g.together.lead, ...this.sight() });
+    U.uShopCut.value = this.rig.shopCut; U.uShopDoor.value = this.rig.shopDoor; this.wallTop.render(this.rig.shopCut, this.rig.shopDoor);
     if (g.scene?.beat) for (const p of g.players) if (p.wet && this.char(p.idx) && ((this.drip ||= [])[p.idx] = (this.drip[p.idx] || 0) - rdt) < 0) { this.drip[p.idx] = 0.045; this.char(p.idx).headPos(1, _v); const a = Math.random() * 6.28; _v.x += Math.cos(a) * 0.3; _v.z += Math.sin(a) * 0.3; _v.y -= 0.35 + Math.random() * 0.6; this.fx.drops(_v, 1, 0.35, [0.8, 0.94, 1], -0.2); } // 물에 빠졌던 친구는 물을 뚝뚝 흘린다
     if (g.scene?.beat && this.debris.L.length) for (const p of P) if (p.state !== 'gone') this.debris.clearView(st.cam.position, p.pos, rdt);
     const sc = g.scene?.beat ? P.filter((p) => g.scene.star?.some((q) => q.idx === p.idx)) : [], star = sc.length ? sc.reduce((a, p) => a.addScaledVector(p.pos, 1 / sc.length), V()) : null;

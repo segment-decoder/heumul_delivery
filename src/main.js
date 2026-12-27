@@ -106,7 +106,7 @@ class App {
   }
   hud() { const g = this.game, ui = this.ui, w = this.world, a = this._a ||= {}; if (this.scene !== 'play') { this.beckon.off(); ui.setHp(100, false); ui.tagEls.forEach((t) => ui.place(t, 0, 0, false)); return; }
     const far = this.beckon.tick(), on = !!w.cargo && g.phase === 'carry' && !far; if (w.cargo) this.hpAt = this.barSpot(w.cargo, a); ui.setHp(g.hp, on); // 멀리 있는 물건의 체력 막대는 접어 둔다
-    if (this.nameC && w.stage.cam.position.z < 6.4) { ui.setName(this.nameC); this.nameC = null; ui.after(2600, () => ui.name.classList.add('sm')); } /* 창고 안에서는 큰 간판이 이름을 보여 주니, 간판이 화면 밖으로 나갈 때 이름표를 띄운다 */
+    if (this.nameC && (w.stage.cam.position.z < 6.4 || w.rig.shop > 0.65)) { ui.setName(this.nameC); this.nameC = null; ui.after(2600, () => ui.name.classList.add('sm')); } /* 창고 안에서는 큰 간판이 이름을 보여 주니, 간판이 화면 밖으로 나가거나 벽과 같이 내려갈 때 이름표를 띄운다 */
     let lift = 0; const U1 = Math.min(w.stage.h, w.stage.w * (w.stage.w / w.stage.h <= 0.75 ? 1.75 : 1.35)) / 100, H = this.hpAt;
     const party = g.phase === 'ending' && (g.result?.ok || g.scene?.beat), TG = []; g.players.forEach((p) => { const el = ui.tagEls[p.idx], show = g.players.length > 1 && (p.state !== 'gone' || p.float) && (g.phase === 'carry' || g.phase === 'ready' || party); this.yell(el, p); if (show) { w.project(w.char(p.idx).headPos(this.acc / DT, new T.Vector3()), a); if (a.on) TG.push({ el, x: a.x, y: a.y, h: el.classList.contains('yell') || el.classList.contains('call') ? 7 : 3.3 }); else ui.place(el, 0, 0, false); } else ui.place(el, 0, 0, false); });
     if (TG.length > 1) this.spread(TG, U1);
