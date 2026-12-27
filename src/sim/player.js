@@ -221,7 +221,7 @@ export class Player {
     }
     const feet = this.pos.y - (P.half + P.r + P.ride), cMass = Math.max(cg.mass * cg.gScale, cg.mass * 0.35), share = Math.max(cMass / n / 2, cg.lift > 0 && !cg.tied ? cg.liftForce(n) / (n * 2 * 156 * 0.08) : 0);
     const c = this.gripCenter.set(0, 0, 0), tow = game.dragging, fast = game.doze.fast; let fx = 0, fy = 0, fz = 0, far = 0;
-    const capUp = cg.haul ? Math.min(P.cap / 2, cg.mass * GRAV * cg.haul.bear / (2 * n)) : P.cap / 2, over = clamp(cg.mass * cg.gScale * GRAV / (P.cap * n), 0, 3);
+    const hu = cg.haul?.up || 0, capUp = cg.haul ? Math.min(P.cap * (0.5 + 0.6 * hu), cg.mass * GRAV * (cg.haul.bear + (1.12 - cg.haul.bear) * hu) / (2 * n)) : P.cap / 2, over = clamp(cg.mass * cg.gScale * GRAV / (P.cap * n), 0, 3);
     const cen = cg.center(new Vector3());
     // 빠진 발판을 밟은 순간에는 든 물건에 기대 떠 있을 수 없다 (풍선처럼 뜨는 물건은 예외: 정말로 받쳐 준다)
     const lim = { up: this.groundCargo || fast ? 0 : capUp, down: P.mass * GRAV * (this.wedge ? 0.2 : this.sink && cg.lift <= 0 ? 0.08 : 0.8), h: P.cap * 0.62 };
@@ -229,7 +229,7 @@ export class Player {
       const p = cg.toWorld(gr.owner, gr.local, gr.world); cg.toWorld(gr.owner, gr.nl, gr.n).sub(p);
       const e = this.liftK * this.liftK * (3 - 2 * this.liftK);
       _t.copy(this.pos).addScaledVector(_f, P.reach).addScaledVector(_s, gr.side * 0.27); _t.y = feet + this.liftH * e + (1 - e) * (p.y - feet) + cg.rise * e; game.flee.reach(_t); if (cg.adj === 'slippery') _t.y -= (0.12 + 0.06 * cg.s) * this.skid; cg.handY = _t.y;
-      if (tow) _t.y = Math.min(_t.y, feet + 0.75); else if (cg.lift <= 0) _t.y += handDrop(game, this, _t.x, _t.z, cen) * e;
+      if (tow) _t.y = Math.max(Math.min(_t.y, feet + 0.75), hu > 0 ? p.y + 0.16 * hu : -99); else if (cg.lift <= 0) _t.y += handDrop(game, this, _t.x, _t.z, cen) * e;
       if (this.heave > 0) { _t.y += 0.3 * this.heave; _t.x += (this.wishX * 0.25 - this.wishZ * this.heaveSide * 0.3) * this.heave; _t.z += (this.wishZ * 0.25 + this.wishX * this.heaveSide * 0.3) * this.heave; }
       _vt.copy(this.vel); _vt.y *= 0.5; if (game.spin.w) game.spin.skim(p, _vt);
       cg.pullPoint(gr.owner.part, p, _t, _vt, share, 12.5, 0.95, lim, dt, _j);

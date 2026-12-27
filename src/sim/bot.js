@@ -6,11 +6,12 @@ import { endure, loadOf } from './carry.js';
 
 const DROPZ = DROP.z;
 const cs0 = (g) => g.cargoS ?? 0;
-const dragV = (g) => { const h = g.cargo?.haul; return h ? Math.min(1.35 / 0.92, 3.35 * h.walk[g.holders > 1 ? 1 : 0]) * 0.92 : 1.35; }; // 끌고 가는 빠르기 어림 (m/s)
 const LONG = { cake: 1.3, giraffe: 1.2, fish: 1.15 }; // 앞뒤로 긴 물건
 export class Bot {
   constructor(game, idx, o = {}) { this.g = game; this.lv = game.lv; this.idx = idx; this.o = o; this.gates = game.hazards.flatMap((h) => h.gates?.() ?? []).filter((x) => x.group); this.jumps = game.hazards.flatMap((h) => h.jumps?.() ?? []); this.reset(); }
-  reset() { this.angle = 0; this.stuckT = 0; this.bestS = -1; this.wait = 0; this.regrip = 0; this.settle = 0; this.jumpT = 0; this.tries = 0; this.t = 0; this.open = null; this.gw = 0; this.waitT = 0; this.rest = 0; this.hist = []; this.fix = false; this.mate = false; this.offT = 0; this.restS = undefined; }
+  reset() { this.angle = 0; this.stuckT = 0; this.bestS = -1; this.wait = 0; this.regrip = 0; this.settle = 0; this.jumpT = 0; this.tries = 0; this.t = 0; this.open = null; this.gw = 0; this.waitT = 0; this.rest = 0; this.hist = []; this.fix = false; this.mate = false; this.offT = 0; this.restS = undefined; this.vd = 0; }
+  // 끌고 가는 빠르기 어림 (m/s): 처음엔 짐작으로, 끌어 보면 겪은 대로
+  get dragV() { const h = this.g.cargo?.haul, v = h ? Math.min(1.35, 3.1 * h.walk[this.g.holders > 1 ? 1 : 0]) : 1.35; return this.vd > 0 ? clamp(this.vd, v * 0.5, v) : v; }
   get me() { return this.g.players.find((p) => p.idx === this.idx); }
 
   think() {
@@ -58,7 +59,7 @@ export class Bot {
     if (!p.grips) {
       this.held = 0; this.fix = false; this.hist.length = 0;
       this.calmT = 0; if (this.rest > 0) { // 쉬는 중: 둘 다 손힘이 돌아오면 다시 잡는다
-        this.rest += 1 / 60; this.stuckT = 0; const fly = cg.lift > 0, full = fly ? this.rest > 0.5 : g.players.every((q) => q.state !== 'walk' || q.power > 0.93), v = cg.root.body.linvel(), calm = fly || Math.hypot(v.x, v.y, v.z) < 0.35; if (!(full && calm) && this.rest < (fly ? 0.9 : 4)) { this._hazard(p, out, false); return out; } this.rest = 0; if (full) this.restS = cs;
+        this.rest += 1 / 60; this.stuckT = 0; const fly = cg.lift > 0, full = fly ? this.rest > 0.5 : g.players.every((q) => q.state !== 'walk' || q.power > 0.93), v = cg.root.body.linvel(), calm = fly || Math.hypot(v.x, v.y, v.z) < 0.35; if (!(full && calm) && this.rest < (fly ? 0.9 : 4)) { if (!fly && this._risk(my.s, null, true) > 1 && Math.abs(cs - my.s) > 0.9 && this._risk(cs, null) < 2) { const k = Math.sign(cs - my.s) * 0.7; out.x = at.tx * k; out.z = at.tz * k; } else this._hazard(p, out, false); return out; } this.rest = 0; if (full) this.restS = cs;
       }
       if (this.regrip > 0) { this.regrip -= 1 / 60; go(p.pos.x - at.tx * 0.5 * (front ? -1 : 1), p.pos.z - at.tz * 0.5 * (front ? -1 : 1), 0.7); return out; }
       // 잡을 자리: 앞사람은 진행 방향 앞, 뒷사람(혼자)은 뒤
@@ -66,7 +67,7 @@ export class Bot {
       this.offT = (this.offT || 0) + 1 / 60; const n = g.nearCargo(p), ca = Math.atan2(p.pos.x - c.x, p.pos.z - c.z), da = wrapPi(a - ca), R = Math.max(1.35, Math.hypot(p.pos.x - c.x, p.pos.z - c.z));
       const hid = R > 1.6 && g.world.castRay(new g.R.Ray({ x: p.pos.x, y: p.pos.y, z: p.pos.z }, { x: (c.x - p.pos.x) / R, y: 0, z: (c.z - p.pos.z) / R }), R - 0.6, true, undefined, GR.worldRay);
       if (hid && Math.abs(cs - my.s) > 0.8) { const q = L.at(my.s, {}), w = L.at(my.s + clamp(cs - my.s, -1.4, 1.4), {}), off = Math.abs(my.d) > 0.7; go(off ? q.x : w.x, off ? q.z : w.z, 1); } // 벽 너머에 있으면 길을 따라 돌아간다
-      else if (Math.abs(da) > 0.5 && R < 4.5 && !(duo && this.offT > 3.5 && R < 2.4) && !(cg.lift > 0 && !cg.tied && R < 3.2)) { // 돌아갈 자리가 없으면 선 자리에서 잡는다 // 물건을 빙 돌아간다
+      else if (Math.abs(da) > 0.5 && R < 4.5 && !(this.offT > (duo ? 3.5 : cg.haul ? 1.2 : 5) && R < 2.4) && !(cg.lift > 0 && !cg.tied && R < 3.2)) { // 돌아갈 자리가 없으면 선 자리에서 잡는다 // 물건을 빙 돌아간다
         const na = ca + clamp(da, -0.7, 0.7), rr = Math.max(1.75, Math.min(R, 2.4));
         let tx = c.x + Math.sin(na) * rr, tz = c.z + Math.cos(na) * rr; go(tx, tz, 1);
         // 좁은 데서는 옆으로 비비며 지난다
@@ -95,7 +96,8 @@ export class Bot {
     // 물건 가운데가 길 가운데에 오게
     if (!lean && (B.center?.(g, p) ?? true)) { const w = 0.35; dx += (at.x - c.x) * w * Math.abs(at.tz); dz += (at.z - c.z) * w * Math.abs(at.tx); }
     let blow = 0; { const wd = g.wind; if (wd && wd.k > 0.05 && Math.abs(my.d) < 3 && p.pos.y > wd.c.y - 0.5 && my.s > wd.sOf(0) && my.s < wd.sOf(wd.c.len) && !wd.cover(p.pos.x, p.pos.z)) { blow = wd.k; dz -= wd.c.dir * wd.k * 0.75; } } // 바람에 맞서 버틴다
-    let sp = (delicate ? 0.72 : 0.95) * (this.o.speed ?? 1);
+    let sp = (delicate && !g.dragging ? 0.72 : 0.95) * (this.o.speed ?? 1);
+    if (g.dragging && this.sent > 0.6 && !this.gateWait) this.vd += (Math.max(0, p.vel.x * at.tx + p.vel.z * at.tz) - this.vd) * (this.vd > 0 ? 0.01 : 1); // 끌어 보며 얼마나 빨리 가는지 익힌다
     if (cg.adj === 'slippery') sp *= (cg.s > 1.6 ? 0.55 : 0.75) + (duo ? 0.3 : 0);
     if (cg.adj !== 'fragile' && this.gates.some((w) => (w.rush || (g.diff.id > 0 && cg.adj === 'slippery' && this.o.dash)) && Math.max(my.s, cs) + 1.3 > w.s0 - 1.2 && Math.min(my.s, cs) - 1 < w.s1)) sp = Math.max(sp, 0.92); // 모래 폭포 밑은 단숨에
     this.spd = sp; if (g.doze.fast) { this.stuckT = 0; return out; } // 잠든 물건은 깰 때까지 붙들고 기다린다
@@ -113,7 +115,7 @@ export class Bot {
     this._hazard(p, out, true); if (!this.o.never) this._balance(p, out, at); if (this.gateWait !== true && !out.jump && !(this.pass > 0)) this._brake(out);
     if (cg.adj === 'floaty' && g.combo.noun.id === 'fridge') { const m = Math.hypot(out.x, out.z); this.ramp = m < 0.05 ? 0 : Math.min(1, (this.ramp ?? 0) + 1 / 50); const k = Math.min(1, 0.35 + this.ramp * 0.65); out.x *= k; out.z *= k; } // 살살 출발해야 냉장고 문이 안 열린다
     if (cg.adj === 'slippery') { const o = this._sm ||= { x: 0, z: 0 }, dx = out.x - o.x, dz = out.z - o.z, l = Math.hypot(dx, dz), m = (cg.s > 1.6 ? 1.9 : 3) / 60, k = l > m ? m / l : 1; o.x += dx * k; o.z += dz * k; out.x = o.x; out.z = o.z; } else this._sm = null; // 미끄러운 것은 방향도 속도도 살살 바꾼다
-    return out;
+    this.sent = out.x * at.tx + out.z * at.tz; return out;
   }
 
   // 뜨거운 물건: 놓치기 전에 내려놓고 손을 식힌다. 쉴 데 없는 구간 앞에서는 끝까지 갈 수 있을 만큼 미리 식힌다. 둘이면 같이 내려놓는다
@@ -150,24 +152,29 @@ export class Bot {
     const D = this.lv.project(c.x, c.z), lat = D.lat, side = -at.tz * ex + at.tx * ez, wall = this.g.world.castRay(new this.g.R.Ray({ x: c.x, y: c.y, z: c.z }, { x: ex, y: 0, z: ez }), 1.75, true, undefined, GR.worldRay);
     const free = !wall && !(Math.abs(lat) > (Math.abs(c.z) < 3 && Math.abs(c.x) < 4 ? 0.35 : this.lv.bot.slow && D.s > this.lv.bot.slow[0] && D.s < this.lv.bot.slow[1] ? 0.3 : 1.1) && Math.sign(lat) === Math.sign(side) && Math.abs(side) > 0.4) && this._floor(p.pos.x + ex * r, p.pos.y, p.pos.z + ez * r) && this._floor(c.x + ex * 0.8, p.pos.y + 0.3, c.z + ez * 0.8);
     this.stuckT = Math.max(0, this.stuckT - 1 / 60);
-    if (rush) { if (free && !this.gateWait) { const s = ex * -at.tz + ez * at.tx, f = Math.max(0.55, out.x * at.tx + out.z * at.tz), q = Math.sign(lat) === Math.sign(s) && Math.abs(lat) > 0.8 ? 0.1 * s : (0.45 + 0.6 * k) * s; out.x = at.tx * f - at.tz * q; out.z = at.tz * f + at.tx * q; const l = Math.hypot(out.x, out.z); if (l > 1) { out.x /= l; out.z /= l; } } return; } // 멈출 수 없는 곳: 앞으로 가면서 옆걸음으로만 받친다
+    if (rush) { if (free && !this.gateWait) { const s = ex * -at.tz + ez * at.tx, f = Math.max(0.55, out.x * at.tx + out.z * at.tz), was = out.z * at.tx - out.x * at.tz, up = Math.abs(was) > 0.25 && Math.sign(was) !== Math.sign(s), q = clamp(was + (Math.sign(lat) === Math.sign(s) && Math.abs(lat) > 0.8 ? 0.1 : (0.45 + 0.6 * k) * (up ? 0.45 : 1)) * s, -1, 1); /* 벨트를 거슬러 걷던 힘은 남긴다 */ out.x = at.tx * f - at.tz * q; out.z = at.tz * f + at.tx * q; const l = Math.hypot(out.x, out.z); if (l > 1) { out.x /= l; out.z /= l; } } return; } // 멈출 수 없는 곳: 앞으로 가면서 옆걸음으로만 받친다
     if (this.pass > 0 && m < 0.7) return; // 문을 지나는 동안엔 멈칫하지 않는다
     if (this.gateWait) { if (free && m > 0.3) { out.x = ex * 0.6; out.z = ez * 0.6; } return; }
-    if (!free) { if (m > 0.3 || this.calmT > 0) { this.calmT = m > 0.3 ? 0.9 : (this.calmT || 0) - 1 / 60; const f = al < 0.2 ? 0 : 0.6; out.x *= f; out.z *= f; } return; } // 받칠 자리가 없으면 멈춰서 가라앉힌다
+    this.stood = Math.max(0, (this.stood || 0) - 0.4 / 60); if (!free && this.stood > 1.3) { if (this.stood > 1.35) this.stood = 2; return; } // 한참 서 있어도 안 가라앉으면 그냥 간다
+    if (!free) { if (m > 0.3 || this.calmT > 0) { this.stood += 1.4 / 60; this.calmT = m > 0.3 ? 0.9 : (this.calmT || 0) - 1 / 60; const f = al < 0.2 ? 0 : 0.6; out.x *= f; out.z *= f; } return; } // 받칠 자리가 없으면 멈춰서 가라앉힌다
     if (al < -0.3 && m > 0.42) { out.x = ex * 0.9; out.z = ez * 0.9; return; } // 내 쪽으로 넘어오면 한 발 물러선다
     const q = 0.35 + 0.75 * k; out.x += ex * q; out.z += ez * q; const l = Math.hypot(out.x, out.z); if (l > 1) { out.x /= l; out.z /= l; }
   }
   // 여기서 내려놓아도 되나. 0 괜찮다, 1 급하면 한다(다리 위, 계단), 2 절대 안 된다(장애물 앞, 구멍 옆, 얼음, 움직이는 바닥)
-  _risk(s, p) {
-    const g = this.g, B = this.lv.bot, slip = g.cargo.adj === 'slippery', a = this.lv.at(s, {}); for (const w of this.gates) if (s > w.s0 - 0.25 && s < w.s1 + 0.25) return 2; if (g.gate) { const [G] = this._gt ||= g.gate.gates(); if (Math.abs(s - G.s) < (g.combo.noun.id === 'giraffe' ? 2.1 : 1.3)) return 2; }
-    if (this._icy(s)) return 2; for (const h of g.hazards) if (h.c?.kind === 'belt') for (const it of h.items) if (Math.abs(s - h.sOf(it.l.u)) < it.l.w / 2 + 1.1) return 2;
+  // man: 물건이 아니라 사람이 설 자리. 벨트나 바퀴 길 바로 곁이라도 밟고 있지만 않으면 된다
+  _risk(s, p, man) {
+    const g = this.g, B = this.lv.bot, slip = g.cargo.adj === 'slippery', a = this.lv.at(s, {}), lee = this._lee(); if (lee) return Math.abs(s - lee.s) < lee.w ? 0 : 1; for (const w of this.gates) if (s > w.s0 - (man ? 0 : 0.25) && s < w.s1 + (man ? 0 : 0.25)) return 2; if (g.gate) { const [G] = this._gt ||= g.gate.gates(); if (Math.abs(s - G.s) < (g.combo.noun.id === 'giraffe' ? 2.1 : 1.3)) return 2; }
+    if (this._icy(s)) return 2; for (const h of g.hazards) if (h.c?.kind === 'belt') for (const it of h.items) if (Math.abs(s - h.sOf(it.l.u)) < it.l.w / 2 + (man ? 0.15 : 1.0)) return 2;
     if (this.jumps.some((j) => a.x > j.x0 - 1.5 && a.x < j.x1 + 1.5 && Math.abs(a.z - j.z) < 2)) return 2; const onB = B.slow && s > B.slow[0] - 0.6 && s < B.slow[1] + 0.6; if (p && !(p.grounded && !p.ice && (onB || Math.hypot(p.groundVel.x, p.groundVel.z) < 0.25))) return 2;
     const st = Math.abs(this.lv.at(s - 0.7, {}).y - this.lv.at(s + 0.7, {}).y) / 1.4; if (st > 0.33 || (slip && st > 0.08)) return slip ? 2 : 1; return onB ? 1 : 0;
   }
+  // 바람 부는 능선에서 물건이 바위 뒤에 들어와 있으면 그 자리는 쉬어 갈 곳이다
+  _lee() { const g = this.g, wd = g.wind, cs = g.cargoS; if (!wd?.c.shelters || cs === undefined || g.cargo.lift > 0) return null; const L = this._lees ||= wd.c.shelters.map((q) => ({ s: wd.sOf(q.u), w: q.w })); return L.find((q) => Math.abs(cs - q.s) < q.w - 0.7) || null; }
+  _man(s, cs, p) { const k = this._risk(s, p, true); return k < 2 ? k : Math.min(k, this._risk(s + Math.sign(cs - s) * 0.55, p, true)); } // 물건 쪽으로 반걸음 다가서면 되는 자리까지는 봐준다
   // 얼음 비탈 위나 바로 앞에 내려놓으면 저 혼자 미끄러져 내려간다
   _icy(s) { const k = Math.round(s * 2), m = this._ic ||= new Map(); if (m.has(k)) return m.get(k); let r = false; if (this.g.iceCols.size) for (const d of [0, 0.7, 1.4]) { const a = this.lv.at(k / 2 + d, {}), h = this.g.world.castRay(new this.g.R.Ray({ x: a.x, y: a.y + 1.2, z: a.z }, { x: 0, y: -1, z: 0 }), 3, true, undefined, GR.worldRay); if (h && this.g.iceCols.has(h.collider.handle)) r = true; } m.set(k, r); return r; }
   _tired(p, q, s, cs, os) {
-    const g = this.g, now = Math.max(this._risk(s, p), this._risk(cs, null), q ? this._risk(os, null) : 0), pw = Math.min(p.power, q?.grips ? q.power : 1); if (q && !q.grips && this.mate && now < 2) return true; if (this.held < 0.9) return false; if (g.lean.m > 0.6 && pw > 0.1) return false;
+    const g = this.g, now = Math.max(this._man(s, cs, p), this._risk(cs, null), q ? this._man(os, cs, null) : 0), pw = Math.min(p.power, q?.grips ? q.power : 1); if (q && !q.grips && this.mate && now < 2) return true; if (this.held < 0.9) return false; if (g.lean.m > 0.6 && pw > 0.1) return false;
     if (g.cargo.lift > 0) return (now < 2 ? pw < 0.55 : pw < 0.32 && !(g.wind?.k > 0.2) && p.grounded) && (!q || q.power > 0.25 || pw < 0.2); // 뜨는 물건은 톡 놓았다가 달아나기 전에 다시 잡는다
     if (now === 0) { // 앞에 쉴 수 없는 구간이 있으면, 그 길이를 건널 만큼 손힘을 채우고 간다
       if (pw < (this.o.low ?? 0.28) || (this.gateWait && this.waitT > 0.4 && pw < 0.75)) return true; const at = (d) => Math.max(this._risk(s + d, null), this._risk(cs + d, null), q ? this._risk(os + d, null) : 0); let d = 0.6; while (d < 2.6 && at(d) < 1) d += 0.6; if (d >= 2.6 || (Math.abs(cs - (this.restS ?? -9)) < 2.8 && pw > 0.62)) return false; /* 방금 여기서 다 채웠으면 더 쉬어도 소용없다 */ const d0 = d; while (d < d0 + 20 && at(d) > 1) d += 0.8;
@@ -181,7 +188,7 @@ export class Bot {
     if (gt) {
       const [G] = this._gt ||= gt.gates(), toGate = G.s - my.s; let lo = my.s, hi = my.s; // 물건 끝이 어디까지 나가 있는지 보고 선다
       if (carry) { const cs = g.cargoS ?? my.s, e = LONG[g.combo.noun.id] ?? 0.95; lo = Math.min(lo, cs - e); hi = Math.max(hi, cs + e); for (const q of g.players) if (q.grips) { lo = Math.min(lo, q.s); hi = Math.max(hi, q.s); } }
-      if (out.x > 0.05 && toGate > G.near && G.s - hi < (carry ? 0.75 : 1.6) && Math.abs(p.pos.z - gt.mid) < 2) { const v = !carry ? 3.4 : g.dragging ? dragV(g) : clamp(2.75 * (this.spd ?? 0.9), 0.9, 2.6), ok = G.ok(Math.min((G.s + 0.25 - lo) / v, gt.c.open - 0.25)); if (!ok && !(this.pass > 0)) { out.x = 0; out.z = 0; this.gateWait = true; } else if (ok && !(this.pass > 0)) { if (carry && !g.dragging && !this.o.never && g.lean.m > (g.cargo.lift > 0 ? 0.5 : 0.2)) { out.x = 0; out.z = 0; this.gateWait = true; } else this.pass = 3; } }
+      if (out.x > 0.05 && toGate > G.near && G.s - hi < (carry ? 0.75 : 1.6) && Math.abs(p.pos.z - gt.mid) < 2) { const v = !carry ? 3.4 : g.dragging ? this.dragV : clamp(2.75 * (this.spd ?? 0.9), 0.9, 2.6), ok = G.ok(Math.min((G.s + 0.25 - lo) / v, gt.c.open - 0.25)); if (!ok && !(this.pass > 0)) { out.x = 0; out.z = 0; this.gateWait = true; } else if (ok && !(this.pass > 0)) { if (carry && !g.dragging && !this.o.never && g.lean.m > (g.cargo.lift > 0 ? 0.5 : 0.2)) { out.x = 0; out.z = 0; this.gateWait = true; } else this.pass = 3; } }
     }
     this.pass = Math.max(0, (this.pass || 0) - 1 / 60);
     this._gates(p, out, carry, my);
@@ -204,9 +211,9 @@ export class Bot {
       const c = h.pos, up = h.on(p.pos.x, p.pos.y - 0.9, p.pos.z, 0.2); if (!up) continue; if (h.st === 'B') continue; const u = cs - L.project(c[0], c[2]).s;
       if (h.st === 'A' && (!carry || u < -0.05) && this.g.cargoS < h.s0 + 3 && carry) { continue; } if (h.st !== 'A' || carry) { const w = Math.abs(p.pos.z - c[2]) > 0.8 ? Math.sign(c[2] - p.pos.z) * 0.4 : 0; out.x = 0; out.z = w; this.stuckT = 0; this.gateWait = true; return; }
     }
-    if (fwd < 0.05) return; const v = !carry ? 3 : g.dragging ? dragV(g) : Math.min(2.45 * (this.spd ?? 0.9), Math.max(0.8, 2.7 * Math.hypot(out.x, out.z)));
+    if (fwd < 0.05) return; const v = !carry ? 3 : g.dragging ? this.dragV : Math.min(2.45 * (this.spd ?? 0.9), Math.max(0.8, 2.7 * Math.hypot(out.x, out.z)));
     const lo0 = lo, hi0 = hi; for (const w of this.gates) {
-      if (carry && g.dragging && w.solo) { lo = my.s - 0.15; hi = my.s + 0.15; } else { lo = lo0; hi = hi0; } // 질질 끄는 무거운 물건은 간판이 못 밀어낸다. 사람만 틈에 맞춰 지난다
+      if (carry && g.dragging && (w.solo || (w.firm && g.cargo.haul))) { lo = my.s - 0.15; hi = my.s + 0.15; } else { lo = lo0; hi = hi0; } // 질질 끄는 무거운 물건은 간판이 못 밀어낸다. 사람만 틈에 맞춰 지난다
       if (lo > w.s1 || (w.anchor && carry && g.dragging)) continue; const d = w.s0 - hi; if (d > (carry ? 1.1 : 0.8)) break; const sl = w.slack ?? 0.25; if (d < -sl) { if (hi > w.s0 + sl) continue; }
       const a = Math.max(0, d) / v, b = (w.s1 - lo) / v, ok = w.ok(a, a + (b - a) * clamp(1.2 - this.waitT / 9, 0.35, 1)); /* 오래 기다렸으면 조금 욕심을 낸다 */ if (this.open === w && this.gw > 0) { this.gw -= 1 / 60; continue; } if (ok && carry && !this.o.never && !g.dragging && g.lean.m > (g.cargo.lift > 0 ? 0.5 : 0.22) && d > -0.1) { out.x *= 0.1; out.z *= 0.1; this.gateWait = true; return; } if (ok) { this.open = w; this.gw = 1.2; this.waitT = 0; continue; } this.waitT += 1 / 60;
       if (d > 0.5) { out.x *= 0.5; out.z *= 0.5; } else { const k = d < 0 ? -0.5 : 0; out.x = at.tx * k; out.z = at.tz * k; } this.gateWait = true; this.stuckT = Math.max(0, this.stuckT - 1 / 60); return;

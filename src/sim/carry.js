@@ -110,7 +110,7 @@ export function pose(game, dt) {
 // 너무 무거워 못 드는 것은 손수레처럼 내 쪽으로 비스듬히 눕혀 아래 모서리로 끈다. 손이 풀리면 쿵 하고 도로 선다
 function tow(game, dt) {
   const L = game.lean, cg = game.cargo, b = cg.root.body, w = b.angvel(), r = b.rotation(), c = b.worldCom(); let x = 0, z = 0; for (const p of game.players) if (p.grips) { const dx = p.pos.x - c.x, dz = p.pos.z - c.z, d = Math.hypot(dx, dz) || 1; x += dx / d; z += dz / d; } let l = Math.hypot(x, z); if (l < 0.3) l = x = z = 0; else { x /= l; z /= l; l = 1; } // 마주 들었으면 곧게 세운 채로 끈다
-  L.tow = Math.min(1, (L.tow || 0) + dt * 2); const a = (cg.haul ? cg.haul.tilt * (0.8 + 0.35 * game.tug) : C.tow) * L.tow * l; _g.set(x * Math.sin(a), Math.cos(a), z * Math.sin(a)); _u.copy(L.up).applyQuaternion(_q.set(r.x, r.y, r.z, r.w)); const e = Math.acos(clamp(_u.dot(_g), -1, 1)); if (e > 1.1) return; _u.cross(_g); const n = _u.length(); if (n > 1e-4) _u.multiplyScalar(e / n);
+  L.tow = Math.min(1, (L.tow || 0) + dt * 2); const a = (cg.haul ? cg.haul.tilt * (0.8 + 0.35 * game.tug - 1.5 * cg.haul.up) : C.tow) * L.tow * l; _g.set(x * Math.sin(a), Math.cos(a), z * Math.sin(a)); _u.copy(L.up).applyQuaternion(_q.set(r.x, r.y, r.z, r.w)); const e = Math.acos(clamp(_u.dot(_g), -1, 1)); if (e > 1.1) return; _u.cross(_g); const n = _u.length(); if (n > 1e-4) _u.multiplyScalar(e / n);
   const K = cg.haul ? 15 : 7, f = 1 - Math.exp(-dt * (cg.haul ? 34 : 20)); b.setAngvel({ x: w.x + (_u.x * K - w.x) * f, y: w.y, z: w.z + (_u.z * K - w.z) * f }, true);
 }
 // 기린은 낮은 문이 다가오면 가는 쪽으로 머리를 숙여 먼저 들이민다. 이미 문에 바짝 붙어 있으면 뒤로 젖혀서 지나간다

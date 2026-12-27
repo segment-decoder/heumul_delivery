@@ -56,7 +56,7 @@ export class Crosser extends Haz {
       if (h) { it.hit = 1; it.hop = c.kind === 'ball' ? 0 : 1; g.emit({ t: 'crossHit', kind: c.kind, pos: { ...at } }); if (c.kind === 'ball') it.gone = this.phase(it, g.now); }
     }
   }
-  gates() { const c = this.c, by = new Map(); for (const it of this.items) by.set(it.l.u, [...(by.get(it.l.u) || []), it]); return [...by].map(([u, its]) => ({ s0: this.sOf(u - c.r - 0.35), s1: this.sOf(u + c.r + 0.25), group: true, ok: (t0, t1) => { for (let t = t0; t <= t1 + 0.1; t += 0.08) for (const it of its) { const p = this.phase(it, this.g.now + t); if (p > this.tin - 0.12 && p < this.tout + 0.08) return false; } return true; } })); }
+  gates() { const c = this.c, by = new Map(); for (const it of this.items) by.set(it.l.u, [...(by.get(it.l.u) || []), it]); return [...by].map(([u, its]) => ({ s0: this.sOf(u - c.r - 0.35), s1: this.sOf(u + c.r + 0.25), group: true, firm: true, ok: (t0, t1) => { for (let t = t0; t <= t1 + 0.1; t += 0.08) for (const it of its) { const p = this.phase(it, this.g.now + t); if (p > this.tin - 0.12 && p < this.tout + 0.08) return false; } return true; } })); }
 }
 
 // 매달려 흔들리는 것: 고장 난 네온 간판
@@ -121,7 +121,8 @@ export class Belt extends Haz {
   constructor(g, c) {
     super(g, c.kind || 'belt', c); const R = g.R; this.items = c.items.map((l) => {
       const p = this.F.at(l.u), hx = c.ax === 'z' ? c.hw : l.w / 2, hz = c.ax === 'z' ? l.w / 2 : c.hw, slope = c.slope || 0, y = c.y + (l.u) * slope, body = g.world.createRigidBody(R.RigidBodyDesc.kinematicVelocityBased().setTranslation(p[0], y, p[1])), a = Math.atan(slope);
-      const d = R.ColliderDesc.cuboid(hx, 0.1, hz * (c.ax === 'z' ? 1 / Math.cos(a) : 1)).setTranslation(0, -0.1 + 0.012, 0).setFriction(c.mu ?? 0.7).setCollisionGroups(GR.static); if (c.ax === 'z') d.setRotation({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) });
+      const Hz = hz * (c.ax === 'z' ? 1 / Math.cos(a) : 1), z = c.ax === 'z', e = 0.14, P = []; for (const sx of [1, -1]) for (const sz of [1, -1]) P.push(sx * hx, -0.1, sz * Hz, sx * (hx - (z ? 0 : e)), 0.1, sz * (Hz - (z ? e : 0)), sx * hx, 0.1 - 0.024, sz * Hz); // 건너는 쪽 모서리를 비스듬히 깎는다: 끌고 온 물건이 벨트 턱에 걸리지 않게
+      const d = R.ColliderDesc.convexHull(new Float32Array(P)).setTranslation(0, -0.1 + 0.012, 0).setFriction(c.mu ?? 0.7).setCollisionGroups(GR.static); if (c.ax === 'z') d.setRotation({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) });
       const col = g.world.createCollider(d, body); g.own(col, this); return { l, body, col, home: { x: p[0], y, z: p[1] }, k: c.on ? 0 : 1, warn: 0, hx, hz };
     });
   }
@@ -167,7 +168,7 @@ export class Crumble extends Haz {
       it.t += dt; it.wait = Math.max(it.wait, g.dragging ? 3.6 : g.holders === 1 && g.combo?.noun.id === 'sloth' ? 1.6 : 1);
       if (it.st === 'crack' && it.t > c.hold * it.wait) { it.st = 'fall'; it.t = 0; it.vy = 0; it.col.setEnabled(false); this._drop(it, g); g.emit({ t: 'crumble', pos: { x: it.x, y: it.y, z: it.z } }); }
       else if (it.st === 'fall') { it.vy -= 20 * dt; it.y = Math.max(-6, it.y + it.vy * dt); if (it.t > c.back) { it.st = 'back'; it.t = 0; it.y = c.y - 5; g.emit({ t: 'stoneBack', pos: { x: it.x, y: c.y, z: it.z } }); } }
-      else if (it.st === 'back') { const k = smooth(0, 1.1, it.t); it.y = c.y - 5 * (1 - k) * (1 - k); if (it.t > 1.1) { const on = (x, y, z) => Math.abs(x - it.x) < 1.6 && Math.abs(z - it.z) < c.hw + 0.4 && y < c.y + 0.75 && y > c.y - 3; const q = cg?.root.body.worldCom(); if (!g.players.some((p) => on(p.pos.x, p.pos.y - 0.6, p.pos.z)) && !(q && on(q.x, q.y - 0.5, q.z))) { it.st = 'ok'; it.y = c.y; it.col.setEnabled(true); } else it.t = 1.1; } }
+      else if (it.st === 'back') { const k = smooth(0, 1.1, it.t); it.y = c.y - 5 * (1 - k) * (1 - k); if (it.t > 1.1) { const on = (x, y, z) => Math.abs(x - it.x) < 1.6 && Math.abs(z - it.z) < c.hw + 0.4 && y < c.y + 0.75 && y > c.y - 3; const q = cg?.root.body.worldCom(); if (!g.players.some((p) => p.pos.y - 0.9 < c.y - 0.1 && on(p.pos.x, p.pos.y - 0.6, p.pos.z)) && !(q && on(q.x, q.y - 0.5, q.z) && cg.bottomY() < c.y - 0.1)) /* 옆 돌을 딛고 기다리면 돌아온다: 예전엔 몇 발 물러설 때까지 영영 안 돌아왔다 */ { it.st = 'ok'; it.y = c.y; it.col.setEnabled(true); } else it.t = 1.1; } }
       it.body.setNextKinematicTranslation({ x: it.x, y: it.y - 0.3, z: it.z });
     }
   }

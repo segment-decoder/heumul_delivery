@@ -5,7 +5,7 @@ import { Vector3, Quaternion, Matrix3, clamp, quatToRotVec, V } from './mathx.js
 
 export const GRAV = 18;
 // 무거운 물건을 끄는 모습. bear: 손이 받치는 무게의 몫 (나머지는 바닥에 눌린다), walk: 걷는 빠르기 (혼자, 둘이), cap: 무겁지 않은 같은 물건을 들 때보다는 언제나 느리다 (w: 그 물건 무게/팔 힘), tug: 힘을 쓸 때마다 왈칵 움직이는 정도, tilt: 앞을 들어 올리는 각도 (rad)
-const HAUL = (s, id) => { const k = Math.min(1, Math.max(0, (s - 0.5) / 2)); return { k, bear: 0.80 - 0.34 * k, walk: [0.68 - 0.26 * k, 0.78 - 0.26 * k], cap: (w) => (0.9 - 0.34 * Math.min(1, w)) * (0.95 - 0.12 * k), tug: 0.10 + 0.40 * k, tilt: (0.30 - 0.18 * k) * ({ giraffe: 0.55, glass: 0.8, fish: 0.7 }[id] ?? 1) }; };
+const HAUL = (s, id) => { const k = Math.min(1, Math.max(0, (s - 0.5) / 2)); return { k, up: 0, jam: 0, bear: 0.80 - 0.34 * k, walk: [0.68 - 0.26 * k, 0.78 - 0.26 * k], cap: (w) => (0.9 - 0.34 * Math.min(1, w)) * (0.95 - 0.12 * k), tug: 0.10 + 0.40 * k, firm: 0.80 - 0.30 * k, tilt: (0.30 - 0.18 * k) * ({ giraffe: 0.55, glass: 0.8, fish: 0.7 }[id] ?? 1) }; };
 const _q = new Quaternion(), _q2 = new Quaternion(), _qr = new Quaternion(), _qd = new Quaternion(), _v = V(), _v2 = V(), _v3 = V(), _u = V();
 
 const eulerQ = (r) => {

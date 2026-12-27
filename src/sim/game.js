@@ -184,6 +184,12 @@ export class Game {
     return bd < 1e8 ? { d: bd, a: Math.atan2(bx - p.pos.x, bz - p.pos.z) } : null;
   }
 
+  // 무거운 것을 당기는데 턱이나 이음매에 걸려 안 움직이면, 잠깐 으라차 들어 올려 넘긴다 (up: 0 끈다 ~ 1 든다)
+  _hoist(hl) {
+    let x = 0, z = 0; for (const p of this.players) if (p.grips && p.wish > 0.15 && p.stretch > 0.05) { x += p.wishX; z += p.wishZ; } const l = Math.hypot(x, z), v = this.cargo.root.body.linvel();
+    const jam = l > 0.15 && this.phase === 'carry' && !this.doze.fast && (v.x * x + v.z * z) / l < 0.35; hl.jam = clamp(hl.jam + (jam ? DT : -1.5 * DT), 0, 0.7); hl.up = clamp((hl.jam - 0.25) / 0.25, 0, 1);
+  }
+
   // ── 한 틱 (1/60초) ────────────────────────
   step(inputs) {
     this.time += DT; this.phaseT += DT; this.frame++; this.clock += DT;
@@ -196,7 +202,7 @@ export class Game {
     if (cg) {
       const eff = cg.mass * cg.gScale * GRAV, cap = P.cap * Math.max(1, this.holders), over = eff / cap;
       this.dragging = over > 1.02 || !!cg.haul; const hl = cg.haul; // 무거운 물건은 바닥에 끌고 간다. 셀수록 느리고, 힘을 쓸 때마다 왈칵왈칵 움직인다
-      if (hl) { this.tugT = this.players.some((p) => p.grips && p.wish > 0.1) ? this.tugT + DT * (6.6 - 2 * hl.k) : 0; this.tug = Math.sin(this.tugT); }
+      if (hl) { this.tugT = this.players.some((p) => p.grips && p.wish > 0.1) ? this.tugT + DT * (6.6 - 2 * hl.k) : 0; this.tug = Math.sin(this.tugT); this._hoist(hl); }
       for (const p of this.players) {
         let k = 1; if (p.grips) { k = 0.9 - 0.34 * clamp(over, 0, 1); if (over > 1) k = clamp(0.52 - (over - 1) * 0.14, 0.37, 0.52); if (hl) k = Math.min(hl.walk[this.holders > 1 ? 1 : 0], hl.cap(cg.plain * cg.massScale * GRAV / cap)) * (over > 1 ? 0.9 : 1) * (1 + hl.tug * this.tug); if (p.heat > HEAT.from) k *= 1 + HEAT.hurry * this.heat.antsy(p); }
         p.speedK += (k - p.speedK) * (hl ? 0.4 : 0.2);
@@ -248,9 +254,9 @@ export class Game {
   smack(at, r, dir, kc, dv, up, id, slab) {
     const cg = this.cargo; if (!cg || this.phase !== 'carry' || !cg.touched) return false; let near = null, nd = r;
     for (const [h, o] of cg.colOwner) { const col = this.world.getCollider(h), pr = col?.projectPoint(at, true); if (!pr) continue; if (slab && Math.abs(slab.F.uv(pr.point.x, pr.point.z)[0] - slab.u) > slab.hu + 0.12) continue; const d = pr.isInside ? 0 : Math.hypot(pr.point.x - at.x, pr.point.y - at.y, pr.point.z - at.z); if (d < nd) { nd = d; near = { o, x: pr.point.x, y: pr.point.y, z: pr.point.z }; } }
-    if (!near) return false; if (id) this.cause.hit('cargo', id); const k = clamp(62 / cg.mass, 0.55, 1.15) * (this.holders ? 0.75 : 1);
+    if (!near) return false; if (id) this.cause.hit('cargo', id); const firm = cg.haul?.firm ?? 1, k = clamp(62 / cg.mass, 0.55, 1.15) * (this.holders ? 0.75 : 1) * firm * firm; // 무거운 것은 들이받혀도 꿈쩍 않고 덜 다친다: 느려서 못 피하는 대신
     if (kc) for (const p of cg.parts) { const v = p.body.linvel(), al = v.x * dir.x + v.z * dir.z, j = Math.max(0, kc * k - al) * p.m; p.body.applyImpulse({ x: dir.x * j, y: up * k * p.m, z: dir.z * j }, true); }
-    this.bump.drop(true); this.bump.hit({ dv: dv * clamp(62 / cg.mass, 0.7, 1), dir, at: near, what: id, haz: true }); return true; // 아주 무거운 것은 부딪혀도 덜 튄다
+    this.bump.drop(true); this.bump.hit({ dv: dv * Math.min(firm, clamp(62 / cg.mass, 0.7, 1)), dir, at: near, what: id, haz: true }); return true; // 아주 무거운 것은 부딪혀도 덜 튄다
   }
   // by: { how: floor 찧음 / wall 박음 / swing 돌다가 휘두름, what: 무엇에 (벽의 이름표나 장애물 이름) }
   // 놓쳐서 떨어뜨린 값은 정해진 폭 안에서: 여러 번 튀어도 한 번으로 친다. 한 번 금이 간 물건은 다음에 더 크게 벌어진다
