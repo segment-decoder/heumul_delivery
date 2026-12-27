@@ -2,6 +2,7 @@
 //   깨지기 쉬운: 달달 떨며 부스러기를 떨군다 / 미끄러운: 거품이 흘러내리고 물이 뚝뚝 떨어진다 / 팔딱거리는: 새우처럼 움츠렸다가 반대로 확 젖힌다 / 떠오르는: 부풀어 숨 쉰다
 //   무거운: 내려앉고, 걸음마다 쿵쿵 먼지가 인다 / 출렁이는: 물결친다 / 끈적이는: 붙은 데서 꿀 가닥이 늘어난다 / 뜨거운: 벌겋게 일렁이고 김이 오른다
 //   빙글빙글 도는: 들고 있어도 놓여 있어도 쉬지 않고 돈다. 팽이처럼 살짝 기울어 돌아 끝이 원을 그린다
+//   꾸벅꾸벅 조는: 고개를 두어 번 꾸벅이다 기운 채 축 늘어져 천천히 숨 쉬고, 화들짝 깬다. 눈이 있으면 눈을 감는다
 //   달아나는: 가는 쪽으로 몸을 숙이고 좌우로 뒤뚱뒤뚱 총총 뛴다. 들려 있어도 발을 구르며 빠져나갈 틈을 본다
 // 부사는 얼마나 심한지만 정한다: k = 0(살짝) ~ 1(미친 듯이). 모두 겉모습일 뿐이고 물리에는 영향이 없다.
 import * as T from '../../vendor/three.module.js';
@@ -10,7 +11,7 @@ import { propMaterial } from './materials.js';
 const V = (...a) => new T.Vector3(...a), _v = V(), _w = V(), _a = V(), _b = V(), _q = new T.Quaternion();
 const mix = (a, b, k) => a + (b - a) * k, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); }, rnd = () => Math.random();
 
-export function makeTrait(view, combo) { return new { fragile: Tremble, slippery: Drip, flopping: Flop, floaty: Puff, heavy: Sag, bouncy: Jelly, sticky: Goo, hot: Ember, spinning: Whirl, fleeing: Scurry }[combo.adj.id](view, view.k); }
+export function makeTrait(view, combo) { return new { fragile: Tremble, slippery: Drip, flopping: Flop, floaty: Puff, heavy: Sag, bouncy: Jelly, sticky: Goo, hot: Ember, spinning: Whirl, fleeing: Scurry, dozing: Nod }[combo.adj.id](view, view.k); }
 
 class Trait {
   constructor(view, k) { this.view = view; this.k = k; this.casters = []; this.time = 0; }
@@ -98,6 +99,38 @@ class Scurry extends Trait {
     const roll = Math.sin(this.ph) * mix(0.14, 0.30, this.k) * this.amp * w, lean = this.fwd * mix(0.14, 0.32, this.k) * w * (held ? 0.7 : 1), hop = Math.abs(Math.sin(this.ph)) * mix(0.07, 0.18, this.k) * this.amp + this.up; G.h = Math.max(0.2, body.root.body.worldCom().y - (body.bottom ?? body.root.body.worldCom().y - body.def.half[1])); if (G.h > 3) G.h = body.def.half[1];
     const { x, z } = this.d; G.c = [z * lean + x * roll, -x * lean + z * roll, hop, 0]; // 숙이는 축은 옆, 뒤뚱거리는 축은 앞
   }
+}
+
+// ── 꾸벅꾸벅 조는: 얼마나 깊이 잠들었는지는 규칙(sim/doze.js)이 정한다. 여기서는 그만큼 숙이고, 윗동이 고개처럼 떨어지고, 눈이 감긴다 ──
+//   잠들면 배가 크게 오르내린다. 깨면 휘둥그레져서 부르르 떤다
+const DROWSE = { giraffe: [0.34, 0], sloth: [0.85, 0.34], fish: [0.75, 0.30], cake: [0.80, 0.34], fridge: [0.62, 0.44], glass: [0.72, 0.46] }; // 몸이 기우는 정도, 윗동이 떨어지는 거리(m)
+const SNORE = 4.4; // 숨 쉬는 빠르기 (rad/s): 1.4초에 한 번
+class Nod extends Trait {
+  constructor(view, k) {
+    super(view, k); const b = view.shape.geo.boundingBox; this.h = b.max.y - b.min.y; this.long = view.id === 'fish'; // 누운 물고기는 고개 대신 양 끝이 축 처진다
+    this.long ? view.u.uBendA.value.set(0, 0, 1, 0) : view.u.uBendA.value.set(0, 1, 0, b.min.y); view.gait = { p: [0, 0, 0, 0], c: [0, 0, 0, 0], h: 1 }; view.lids = 0;
+    this.d = V(0, 0, 1); this.a = this.pa = this.v = 0; this.up = this.upV = 0; this.wide = 0; this.hang = 0; this.ph = 0; this.pin = null;
+  }
+  tick(dt, world, body) {
+    this.time += dt; const g = world.game, D = g.doze, G = this.view.gait, k = D?.bed ? 0.12 : D?.k || 0, jolt = this.wide > 0 && D?.mode !== 'nod', ease = (r) => 1 - Math.exp(-dt * r); if (!D) return; G.p = G.c;
+    if (this.a < 0.1) this.d.copy(D.dir); else this.d.lerp(D.dir, ease(6));
+    const w = jolt ? 17 : 34; this.pa = this.a; this.v += ((k - this.a) * w * w - 2 * (jolt ? 0.2 : 0.9) * w * this.v) * dt; this.a += this.v * dt; // 깰 때는 반대로 넘어갔다 돌아온다
+    const deep = smooth((D.k - 0.75) / 0.25) * (D.mode === 'sleep' ? 1 : 0); this.deep = (this.deep || 0) + (deep - (this.deep || 0)) * ease(8); this.ph += dt * SNORE; const air = 0.5 - 0.5 * Math.cos(this.ph); if (deep < 0.01) this.ph = 0; // 들이쉬면 부풀며 솟고, 내쉬면 납작해진다
+    this.view.sag = this.deep * (0.10 - 0.17 * air); this.view.u.uSwell.value = this.deep * 0.075 * air;
+    this.up += this.upV * dt; this.upV -= 15 * dt; if (this.up < 0) this.up = this.upV = 0; this.wide = Math.max(0, this.wide - dt * 1.35);
+    const S = this.view.shiver, z = 0.05 * smooth(this.wide * 1.6 - 0.2); S.pp.copy(S.p); S.p.set(Math.sin(this.time * 74) * z, 0, Math.cos(this.time * 61) * z * 0.5); // 부르르
+    this.view.lids += ((this.wide > 0 ? -0.35 * this.wide : clamp(D.k * 2.6 - 0.25, 0, 1)) - this.view.lids) * ease(this.wide > 0 ? 40 : 14);
+    // 어디를 딛고 기우나: 놓여 있으면 밑동, 들고 있으면 손이 쥔 높이 (손에서 떨어져 보이지 않게)
+    const H = g.players.filter((p) => p.grips), root = body.root.body, y = root.translation().y; let to = Math.max(0.1, y - body.bottomY()); if (H.length) { let s = 0, n = 0; for (const p of H) for (const q of p.grips) { s += q.world.y; n++; } to = y - s / n; } else if (root.worldCom().y - body.bottomY() > body.def.half[1] * 1.6) to = this.pin ?? to;
+    this.pin = this.pin === null ? to : this.pin + (to - this.pin) * ease(10); G.h = this.pin; this.hang += ((H.length ? 1 : 0) - this.hang) * ease(6);
+    const lean = (this.a + this.deep * 0.10 * (0.5 - air)) * mix(0.42, 0.70, this.k) * DROWSE[this.view.id][0], { x, z: f } = this.d; G.c = [f * lean, -x * lean, this.up, 0];
+  }
+  render(al, q) {
+    const u = this.view.u, k = mix(this.pa, this.a, al) * DROWSE[this.view.id][1] * mix(0.8, 1.35, this.k);
+    if (this.long) { const b = k * this.hang; u.uBendD.value.set(0, -1, 0, Math.abs(b) < 0.002 ? 0 : b); u.uBendW.value.set(0, 0, 1).applyQuaternion(q); return; } // 물고기는 들려 있을 때만
+    u.uBendD.value.set(this.d.x, -0.35 * Math.sign(k), this.d.z, Math.abs(k) < 0.002 ? 0 : k / (this.h * this.h)); u.uBendW.value.set(0, 1, 0).applyQuaternion(q);
+  }
+  event(e) { if (e.t === 'wake') { const self = e.by === 'self'; this.view.kick(self ? mix(1.2, 2.2, this.k) : 0.7, { x: 0, y: 1, z: 0 }); this.upV = self && !this.view.body.held ? mix(2.4, 3.4, this.k) : 0; this.wide = 1; } }
 }
 
 // ── 뜨거운: 불빛이 일렁이고 김이 피어오른다. 내려놓고 식히면 불빛이 가라앉고, 바닥에 닿는 순간 치익 하고 김이 솟는다 ──

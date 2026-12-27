@@ -48,11 +48,12 @@ export class Flee {
     if (H.length) this._held(H, c, s, pad, dt); else this._free(c, s, pad, dt);
     const to = this.mode === 'run' || this.mode === 'dash' ? 1 : 0; this.k += (to - this.k) * (1 - Math.exp(-dt * (to ? 9 : this.stuck || pad ? 16 : 5)));
     for (const p of g.players) { // 끌고 간다
-      let v = p.grips && p.grounded && !p.wedge && !p.inHole && p.lower === null ? at(FLEE.tug, s) * this.k * (H.length > 1 ? FLEE.duo : 1) : 0; const { x, z } = this.dir;
-      if (v > 0.05) { const f = (d) => this.floor(p.pos.x, p.pos.y, p.pos.z, x, z, d); if (!f(FLEE.toe[0])) v = -v; else if (!f(FLEE.toe[1])) v = 0; else g.cause.hit(p.idx, 'flee', x, z); }
+      const { x, z } = this.dir, v = this.brace(p, x, z, p.grips && p.grounded && !p.wedge && !p.inHole && p.lower === null ? at(FLEE.tug, s) * this.k * (H.length > 1 ? FLEE.duo : 1) : 0); if (v > 0.05) g.cause.hit(p.idx, 'flee', x, z);
       p.swingX = x * v; p.swingZ = z * v;
     }
   }
+  // 사람이 (x, z) 쪽으로 v만큼 끌릴 때: 한 걸음 앞에 바닥이 없으면 안 끌려가고, 발끝이 허공이면 안쪽으로 버틴다
+  brace(p, x, z, v) { if (v < 0.05) return v; const f = (d) => this.floor(p.pos.x, p.pos.y, p.pos.z, x, z, d); return !f(FLEE.toe[0]) ? -v : f(FLEE.toe[1]) ? v : 0; }
   _held(H, c, s, pad, dt) {
     if (this.mode === 'calm' || this.mode === 'start' || this.mode === 'run' || this.mode === 'puff') { this.set('held'); this.wait = 0.8; }
     if (pad || H.some((p) => p.lower !== null)) { this.set('held'); this.wait = 0.8; return; }

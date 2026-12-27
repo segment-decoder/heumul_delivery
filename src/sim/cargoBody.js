@@ -4,7 +4,7 @@ import { GR } from './groups.js';
 import { Vector3, Quaternion, Matrix3, clamp, quatToRotVec, V } from './mathx.js';
 
 export const GRAV = 18;
-const _q = new Quaternion(), _q2 = new Quaternion(), _qr = new Quaternion(), _v = V(), _v2 = V(), _v3 = V(), _u = V();
+const _qb = new Quaternion(), _q = new Quaternion(), _q2 = new Quaternion(), _qr = new Quaternion(), _v = V(), _v2 = V(), _v3 = V(), _u = V();
 
 const eulerQ = (r) => {
   const q = new Quaternion(), a = new Quaternion();
@@ -39,7 +39,7 @@ export class CargoBody {
     this.bounceV = adj === 'bouncy' ? 2.2 + 2.6 * s : 0; this.bounceLeft = 1;
     this.parts = []; this.colOwner = new Map();
     this.held = 0; this.calm = 0; this.tied = this.lift > 0; // 뜨는 물건은 처음 잡을 때까지 추에 묶여 있다
-    this.squash = 0;
+    this.squash = 0; this.limp = this.bow = 0; // 목과 팔다리가 힘을 뺀 정도, 목을 숙인 각도 (doze.js)
     this._build(pos, yaw);
   }
 
@@ -153,11 +153,11 @@ export class CargoBody {
     for (const l of limbs) {
       const pr = l.parent.body.rotation(), cr = l.body.rotation();
       _q.set(pr.x, pr.y, pr.z, pr.w); _q2.set(cr.x, cr.y, cr.z, cr.w);
-      _qr.copy(_q).multiply(l.rest);
+      _qr.copy(_q).multiply(l.rest); if (this.bow && l.name.startsWith('neck')) _qr.multiply(_qb.setFromAxisAngle(_u.set(1, 0, 0), this.bow));
       _qr.invert().premultiply(_q2); // child * target^-1 (월드 오차)
       quatToRotVec(_qr, _v);
       const wc = l.body.angvel(), wp = l.parent.body.angvel();
-      const w = l.def.w, z = l.def.z, den = 1 / (1 + 2 * z * w * dt + w * w * dt * dt);
+      const w = l.def.w * (1 - this.limp), z = l.def.z, den = 1 / (1 + 2 * z * w * dt + w * w * dt * dt);
       _v2.set(
         -(w * w * _v.x + 2 * z * w * (wc.x - wp.x)) * dt * den,
         -(w * w * _v.y + 2 * z * w * (wc.y - wp.y)) * dt * den,

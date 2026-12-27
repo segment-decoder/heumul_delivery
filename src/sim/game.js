@@ -12,6 +12,7 @@ import { Strain } from './strain.js';
 import { Heat, HEAT } from './heat.js';
 import { Spin } from './spin.js';
 import { Flee } from './flee.js';
+import { Doze } from './doze.js';
 import { SetDown } from './setdown.js';
 import { Sticky } from './sticky.js';
 import { drawCombo, makeCombo } from './words.js';
@@ -20,6 +21,7 @@ import { V, Quaternion, clamp, wrapPi, quatToRotVec } from './mathx.js';
 const _q = new Quaternion(), _q2 = new Quaternion(), UPV = V(0, 1, 0);
 
 export const DT = 1 / 60, SUB = 2;
+const STRAND = [0.7, 1.2]; // 길보다 이만큼(m) 낮은 비탈에 이만큼(초) 서 있으면 떨어진 것으로 친다
 export const LEVER = { x: 3.7, y: 13.1, z: 0.75 };
 export const DROP = { x: 0, y: 12, z: 6.2 };
 // 등장할 때 카메라(+z) 쪽으로 얼굴이 비스듬히 보이게
@@ -39,7 +41,7 @@ export class Game {
     this.hazards = this.lv.hazards(this);
     this.players = [];
     for (let i = 0; i < this.nPlayers; i++) this.players.push(new Player(R, w, i, SPAWN[i]));
-    this.together = new Together(this); this.strain = new Strain(this); this.setdown = new SetDown(this); this.sticky = new Sticky(this); this.heat = new Heat(this); this.spin = new Spin(this); this.flee = new Flee(this); this.cause = new Cause(this); this.bump = new Bump(this); this.soloRules = this.nPlayers === 1;
+    this.together = new Together(this); this.strain = new Strain(this); this.setdown = new SetDown(this); this.sticky = new Sticky(this); this.heat = new Heat(this); this.spin = new Spin(this); this.flee = new Flee(this); this.doze = new Doze(this); this.cause = new Cause(this); this.bump = new Bump(this); this.soloRules = this.nPlayers === 1;
     this.phase = 'ready'; this.phaseT = 0; this.puller = 0; this.combo = null; this.prevCombo = null; this.cargo = null;
     this.streak = 0; this.best = 0; this.round = 0; this.hp = 100; this.scene = null;
     this.result = null; this.slips = []; this.giveUp = 0; this.holders = 0; this.dragging = false;
@@ -80,7 +82,7 @@ export class Game {
       const sp = retry ? { x: i ? -2.4 : 2.4, y: 12, z: 7, yaw: Math.PI + (i ? -0.6 : 0.6) } : SPAWN[this.players.length === 1 ? 0 : i === this.puller ? 0 : 1];
       p.teleport(sp); p.col.setFriction(0);
     });
-    if (this.players.length === 1) this.puller = 0; this.together.reset(); this.strain.reset(); this.setdown.reset(); this.sticky.reset(); this.heat.reset(); this.spin.reset(); this.flee.reset(); this.cause.reset();
+    if (this.players.length === 1) this.puller = 0; this.together.reset(); this.strain.reset(); this.setdown.reset(); this.sticky.reset(); this.heat.reset(); this.spin.reset(); this.flee.reset(); this.doze.reset(); this.cause.reset();
     if (retry && this.combo) { this._reveal(); } else { this.combo = null; this.emit({ t: 'ready', puller: this.puller }); }
   }
 
@@ -142,7 +144,7 @@ export class Game {
   step(inputs) {
     this.time += DT; this.phaseT += DT; this.frame++; this.clock += DT;
     this.players.forEach((p, i) => { const s = inputs?.[p.idx] ?? inputs?.[i]; if (s) Object.assign(p.input, s); });
-    this._flow(); this._cheer(); this.scene?.step(DT); this.together.step(DT); this.strain.step(DT); this.heat.step(DT); this.spin.step(DT); if (this.flee.on) this.flee.step(DT);
+    this._flow(); this._cheer(); this.scene?.step(DT); this.together.step(DT); this.strain.step(DT); this.heat.step(DT); this.spin.step(DT); if (this.flee.on) this.flee.step(DT); if (this.doze.on) this.doze.step(DT);
     const cg = this.cargo;
     const frozen = this.phase === 'receipt';
     this.holders = this.players.filter((p) => p.grips).length;
@@ -171,7 +173,7 @@ export class Game {
         for (const p of this.players) if (p.grips) p.applyGrips(dt, this);
         for (const d of cg.doors) d.gripped = this.players.some((p) => p.grips?.some((q) => q.owner.door === d));
         cg.substep(dt, this.holders, (e) => this.emit(e)); this.sticky.step(dt); this.spin.sub(dt); this.flee.sub(dt);
-        if (cg.flopKick) { cg.flopKick = 0; for (const p of this.players) if (p.grips) p.loose += 0.2 * cg.s * Math.min(1, Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / 2); }
+        if (cg.flopKick) { cg.flopKick = 0; for (const p of this.players) if (p.grips) p.shake('flop', 0.2 * cg.s * Math.min(1, Math.hypot(p.vel.x - p.groundVel.x, p.vel.z - p.groundVel.z) / 2)); }
       }
       this.subT = s * dt; for (const h of this.hazards) h.step(dt, this);
       const v0 = cg ? cg.parts.map((q) => q.body.linvel()) : null;
@@ -300,8 +302,10 @@ export class Game {
         this.emit({ t: 'respawn', p: p.idx }); const L = this.together.leader(); if (this.phase === 'carry' && L && L !== p && this.together.here(L) && p.pos.distanceTo(L.pos) > TOGETHER.leash) this.together.wrap(p); /* 친구가 멀리 갔으면 바로 방울로 */ } continue; }
       if (p.state === 'bubble') continue;
       if (p.grounded && pr.d < 3.4 && Math.abs(t.y - 0.9 - pr.y) < 1.6) p.checkpoint = Math.max(p.checkpoint, this.lv.section(pr.s));
-      if (t.y < pr.y - 2.6 || t.y < this.lv.killY) {
-        this.release(p, 'fall', 'fell'); p.state = 'gone'; p.stateT = 0; p.goneT = 0; p.fellT = this.time; this.emit({ t: 'playerFall', p: p.idx, water: wet !== null });
+      // 길옆 비탈에 내려서 버린 사람: 뛰어도 못 올라올 만큼 낮으면 떨어진 것과 같다 (회오리에 날려 턱 밖에 선 채 못 돌아오던 일)
+      if (p.grounded) p.lostT = p.offRoad && t.y - 0.9 < pr.y - STRAND[0] ? p.lostT + DT : 0; else if (p.lostT) p.lostT += DT; // 콩콩 뛰는 동안에도 센다
+      if (t.y < pr.y - 2.6 || t.y < this.lv.killY || p.lostT > STRAND[1]) {
+        p.lostT = 0; this.release(p, 'fall', 'fell'); p.state = 'gone'; p.stateT = 0; p.goneT = 0; p.fellT = this.time; this.emit({ t: 'playerFall', p: p.idx, water: wet !== null });
         p.goneY = t.y; p.dipped = false; p.goneWater = wet !== null;
       }
     }

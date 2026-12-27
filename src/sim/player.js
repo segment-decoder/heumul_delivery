@@ -38,7 +38,7 @@ export class Player {
     this.body.setTranslation({ x: sp.x, y: sp.y + 0.9, z: sp.z }, true); this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); this.body.lockRotations(true, true);
     this.yaw = sp.yaw; this.pos.set(sp.x, sp.y + 0.9, sp.z); this.vel.set(0, 0, 0); this.state = 'walk'; this.stateT = 0; this.tilt.identity();
-    this.grounded = true; this.stretch = 0; this.stretchT = 0; this.col.setCollisionGroups(GR.player); this.body.setGravityScale(1, true); this.bub = null; this.jumpBuf = 0; this.leapt = this.inHole = this.sink = false; this.wedge = null; this.teleported = true;
+    this.grounded = true; this.offRoad = false; this.lostT = 0; this.stretch = 0; this.stretchT = 0; this.col.setCollisionGroups(GR.player); this.body.setGravityScale(1, true); this.bub = null; this.jumpBuf = 0; this.leapt = this.inHole = this.sink = false; this.wedge = null; this.teleported = true;
   }
 
   knock(vx, vy, vz, game) {
@@ -94,7 +94,7 @@ export class Player {
     // 자기가 든 물건을 밟고 서 있으면 들어 올릴 수 없다 (제 발판을 제가 드는 꼴)
     this.groundCargo = this.holding && !!world_castDown(this, P.half + P.r + 0.1);
     if (g && g.d < rest + (this.grounded ? 0.3 : 0.02) && g.n.y > 0.5) {
-      this.grounded = true; this.leapt = false; this.groundY = this.pos.y - g.d; this.groundN.set(g.n.x, g.n.y, g.n.z);
+      this.grounded = true; this.leapt = false; this.offRoad = game.offCols.has(g.col.handle); this.groundY = this.pos.y - g.d; this.groundN.set(g.n.x, g.n.y, g.n.z);
       const gb = g.col.parent();
       if (gb && !gb.isFixed()) {
         const gv = gb.linvel(); this.groundVel.set(gv.x, gv.y, gv.z);
@@ -111,7 +111,7 @@ export class Player {
       let ay = GRAV - w * w * err - 2 * z * w * ry; ay = clamp(ay, -14, 95);
       const jy = ay * P.mass * dt; b.applyImpulse({ x: 0, y: jy, z: 0 }, true);
       if (this.groundCargo && !this.holding) gb_push(gb, jy, this.pos, dt);
-    } else { this.grounded = false; this.air += dt; this.groundVel.multiplyScalar(Math.exp(-dt * 0.5)); }
+    } else { this.grounded = this.offRoad = false; this.air += dt; this.groundVel.multiplyScalar(Math.exp(-dt * 0.5)); }
 
     // 걷기
     const carry = this.holding, il = Math.hypot(inp.x, inp.z), k = il > 1 ? 1 / il : 1;
@@ -209,6 +209,9 @@ export class Player {
     return true;
   }
 
+  // 손이 헐거워진다. by: 무엇 때문에 (다 헐거워져서 놓치면 그 탓이다)
+  shake(by, k) { this.loose += k; this.looseBy = by; }
+
   // 손 힘 적용 (서브스텝마다)
   applyGrips(dt, game) {
     const cg = game.cargo, n = game.holders, solo = game.soloRules;
@@ -225,7 +228,7 @@ export class Player {
     for (const gr of this.grips) {
       const p = cg.toWorld(gr.owner, gr.local, gr.world);
       const e = this.liftK * this.liftK * (3 - 2 * this.liftK);
-      _t.copy(this.pos).addScaledVector(_f, P.reach).addScaledVector(_s, gr.side * 0.27); _t.y = feet + this.liftH * e + (1 - e) * (p.y - feet) - this.low + cg.rise * e; game.flee.reach(_t); if (cg.adj === 'slippery') _t.y -= SLIDE * this.wet * this.wet + (0.12 + 0.06 * cg.s) * this.skid; cg.handY = _t.y;
+      _t.copy(this.pos).addScaledVector(_f, P.reach).addScaledVector(_s, gr.side * 0.27); _t.y = feet + this.liftH * e + (1 - e) * (p.y - feet) - this.low + cg.rise * e; game.flee.reach(_t); game.doze.reach(_t); if (cg.adj === 'slippery') _t.y -= SLIDE * this.wet * this.wet + (0.12 + 0.06 * cg.s) * this.skid; cg.handY = _t.y;
       if (over > 1.02) _t.y = Math.min(_t.y, feet + 0.75);
       if (this.tire > 0.35) _t.y -= 0.3 * game.strain.shake(this); // 팔에 힘이 빠지면 점점 처진다
       if (this.heave > 0) { _t.y += 0.3 * this.heave; _t.x += (this.wishX * 0.25 - this.wishZ * this.heaveSide * 0.3) * this.heave; _t.z += (this.wishZ * 0.25 + this.wishX * this.heaveSide * 0.3) * this.heave; }
@@ -269,7 +272,7 @@ export class Player {
     // 팔딱거리는 물건: 튀는 순간 걷고 있으면 손이 헐거워진다. 멈추면 다시 고쳐 쥔다.
     if (this.loose > 0) {
       this.loose = Math.max(0, this.loose - dt * (this.wish > 0.35 ? 0.22 : 1.3)); this.stretch = Math.max(this.stretch, this.loose);
-      if (this.loose >= 1) { this.loose = 0; return game.release(this, 'slip', 'flop'); }
+      if (this.loose >= 1) { this.loose = 0; return game.release(this, 'slip', this.looseBy); }
     }
     const limT = P.slipTime * (0.55 + 0.45 * fr) * (glue ? STICKY.grip : 1);
     if (far > P.armSnap + (glue ? STICKY.arm : 0) || this.stretchT > limT) return game.release(this, 'slip', this.inHole ? 'hole' : 'arm');

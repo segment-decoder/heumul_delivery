@@ -10,6 +10,7 @@ export const ADVERBS = [
   { id: 'needlessly', ko: '쓸데없이', s: 1.25 },
   { id: 'busily', ko: '부지런히', s: 1.35, only: 'move' },
   { id: 'vigorously', ko: '힘차게', s: 1.5, only: 'move' },
+  { id: 'boisterously', ko: '요란하게', s: 1.65, only: 'move' },
   { id: 'very', ko: '엄청', s: 1.8 },
   { id: 'fiercely', ko: '거세게', s: 2.15, only: 'move' },
   { id: 'crazy', ko: '미친 듯이', s: 2.5 },
@@ -27,6 +28,7 @@ export const ADJECTIVES = [
   { id: 'hot', ko: '뜨거운', kind: 'state' },
   { id: 'spinning', ko: '빙글빙글 도는', kind: 'move' },
   { id: 'fleeing', ko: '달아나는', kind: 'move' },
+  { id: 'dozing', ko: '꾸벅꾸벅 조는', kind: 'move' },
 ];
 
 // frag: 부딪혔을 때 금 가는 정도, tough: 이 속도(m/s)까지는 금이 안 감
@@ -50,6 +52,7 @@ const MISMATCH = {
   hot: ['fridge', 'fish'],
   spinning: ['fridge', 'sloth', 'giraffe'],
   fleeing: ['fridge', 'sloth', 'cake'],
+  dozing: ['fridge', 'cake', 'glass'],
 };
 
 export const byId = (list, id) => list.find((w) => w.id === id);
