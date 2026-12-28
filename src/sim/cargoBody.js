@@ -4,7 +4,9 @@ import { GR } from './groups.js';
 import { Vector3, Quaternion, Matrix3, clamp, quatToRotVec, V } from './mathx.js';
 
 export const GRAV = 18;
-const _q = new Quaternion(), _q2 = new Quaternion(), _qr = new Quaternion(), _v = V(), _v2 = V(), _v3 = V(), _u = V();
+// 무거운 물건을 끄는 모습. bear: 손이 받치는 무게의 몫 (나머지는 바닥에 눌린다), walk: 걷는 빠르기 (혼자, 둘이), cap: 무겁지 않은 같은 물건을 들 때보다는 언제나 느리다 (w: 그 물건 무게/팔 힘), tug: 힘을 쓸 때마다 왈칵 움직이는 정도, tilt: 앞을 들어 올리는 각도 (rad)
+const HAUL = (s, id) => { const k = Math.min(1, Math.max(0, (s - 0.5) / 2)); return { k, up: 0, jam: 0, bear: 0.80 - 0.34 * k, walk: [0.68 - 0.26 * k, 0.78 - 0.26 * k], cap: (w) => (0.9 - 0.34 * Math.min(1, w)) * (0.95 - 0.12 * k), tug: 0.10 + 0.40 * k, firm: 0.70 - 0.25 * k, tilt: (0.30 - 0.18 * k) * ({ giraffe: 0.55, glass: 0.8, fish: 0.7 }[id] ?? 1) }; };
+const _q = new Quaternion(), _q2 = new Quaternion(), _qr = new Quaternion(), _qd = new Quaternion(), _v = V(), _v2 = V(), _v3 = V(), _u = V();
 
 const eulerQ = (r) => {
   const q = new Quaternion(), a = new Quaternion();
@@ -18,7 +20,7 @@ export class CargoBody {
     const def = this.def = CARGO[combo.noun.id];
     const s = combo.s, adj = combo.adj.id;
     this.adj = adj; this.s = s;
-    this.baseMass = combo.noun.mass * (adj === 'heavy' ? 1 + 0.62 * s : 1);
+    this.plain = combo.noun.mass; this.baseMass = this.plain * (adj === 'heavy' ? 1 + 0.62 * s : 1);
     this.massScale = massScale;
     this.mass = this.baseMass * massScale;
     // 부딪힘 성질
@@ -26,19 +28,15 @@ export class CargoBody {
     this.tough = combo.noun.tough - (adj === 'fragile' ? 0.22 * s : 0);
     this.friction = adj === 'slippery' ? 0.16 / (1 + s * 1.6) : 0.62;
     this.restitution = adj === 'bouncy' ? clamp(0.3 + 0.12 * s, 0, 0.7) : 0.06;
-    // 둥둥: 중력이 줄다가 뒤집힌다
+    // 떠오름: 중력이 줄다가 뒤집힌다
     this.gScale = 1; this.lift = 0;
     if (adj === 'floaty') { const g = 1 - 0.68 * s; if (g >= 0) this.gScale = g; else { this.gScale = 0; this.lift = -g; } }
-    // 팔딱: 주기와 튀는 힘
-    if (adj === 'flopping') {
-      const k = (s - 0.5) / 2;
-      this.flopT = 3.0 * Math.pow(0.5 / 3.0, Math.pow(k, 0.72)); this.flopV = 1.7 + 1.9 * k; this.flopWind = Math.min(0.4, this.flopT * 0.42);
-      this.flopClock = 0; this.flopN = 0;
-    }
-    this.bounceV = adj === 'bouncy' ? 2.2 + 2.6 * s : 0; this.bounceLeft = 1;
+    this.riseMax = adj === 'floaty' ? Math.min(0.85, 0.55 + 0.14 * s) : 0; this.rise = 0; this.bob = 0; this.hover = adj === 'floaty' && !this.lift ? 0.30 + 0.35 * s : 0; this.hang = adj === 'floaty' ? 0.30 + 0.06 * s : 0; /* 등장할 때는 바닥에 안 닿고 이 높이에서 둥실거린다 */ this.low = null; /* 놓으면 바닥에서 이만큼(m)까지 떠올라 머문다. 아주 센 것은 머물지 않고 하늘로 간다. low: 지금 바닥에서 떨어진 만큼 */ // 들고 있으면 이만큼(m) 더 떠오르고, 거기서 둥실거린다 (떠오르는 상한)
+    this.haul = adj === 'heavy' ? HAUL(s, combo.noun.id) : null; // 무거운 것은 다 들어 올리지 못하고 바닥에 끈다
+    this.bounceV = adj === 'bouncy' ? 2.2 + 1.9 * s : 0; this.bounceLeft = 1;
     this.parts = []; this.colOwner = new Map();
-    this.held = 0; this.calm = 0; this.tied = this.lift > 0; // 뜨는 물건은 처음 잡을 때까지 추에 묶여 있다
-    this.squash = 0;
+    this.held = 0; this.tied = this.lift > 0; // 뜨는 물건은 처음 잡을 때까지 추에 묶여 있다
+    this.limp = this.bow = 0; // 목과 팔다리가 힘을 뺀 정도, 목을 숙인 각도 (doze.js)
     this._build(pos, yaw);
   }
 
@@ -102,7 +100,7 @@ export class CargoBody {
     for (let i = this.limbs.length - 1; i >= 0; i--) {
       const l = this.limbs[i]; let I = l.m * l.com.lengthSq() * 1.33 + 0.02 * l.m;
       this.limbs.forEach((k) => { if (k.parent === l) I += k.chainI + k.chainM * (l.def.len ** 2) * 1.6; });
-      l.chainI = I; l.chainM = l.m + this.limbs.filter((k) => k.parent === l).reduce((a, k) => a + k.chainM, 0);
+      l.neck = l.name.startsWith('neck'); l.chainI = I; l.chainM = l.m + this.limbs.filter((k) => k.parent === l).reduce((a, k) => a + k.chainM, 0);
     }
     this._tmp = null;
     this.doors = (def.doors || []).map((d) => {
@@ -140,8 +138,8 @@ export class CargoBody {
 
   // 가장 아래 점의 높이
   bottomY() {
-    let y = 1e9;
-    for (const p of this.parts) for (const { col } of p.cols) { const a = col.translation(); y = Math.min(y, a.y - 0.3); }
+    const c = this.root.body.worldCom(), dn = { x: c.x, y: c.y - 6, z: c.z }; let y = c.y;
+    for (const [h] of this.colOwner) { const pr = this.world.getCollider(h)?.projectPoint(dn, true); if (pr) y = Math.min(y, pr.point.y); }
     return y;
   }
 
@@ -152,11 +150,17 @@ export class CargoBody {
     for (const l of limbs) {
       const pr = l.parent.body.rotation(), cr = l.body.rotation();
       _q.set(pr.x, pr.y, pr.z, pr.w); _q2.set(cr.x, cr.y, cr.z, cr.w);
-      _qr.copy(_q).multiply(l.rest);
+      _qr.copy(_q).multiply(l.rest); if (this.bow && l.neck) _qr.multiply(_qd.setFromAxisAngle(_u.set(1, 0, 0), this.bow));
+      if (l.neck && nHeld && this.duck?.t) _qr.multiply(_qd.set(0, Math.sin(this.duck.t / 6), 0, Math.cos(this.duck.t / 6))); if (l.neck && nHeld && this.duck?.a > 0.01 && l.name !== 'neck2') { const d = this.duck; let a = 0.1 * d.a; if (l.name === 'neck0') { _u.set(0, 1, 0).applyQuaternion(_qr); a = clamp(d.a - Math.atan2(_u.x * d.x + _u.z * d.z, _u.y), 0, d.a * 1.3); } /* 몸이 이미 기운 만큼은 뺀다 */ const h = Math.sin(a / 2); _qr.premultiply(_qd.set(d.z * h, 0, -d.x * h, Math.cos(a / 2))); } // 낮은 문 앞에서는 머리를 숙인다
       _qr.invert().premultiply(_q2); // child * target^-1 (월드 오차)
       quatToRotVec(_qr, _v);
       const wc = l.body.angvel(), wp = l.parent.body.angvel();
-      const w = l.def.w, z = l.def.z, den = 1 / (1 + 2 * z * w * dt + w * w * dt * dt);
+      // 들고 있을 때 긴 목은 힘을 주고 버틴다: 몸통을 조금 늦게 따라가고, 기우는 쪽으로 살짝 더 휜다 (기울기를 목이 가리지 않고 크게 보여 준다)
+      if (l.neck && nHeld) {
+        const x = this.lx || 0, z = this.lz || 0, K = 9, f = 1 - Math.exp(-dt * 24), w = { x: wc.x + (wp.x - _v.x * K + z * 1.1 - wc.x) * f, y: wc.y + (wp.y - _v.y * K - wc.y) * f, z: wc.z + (wp.z - _v.z * K - x * 1.1 - wc.z) * f };
+        const at = l.body.translation(), pa = l.parent.body.velocityAtPoint(at), c = l.body.worldCom(), rx = c.x - at.x, ry = c.y - at.y, rz = c.z - at.z; l.body.setAngvel(w, true); l.body.setLinvel({ x: pa.x + w.y * rz - w.z * ry, y: pa.y + w.z * rx - w.x * rz, z: pa.z + w.x * ry - w.y * rx }, true); continue; // 목뼈는 관절을 중심으로 돈다: 가운데의 빠르기도 함께 맞춘다
+      }
+      const w = l.def.w * (1 - this.limp), z = l.def.z, den = 1 / (1 + 2 * z * w * dt + w * w * dt * dt);
       _v2.set(
         -(w * w * _v.x + 2 * z * w * (wc.x - wp.x)) * dt * den,
         -(w * w * _v.y + 2 * z * w * (wc.y - wp.y)) * dt * den,
@@ -177,40 +181,28 @@ export class CargoBody {
       const I = Math.max(this.root.I.x, this.root.I.z) * (this.limbs.length ? 2.2 : 1); this.root.body.applyTorqueImpulse(_v.multiplyScalar(I), true);
       for (const p of this.parts) { const v = p.body.linvel(); if (v.y < -8.5) p.body.applyImpulse({ x: 0, y: (-8.5 - v.y) * p.m * 0.4, z: 0 }, true); }
     }
-    // 둥둥
+    if (nHeld) this.freeT = 0; else if (this.freeT !== undefined) this.freeT += dt;
+    // 떠오름
     if (this.adj === 'floaty') {
       const v = this.root.body.linvel(), drag = this.lift > 0 ? 1.1 : 0.35;
       // 팔이나 꼬리를 잡힌 채 몸통이 머리 위로 떠오르면 풍선처럼 그 높이에 머문다 (손이 빠지지 않게)
-      const ease = nHeld && this.lift > 0 && this.limbs.length ? 1 - 1.3 * clamp((this.root.body.worldCom().y - (this.handY ?? 1e9) - 0.35) / 0.6, 0, 1) : 1;
+      const cake = this.combo.noun.id === 'cake', ease = nHeld && this.lift > 0 && (cake || this.limbs.length) ? 1 - 1.3 * clamp((this.root.body.worldCom().y - (this.handY ?? 1e9) - (cake ? 0.12 : 0.35)) / 0.6, 0, 1) : 1; // 큰 케이크는 덜 떠야 창고 문 밑을 지난다
       for (const p of this.parts) {
         const pv = p.body.linvel();
-        let up = this.tied ? (Math.abs(pv.y) < 9 ? -p.m * GRAV * 0.8 : 0) : this.lift > 0 ? this.liftForce(nHeld) * p.frac * ease : 0;
-        p.body.applyImpulse({ x: -pv.x * p.m * 0.25 * dt, y: up * dt - pv.y * p.m * drag * dt, z: -pv.z * p.m * 0.25 * dt }, true);
+        let up = this.tied && this.lift && this.touched ? (Math.abs(pv.y) < 9 ? -p.m * GRAV * 0.8 : 0) : this.lift > 0 ? this.liftForce(nHeld) * p.frac * ease : 0;
+        if (!this.touched) { up = this.low === null || this.low > 2.2 ? p.m * (GRAV * this.gScale - (pv.y > -4.5 ? 7 : 0)) : p.m * clamp(GRAV * this.gScale + (this.hang + 0.09 * Math.sin(this.bob * 2.3) - this.low) * 9 - pv.y * 4.5, -6, GRAV * this.gScale + 14); if (p !== this.root && this.low < 2.2) up += p.m * GRAV * 0.3; }
+        else if (this.hover && !this.tied) { // 약하게 떠오르는 것: 팔다리와 꼬리가 둥실 들리고, 놓으면 떠올라 머문다
+          if (p !== this.root) up = p.m * GRAV * (this.gScale + 0.22);
+          if (!nHeld && this.low !== null) up = p.m * clamp(GRAV * this.gScale + (this.hover + 0.10 * Math.sin(this.bob * 2.3) - this.low) * 5 - pv.y * 2.4, 0, GRAV * this.gScale + 2.6);
+        }
+        const air = nHeld ? 0.25 : this.low !== null && this.low < 2 ? 2.4 : 0.6; p.body.applyImpulse({ x: -pv.x * p.m * air * dt, y: up * dt - pv.y * p.m * drag * dt, z: -pv.z * p.m * air * dt }, true); // 스쳐도 멀리 떠내려가지 않는다
       }
       // 뜬 물건은 천천히 똑바로 서려고 한다
       // (띄우는 힘이 머리 쪽에 걸린 풍선처럼)
-      this.up(_u); _v.set(0, 1, 0).cross(_u).multiplyScalar(-(this.root.I.x * 3.0 + (this.lift > 0 && !this.tied ? this.liftForce(nHeld) * 0.95 : 0)) * dt);
+      this.up(_u); _v.set(0, 1, 0).cross(_u).multiplyScalar(-(this.root.I.x * (this.touched ? 3.0 : 9) + (this.lift > 0 && !this.tied ? this.liftForce(nHeld) * 0.95 : 0)) * dt);
       if (this.lift > 0) { const w = this.root.body.angvel(), k = this.root.I.x * 2.5 * dt; _v.x -= w.x * k; _v.z -= w.z * k; }
       this.root.body.applyTorqueImpulse(_v, true);
     }
-    // 팔딱
-    if (this.adj === 'flopping' && this.active) {
-      this.flopClock += dt;
-      const t = this.flopClock, T = this.flopT, wind = this.flopWind;
-      this.squash = t > T - wind ? (t - (T - wind)) / wind : Math.max(0, this.squash - dt * 9);
-      if (t > T - wind && !this._winding) { this._winding = true; emit({ t: 'flopWind' }); }
-      if (t >= T) {
-        this.flopClock -= T; this._winding = false; this.flopN++;
-        const n = this.flopN, v = this.flopV * (nHeld ? 0.92 : 1);
-        const a = n * 2.399963, h = (nHeld ? 0.35 : 0.2) * v; // 같은 순서로 도는 방향. 놓쳤을 때는 거의 제자리에서 튀어 다시 잡을 틈을 준다
-        for (const p of this.parts) p.body.applyImpulse({ x: Math.cos(a) * h * p.m, y: v * p.m, z: Math.sin(a) * h * p.m }, true);
-        const I = this.root.I;
-        this.root.body.applyTorqueImpulse({ x: Math.sin(a) * I.x * v * 0.32, y: (n % 2 ? 1 : -1) * I.y * v * 0.42, z: -Math.cos(a) * I.z * v * 0.32 }, true);
-        this.calm = Math.min(0.7, T); this.flopKick = 1;
-        emit({ t: 'flop', v });
-      }
-    }
-    this.calm = Math.max(0, this.calm - dt);
     // 냉장고 문
     for (const d of this.doors) this._door(d, dt, emit);
     // 놓아둔 물건이 혼자 까딱거리지 않게 잔움직임만 재운다
@@ -227,13 +219,13 @@ export class CargoBody {
   // 뜨는 힘(N): 물건 무게가 아니라 든 사람 몸무게 기준. 한 명만 남아도 땅에 겨우 붙들 수 있다.
   liftForce(nHeld) {
     const PW = 50 * GRAV, want = this.lift * 0.62 * PW * (this.massScale < 1 ? 1 : 1.5);
-    return nHeld ? Math.min(want, 0.86 * PW * nHeld) : Math.max(this.mass * GRAV * 0.4 * this.lift, this.mass * 2.4);
+    return nHeld ? Math.min(want, 0.86 * PW * nHeld) : Math.max(this.mass * GRAV * 0.4 * this.lift, this.mass * 2.4) * (this.freeT === undefined ? 1 : 0.1 + 0.9 * clamp((this.freeT - 0.85) / 0.9, 0, 1)); // 놓친 풍선은 잠깐 머뭇거리다 달아난다. 그 틈에 숨을 돌리고 다시 잡는다
   }
 
   _door(d, dt, emit) {
     const r = this.root.body.rotation(); _q.set(r.x, r.y, r.z, r.w).invert();
     const v = this.root.body.linvel(), pv = d._pv || v;
-    _v.set(-(v.x - pv.x) / dt, -(v.y - pv.y) / dt - GRAV, -(v.z - pv.z) / dt); d._pv = v;
+    _v.set(-(v.x - pv.x) / dt, -(v.y - pv.y) / dt - GRAV * this.gScale, -(v.z - pv.z) / dt); d._pv = v;
     if (_v.length() > 60) _v.setLength(60);
     _v.applyQuaternion(_q);
     const c = Math.cos(d.a), s = Math.sin(d.a);
@@ -245,6 +237,7 @@ export class CargoBody {
     const acc = (_v.x * d.side * s + _v.z * c) * 1.5 / 0.74;
     d.w += acc * dt; d.w *= 1 - 1.1 * dt; d.w = clamp(d.w, -9, 9); if (d.gripped) { d.w -= d.a * 90 * dt; d.w *= 1 - Math.min(1, 9 * dt); } // 문짝을 쥔 손이 문을 눌러 닫는다
     if (d.blocked && d.w > 0) d.w = 0;
+    if (this.adj === 'floaty') d.w -= (d.a * 5 + d.w * 1.6) * dt; // 떠 있는 물건은 문이 스르르 도로 닫힌다. 열린 문이 떠오르는 모습을 가리지 않는다
     d.a += d.w * dt;
     if (d.a > 1.95) { d.a = 1.95; d.w *= -0.3; }
     if (d.a <= 0) { d.a = 0; if (d.w < -1.5) emit({ t: 'doorSlam', v: -d.w }); d.w = d.w < -3 ? -d.w * 0.22 : 0; }

@@ -1,5 +1,6 @@
 // 모든 재질이 함께 쓰는 빛, 하늘, 그림자, 안개.
 import * as T from '../../vendor/three.module.js';
+import { SHOP_GLSL } from './shop.js';
 
 const SUN_DIR = new T.Vector3(-0.62, 0.66, -0.52).normalize();
 const vol0 = () => { const t = new T.Data3DTexture(new Uint8Array(4), 1, 1, 1); t.format = T.RGBAFormat; t.needsUpdate = true; return t; };
@@ -15,11 +16,12 @@ export const U = {
   uWinA: { value: new T.Color(0.24, 0.36, 0.20) }, uWinB: { value: new T.Color(0.52, 0.68, 0.50) }, uWinC: { value: new T.Color(0.93, 0.97, 0.90) }, // 창고 창문 너머로 보이는 색
   uLv: { value: 0 }, uLvA: { value: vol0() }, uLvB: { value: vol0() }, uLvBox: { value: new T.Vector3() }, uLvInv: { value: new T.Vector3(1, 1, 1) }, // 밤 맵: 간판 불빛을 공간에 구워 둔 상자
   uMir: { value: null }, uMirY: { value: 0 }, uMirOn: { value: 0 }, uMirM: { value: new T.Matrix4() }, uMirPass: { value: 0 }, uGhost: { value: 0 }, uCove: { value: 0 }, // 젖은 바닥 거울, 쌓인 눈
+  uTrail: { value: null }, uTrailB: { value: new T.Vector4() }, uTrailS: { value: new T.Vector4() }, uTrailK: { value: 0 }, uTrailAt: { value: 0 }, // 바닥에 이어진 길 (trail.js)
   uSky: { value: null }, uSkyMip: { value: 7 },
   uNoise: { value: null }, uGrad: { value: null },
   uShS: { value: null }, uShSM: { value: new T.Matrix4() }, uShSTexel: { value: 1 / 4096 },
   uShD: { value: null }, uShDM: { value: new T.Matrix4() }, uShDTexel: { value: 1 / 1024 },
-  uEye: { value: new T.Vector3() }, uFocus: { value: new T.Vector3() }, uCut: { value: 0 }, uGateCut: { value: 0 }, uGateBox: { value: new T.Vector4(9, 10.02, -31.65, 3.3) },
+  uEye: { value: new T.Vector3() }, uFocus: { value: new T.Vector3() }, uCut: { value: 0 }, uGateCut: { value: 0 }, uMsN: { value: 0 }, uGateBox: { value: new T.Vector4(9, 10.02, -31.65, 3.3) }, uShopCut: { value: 99 }, uShopDoor: { value: 15 }, // 창고 앞벽과 문틀이 남아 있는 높이 (99 = 다 서 있음)
   uIndoor: { value: 0 }, // 창고 불: 1 = 켜짐
   uSplash: { value: [new T.Vector4(0, 0, 99, 0), new T.Vector4(0, 0, 99, 0), new T.Vector4(0, 0, 99, 0)] }, uGold: { value: 0 }, uSpot: { value: new T.Vector3(0, 12, 6.2) }, // 희귀 조합: 어두운 창고에 금빛 조명 하나
   uRes: { value: new T.Vector2(1, 1) }, uPz: { value: 2 },
@@ -30,7 +32,7 @@ export const U = {
 
 export const COMMON = /* glsl */`
 #define PI 3.14159265
-uniform float uTime, uSkyMip, uShSTexel, uShDTexel, uCut, uIndoor, uGold, uGateCut; uniform vec4 uGateBox;
+uniform float uTime, uSkyMip, uShSTexel, uShDTexel, uCut, uIndoor, uGold, uGateCut, uMsN, uShopCut, uShopDoor; uniform vec4 uGateBox;
 uniform vec3 uSpot;
 vec3 goldAt(vec3 p) { float d = length(p.xz - uSpot.xz), h = clamp((p.y - 12.0) / 7.0, 0.0, 1.0); return vec3(0.17, 0.155, 0.26) + vec3(3.5, 2.35, 0.78) * smoothstep(2.7 - 1.5 * h, 0.9 - 0.6 * h, d) + vec3(0.42, 0.24, 0.05) * smoothstep(9.0, 2.0, d); }
 uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uFogCol, uEye, uFocus;
@@ -54,6 +56,8 @@ vec3 skyRefl(vec3 d, float rough){
 }
 
 const vec2 PD[8] = vec2[8](vec2(-0.7071,0.7071), vec2(0.0,-0.875), vec2(0.5303,0.5303), vec2(-0.625,0.0), vec2(0.3536,-0.3536), vec2(0.0,0.375), vec2(-0.1768,-0.1768), vec2(0.125,0.0));
+// 문을 나설 때 내려간 창고 앞벽·간판·천장인가 (view/shop.js)
+${SHOP_GLSL}
 float insideWh(vec3 p){ return smoothstep(-0.2, 0.4, p.z) * step(p.z, 15.3) * step(abs(p.x), 6.8) * step(11.5, p.y) * step(p.y, 19.6); }
 // 창고 왼쪽 벽 창문 셋으로 들어오는 볕: 벽에 진짜 구멍을 뚫는 대신 햇살이 창틀 안을 지나는지 셈한다
 float winSun(vec3 p){ if (p.z < 0.3 || p.z > 15.2 || p.x < -6.45 || p.x > 6.6 || p.y > 17.4 || p.y < 11.5) return 0.0; float t = (-6.5 - p.x) / uSunDir.x; float y = p.y + uSunDir.y * t - 16.4, z = p.z + uSunDir.z * t, e = 0.018 + t * 0.006; float zc = z < 5.4 ? z - 3.2 : z < 9.8 ? z - 7.6 : z - 12.0; float w = smoothstep(1.08 + e, 1.08 - e, abs(zc)) * smoothstep(0.03 - e, 0.03 + e, abs(zc)) * smoothstep(0.68 + e, 0.68 - e, abs(y)); return w * mix(0.12, 0.85, uIndoor) * (1.0 - uGold); }
@@ -87,7 +91,7 @@ vec3 sunSpec(vec3 N, vec3 V, float rough, vec3 f0){ vec3 H = normalize(V + uSunD
 
 // 수평선 바로 위 하늘빛과, 거기에 닿는 먼바다 빛 (하늘 돔과 바다가 같은 값을 쓴다)
 vec3 horizonCol(vec3 d){ vec3 h = normalize(vec3(d.x, 0.0, d.z)); return mix(uFogCol, textureLod(uSky, skyUV(vec3(h.x, 0.03, h.z)), 2.0).rgb, 0.35); }
-vec3 seaFar(vec3 d){ return horizonCol(d) * vec3(0.60, 0.77, 0.90); }
+vec3 seaFar(vec3 d){ return horizonCol(d) * mix(vec3(0.60, 0.77, 0.90), vec3(0.90, 0.95, 0.985), 0.92 * exp(min(d.y, 0.0) * 46.0)); } // 수평선에 가까울수록 물안개에 잠겨 하늘빛이 된다
 vec3 hemi(vec3 n){ return mix(uAmbDn, uAmbUp, n.y * 0.5 + 0.5); }
 // 구워 둔 간판 불빛: 그 자리에 모이는 빛의 양과 대표 방향
 vec3 lvDir(vec3 p){ return texture(uLvB, (p - uLvBox) * uLvInv).xyz; }
@@ -99,6 +103,13 @@ vec3 fogged(vec3 c, vec3 wp){
   vec3 fc = mix(uFogCol, uFogSun, pow(sat(dot(dir, uSunDir)), 5.0) * 0.6);
   return mix(c, fc, f);
 }
+// 비치는 정도는 다중 표본의 덮는 비율(gCov)로 낸다: 점무늬 대신 매끈하게 비친다. 다중 표본이 없는 기기에서만 점무늬로 솎는다
+float gCov = 1.0;
+void melt(float k, float b){
+#ifdef BLENDED
+  gCov = min(gCov, 1.0 - k); if (gCov < 0.01) discard; return;
+#endif
+  if (uMsN > 1.5) { gCov = min(gCov, clamp(1.0 - k + (b - 0.5) / uMsN * smoothstep(0.0, 0.1, k), 0.0, 1.0)); if (gCov < 0.5 / uMsN) discard; } else if (k > b * 0.98 + 0.01) discard; }
 // 창고 안: 하늘빛 대신 천장 등. 바깥 재질과 같은 식을 쓰되 z>0 안쪽만.
 `;
 
@@ -106,13 +117,14 @@ vec3 fogged(vec3 c, vec3 wp){
 export const CUTAWAY = /* glsl */`
 void cutaway(vec3 wp, vec2 px){
   if (uMirPass > 0.5 && wp.y < uMirY + 0.03) discard;
+  if (shopCut(wp)) discard;
   float bayer = fract(52.9829189 * fract(dot(floor(px), vec2(0.06711056, 0.00583715))));
-  if (uGateCut > 0.0 && wp.y > uGateBox.y && abs(wp.x - uGateBox.x) < 1.7 && abs(wp.z - uGateBox.z) < uGateBox.w && uGateCut > bayer * 0.98 + 0.01) discard;
+  if (uGateCut > 0.0 && wp.y > uGateBox.y && abs(wp.x - uGateBox.x) < 1.7 && abs(wp.z - uGateBox.z) < uGateBox.w) melt(uGateCut, bayer);
   if (uCut < 0.01) return;
   vec3 a = uEye, d = uFocus - a; float L = length(d); d /= L; float t = dot(wp - a, d); if (t > L - 2.0 || t < 0.0) return;
   float r = length(wp - a - d * t) / max(t / L, 0.05);
   float k = smoothstep(1.25, 0.95, r) * smoothstep(L - 2.0, L - 2.6, t) * smoothstep(0.62, 0.32, (a + d * t).y - wp.y) * uCut;
-  if (k > bayer * 0.98 + 0.01) discard;
+  if (k > 0.0) melt(k, bayer);
 }
 `;
 

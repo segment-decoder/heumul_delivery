@@ -23,13 +23,15 @@ class Haz {
 export class Wind extends Haz {
   constructor(g, c) { super(g, 'wind', c); this.k = 0; this.warn = 0; }
   cover(x, z) { const [u, v] = this.F.uv(x, z); return this.c.shelters.some((s) => Math.abs(u - s.u) < s.w && v * this.c.dir < 1.15); }
+  blows(q) { const [u, v] = this.F.uv(q.x, q.z), c = this.c; return this.k > 0.05 && u > 0 && u < c.len && Math.abs(v) < c.hw + 1.2 && q.y > c.y - 0.5 && !this.cover(q.x, q.z); } // 지금 여기에 바람이 부나
   step(dt, g) {
     const c = this.c, b = pulse(g.now, c), was = this.k; this.k = b.k; this.warn = b.warn; if (b.warn > 0 && !this._w) { this._w = true; g.emit({ t: 'windWarn' }); } if (b.warn === 0) this._w = false; if (was === 0 && b.k > 0) g.emit({ t: 'windOn', dur: c.on });
     if (b.k <= 0) return; const a = c.acc * b.k * c.dir, R = this.F.r, inz = (x, y, z) => { const [u, v] = this.F.uv(x, z); return u > 0 && u < c.len && Math.abs(v) < c.hw + 1.2 && y > c.y - 0.5 && y < c.y + 5 && !this.cover(x, z); };
-    for (const p of g.players) if (p.state !== 'gone' && inz(p.pos.x, p.pos.y, p.pos.z)) { p.body.applyImpulse({ x: R[0] * a * 50 * dt, y: 0, z: R[1] * a * 50 * dt }, true); p.blown = 0.2; }
-    const cg = g.cargo; if (cg && g.phase === 'carry') { const q = cg.root.body.worldCom(), w = 0.62 * heft(g) * (cg.adj === 'slippery' || cg.adj === 'flopping' ? 1 - 0.22 * Math.min(1.6, cg.s) : 1); /* 미끄럽거나 팔딱이는 물건은 이미 버거우니 바람을 덜 탄다 */ if (inz(q.x, q.y, q.z)) for (const p of cg.parts) p.body.applyImpulse({ x: R[0] * a * w * p.m * dt, y: 0, z: R[1] * a * w * p.m * dt }, true); }
+    for (const p of g.players) if (p.state !== 'gone' && inz(p.pos.x, p.pos.y, p.pos.z)) { p.body.applyImpulse({ x: R[0] * a * 50 * dt, y: 0, z: R[1] * a * 50 * dt }, true); if (b.k > 0.3) g.cause.hit(p.idx, 'wind', R[0] * c.dir, R[1] * c.dir); }
+    const cg = g.cargo; if (cg && g.phase === 'carry') { const q = cg.root.body.worldCom(), w = 0.62 * heft(g) * (cg.adj === 'slippery' || cg.adj === 'flopping' || cg.adj === 'spinning' ? 1 - 0.22 * Math.min(1.6, cg.s) : 1); /* 미끄럽거나 팔딱이거나 도는 물건은 이미 버거우니 바람을 덜 탄다 */ if (inz(q.x, q.y, q.z)) { if (b.k > 0.3) g.cause.hit('cargo', 'wind', R[0] * c.dir, R[1] * c.dir); for (const p of cg.parts) p.body.applyImpulse({ x: R[0] * a * w * p.m * dt, y: 0, z: R[1] * a * w * p.m * dt }, true); } }
   }
-  gates() { const c = this.c, L = [0, ...c.shelters.map((s) => s.u), c.len]; return L.slice(0, -1).map((u, i) => ({ s0: this.sOf(u + (i ? c.shelters[i - 1].w - 0.4 : 0)), s1: this.sOf(L[i + 1] - (i === L.length - 2 ? 0 : c.shelters[i].w - 0.5)), group: true, slack: 0.3, ok: (t0, t1) => calm(c, this.g.now, this.g.now + t1) })); }
+  push(q) { const c = this.c, [u, v] = this.F.uv(q.x, q.z); if (u < 0 || u > c.len || Math.abs(v) > c.hw + 1.2 || q.y < c.y - 0.5 || q.y > c.y + 5 || this.cover(q.x, q.z)) return null; const k = 0.075 * c.acc * this.k * c.dir; return { x: this.F.r[0] * k, z: this.F.r[1] * k }; } // 들고 있는 물건이 바람에 휘청하는 만큼
+  gates() { const c = this.c, L = [0, ...c.shelters.map((s) => s.u), c.len]; return L.slice(0, -1).map((u, i) => ({ s0: this.sOf(u + (i ? c.shelters[i - 1].w - 0.4 : 0)), s1: this.sOf(L[i + 1] - (i === L.length - 2 ? 0 : c.shelters[i].w - 0.5)), group: true, slack: 0.3, pad: 0.2 /* 바위 뒤는 좁아도 안전하다 */, ok: (t0, t1) => calm(c, this.g.now, this.g.now + t1) })); }
 }
 
 // 길을 가로지르는 것: 눈덩이, 배달 오토바이
@@ -44,17 +46,17 @@ export class Crosser extends Haz {
   step(dt, g) {
     const c = this.c;
     for (const it of this.items) {
-      const t = this.phase(it, g.now), was = it.on; it.on = t < this.T; if (!it.on) { it.y = -40; it.hit = 0; it.hop = 0; it.near = false; continue; } if (!was) { const q = this.F.at(it.l.u, 0); g.emit({ t: 'crossStart', kind: c.kind, tin: this.tin, pos: { x: q[0], y: it.l.y ?? c.y ?? 0, z: q[1] } }); }
+      const t = this.phase(it, g.now), was = it.on; it.on = t < this.T && !g.scene?.beat; /* 망한 뒤 얼굴을 잡는 장면에서는 치운다: 카메라 앞을 지나간다 */ if (!it.on) { it.y = -40; it.hit = 0; it.hop = 0; it.near = false; continue; } if (!was) { const q = this.F.at(it.l.u, 0); g.emit({ t: 'crossStart', kind: c.kind, tin: this.tin, pos: { x: q[0], y: it.l.y ?? c.y ?? 0, z: q[1] } }); }
       it.d = t * c.speed; let i = 1; while (i < this.P.length - 1 && this.P[i].d < it.d) i++; const a = this.P[i - 1], b = this.P[i], k = (it.d - a.d) / (b.d - a.d || 1), sg = it.l.dir ?? 1;
       it.v = (a.v + (b.v - a.v) * k) * sg; it.y = a.y + (b.y - a.y) * k; it.dir = Math.sign(b.v - a.v) * sg; if (it.hop > 0) { it.hop = Math.max(0, it.hop - dt / 0.8); } it.y0 = it.y; it.y += Math.sin(it.hop * Math.PI) * 1.9;
       const p = this.F.at(it.l.u, it.v); it.x = p[0]; it.z = p[1]; if (!it.near && t > this.tin - 0.5) { it.near = true; g.emit({ t: 'crossNear', kind: c.kind, pos: { x: it.x, y: it.y, z: it.z } }); }
       if (it.hit) continue; const R = this.F.r, dir = { x: R[0] * it.dir, y: 0, z: R[1] * it.dir }, at = { x: it.x, y: it.y + c.r * 0.9, z: it.z }; let h = false;
-      for (const pl of g.players) if (pl.state === 'walk' && Math.hypot(pl.pos.x - it.x, pl.pos.z - it.z) < c.r + 0.3 && Math.abs(pl.pos.y - 0.4 - at.y) < c.r + 0.6) { h = true; g.bop(pl, dir.x * c.kp, 2.6, dir.z * c.kp); }
-      if (g.smack(at, c.r, dir, c.kc, c.dv, 1.4)) h = true;
+      for (const pl of g.players) if (pl.state === 'walk' && Math.hypot(pl.pos.x - it.x, pl.pos.z - it.z) < c.r + 0.3 && Math.abs(pl.pos.y - 0.4 - at.y) < c.r + 0.6) { h = true; g.bop(pl, dir.x * c.kp, 2.6, dir.z * c.kp, c.kind); }
+      if (g.smack(at, c.r, dir, c.kc, c.dv, 1.4, c.kind)) h = true;
       if (h) { it.hit = 1; it.hop = c.kind === 'ball' ? 0 : 1; g.emit({ t: 'crossHit', kind: c.kind, pos: { ...at } }); if (c.kind === 'ball') it.gone = this.phase(it, g.now); }
     }
   }
-  gates() { const c = this.c, by = new Map(); for (const it of this.items) by.set(it.l.u, [...(by.get(it.l.u) || []), it]); return [...by].map(([u, its]) => ({ s0: this.sOf(u - c.r - 0.35), s1: this.sOf(u + c.r + 0.25), group: true, ok: (t0, t1) => { for (let t = t0; t <= t1 + 0.1; t += 0.08) for (const it of its) { const p = this.phase(it, this.g.now + t); if (p > this.tin - 0.12 && p < this.tout + 0.08) return false; } return true; } })); }
+  gates() { const c = this.c, by = new Map(); for (const it of this.items) by.set(it.l.u, [...(by.get(it.l.u) || []), it]); return [...by].map(([u, its]) => ({ s0: this.sOf(u - c.r - 0.35), s1: this.sOf(u + c.r + 0.25), group: true, firm: true, ok: (t0, t1) => { for (let t = t0; t <= t1 + 0.1; t += 0.08) for (const it of its) { const p = this.phase(it, this.g.now + t); if (p > this.tin - 0.12 && p < this.tout + 0.08) return false; } return true; } })); }
 }
 
 // 매달려 흔들리는 것: 고장 난 네온 간판
@@ -66,8 +68,8 @@ export class Swing extends Haz {
       if (Math.abs(it.a) < 0.12 && !it.sw) { it.sw = true; g.emit({ t: 'whoosh', pos: { x: it.x, y, z: it.z } }); } else if (Math.abs(it.a) > 0.3) it.sw = false;
       if (t - it.hitT < 0.9 || !dt) continue; const s = Math.sign(it.w), R = this.F.r, dir = { x: R[0] * s, y: 0, z: R[1] * s }; let h = false;
       for (const o of [-0.5, 0.5]) { const ca = Math.cos(it.a), at = { x: it.x + R[0] * o * c.half[1] * 1.3 * ca, y: y + o * c.half[1] * 1.3 * Math.sin(it.a), z: it.z + R[1] * o * c.half[1] * 1.3 * ca };
-        for (const pl of g.players) { const [u] = this.F.uv(pl.pos.x, pl.pos.z), dv = (pl.pos.x - at.x) * R[0] + (pl.pos.z - at.z) * R[1]; if (pl.state === 'walk' && Math.abs(u - it.l.u) < c.half[0] + 0.3 && Math.abs(dv) < c.half[1] * 0.6 + 0.3 && Math.abs(pl.pos.y - at.y) < c.half[2] + 0.7) { h = true; g.bop(pl, dir.x * 4.2, 2.8, dir.z * 4.2); } }
-        if (!h && g.smack(at, c.half[1] * 0.55, dir, c.kc, c.dv, 1.2, { u: it.l.u, F: this.F, hu: c.half[0] })) h = true; }
+        for (const pl of g.players) { const [u] = this.F.uv(pl.pos.x, pl.pos.z), dv = (pl.pos.x - at.x) * R[0] + (pl.pos.z - at.z) * R[1]; if (pl.state === 'walk' && Math.abs(u - it.l.u) < c.half[0] + 0.3 && Math.abs(dv) < c.half[1] * 0.6 + 0.3 && Math.abs(pl.pos.y - at.y) < c.half[2] + 0.7) { h = true; g.bop(pl, dir.x * 4.2, 2.8, dir.z * 4.2, 'swing'); } }
+        if (!h && g.smack(at, c.half[1] * 0.55, dir, c.kc, c.dv, 1.2, 'swing', { u: it.l.u, F: this.F, hu: c.half[0] })) h = true; }
       if (h) { it.hitT = t; g.emit({ t: 'swingHit', pos: { x: it.x, y, z: it.z } }); }
     }
   }
@@ -91,7 +93,7 @@ export class Stomp extends Haz {
       if (it.st === 'warn' && was !== 'warn') g.emit({ t: 'stompWarn', pos: { x: it.x, y: top, z: it.z } });
       if (it.st === 'fall' && was !== 'fall') { it.floor = c.y; it.sq = false; }
       if (it.st === 'up' || it.st === 'warn') { it.y = top; it.col.setEnabled(false); }
-      else if (it.st === 'fall') { const k = (t - b) / c.fall, y = top - c.hi * k * k; if (!it.sq && y < c.y + 1.9) { it.sq = true; const cg = g.cargo, q = cg?.root.body.worldCom(); if (cg && g.phase === 'carry' && inU(q.x, q.z, 0.35)) { let tp = -9; for (const [h] of cg.colOwner) { const cl = g.world.getCollider(h), pr = cl?.projectPoint({ x: q.x, y: c.y + 9, z: q.z }, true); if (pr) tp = Math.max(tp, pr.point.y); } it.floor = clamp(tp, c.y + 0.35, c.y + 3); g.smack({ x: q.x, y: it.floor, z: q.z }, 3, { x: 0, y: -1, z: 0 }, 0, c.dv, 0); } for (const p of g.players) if (inU(p.pos.x, p.pos.z, 0.12) && p.state !== 'gone' && it.floor < c.y + 1.3) g.flatten(p, c.fall * (1 - k) + c.down + 0.5); } it.y = Math.max(y, it.floor); }
+      else if (it.st === 'fall') { const k = (t - b) / c.fall, y = top - c.hi * k * k; if (!it.sq && y < c.y + 1.9) { it.sq = true; const cg = g.cargo, q = cg?.root.body.worldCom(); if (cg && g.phase === 'carry' && inU(q.x, q.z, 0.35)) { let tp = -9; for (const [h] of cg.colOwner) { const cl = g.world.getCollider(h), pr = cl?.projectPoint({ x: q.x, y: c.y + 9, z: q.z }, true); if (pr) tp = Math.max(tp, pr.point.y); } it.floor = clamp(tp, c.y + 0.35, c.y + 3); g.smack({ x: q.x, y: it.floor, z: q.z }, 3, { x: 0, y: -1, z: 0 }, 0, c.dv, 0, 'stomp'); } for (const p of g.players) if (inU(p.pos.x, p.pos.z, 0.12) && p.state !== 'gone' && it.floor < c.y + 1.3) g.flatten(p, c.fall * (1 - k) + c.down + 0.5, 'stomp'); } it.y = Math.max(y, it.floor); }
       else if (it.st === 'down') { it.y = it.floor; if (was === 'fall') { g.emit({ t: 'stomp', pos: { x: it.x, y: it.floor, z: it.z } }); it.block = it.floor < c.y + 0.1 && !touchesCargo(g, it, c) && !g.players.some((p) => p.state !== 'flat' && inU(p.pos.x, p.pos.z, 0.36)); it.col.setEnabled(it.block); } }
       else { const k = (t - e) / c.rise; it.y = it.floor + (top - it.floor) * smooth(0, 1, k); if (k > 0.35) it.col.setEnabled(false); }
       it.body.setNextKinematicTranslation({ x: it.x, y: it.y + 1.4, z: it.z });
@@ -105,9 +107,9 @@ export class Twister extends Haz {
   constructor(g, c) { super(g, 'twister', c); this.items = c.items.map((l) => ({ l, x: 0, y: 0, z: 0, v: 0 })); this.vAt = (it, t) => c.amp * Math.sin((t / c.period + it.l.phase) * Math.PI * 2); this.step(0, g); }
   step(dt, g) {
     const c = this.c; for (const it of this.items) {
-      it.v = this.vAt(it, g.now); const p = this.F.at(it.l.u, it.v); it.x = p[0]; it.z = p[1]; it.y = g.lv.project(p[0], p[1]).y; if (!dt) continue;
-      for (const pl of g.players) { if (pl.state === 'gone') continue; const dx = pl.pos.x - it.x, dz = pl.pos.z - it.z, d = Math.hypot(dx, dz) || 1e-3; if (d > c.r * 1.7 || pl.pos.y > it.y + 4) continue; const k = 1 - smooth(c.r * 0.7, c.r * 1.7, d), held = pl.grips && g.dragging, a = 50 * dt * (held ? 0.35 : 1); /* 아주 무거운 것을 붙잡고 있으면 닻처럼 버틴다 */ pl.body.applyImpulse({ x: (-dz / d * 16 - dx / d * 9) * k * a, y: 0, z: (dx / d * 16 - dz / d * 9) * k * a }, true); if (!held && d < c.r * 0.72 && g.now - (pl.spunT ?? -9) > 2) { pl.spunT = g.now; g.bop(pl, -dz / d * 3.4, 6.4, dx / d * 3.4); g.emit({ t: 'spun', pos: { x: it.x, y: it.y, z: it.z } }); } }
-      const cg = g.cargo; if (!cg || g.phase !== 'carry' || !cg.touched) continue; const q = cg.root.body.worldCom(), dx = q.x - it.x, dz = q.z - it.z, d = Math.hypot(dx, dz) || 1e-3; if (d > c.r * 1.6 || q.y > it.y + 3.6) continue;
+      it.v = this.vAt(it, g.now); const p = this.F.at(it.l.u, it.v); it.x = p[0]; it.z = p[1]; it.y = g.lv.project(p[0], p[1]).y; if (g.scene?.beat) { it.y = -40; continue; } if (!dt) continue;
+      for (const pl of g.players) { if (pl.state === 'gone') continue; const dx = pl.pos.x - it.x, dz = pl.pos.z - it.z, d = Math.hypot(dx, dz) || 1e-3; if (d > c.r * 1.7 || pl.pos.y > it.y + 4) continue; const k = 1 - smooth(c.r * 0.7, c.r * 1.7, d), held = pl.grips && g.dragging, a = 50 * dt * (held ? 0.35 : 1); /* 아주 무거운 것을 붙잡고 있으면 닻처럼 버틴다 */ if (k > 0.35) g.cause.hit(pl.idx, 'twister'); pl.body.applyImpulse({ x: (-dz / d * 16 - dx / d * 9) * k * a, y: 0, z: (dx / d * 16 - dz / d * 9) * k * a }, true); if (!held && d < c.r * 0.72 && g.now - (pl.spunT ?? -9) > 2) { pl.spunT = g.now; g.bop(pl, -dz / d * 3.4, 6.4, dx / d * 3.4, 'twister'); g.emit({ t: 'spun', pos: { x: it.x, y: it.y, z: it.z } }); } }
+      const cg = g.cargo; if (!cg || g.phase !== 'carry' || !cg.touched) continue; const q = cg.root.body.worldCom(), dx = q.x - it.x, dz = q.z - it.z, d = Math.hypot(dx, dz) || 1e-3; if (d > c.r * 1.6 || q.y > it.y + 3.6) continue; if (d < c.r * 1.15) g.cause.hit('cargo', 'twister');
       const k = 1 - smooth(c.r * 0.6, c.r * 1.6, d), m = clamp(45 / cg.mass, 0.3, 1.15), up = q.y - it.y < 2.2 ? 18 * cg.gScale * 0.55 + 12 * m : 6; for (const b of cg.parts) b.body.applyImpulse({ x: (-dz / d * 13 - dx / d * 7) * k * m * b.m * dt, y: up * k * b.m * dt, z: (dx / d * 13 - dz / d * 7) * k * m * b.m * dt }, true); cg.root.body.applyTorqueImpulse({ x: 0, y: cg.root.I.y * 9 * k * m * dt, z: 0 }, true); if (k > 0.5 && g.now - (it.sp ?? -9) > 1.5) { it.sp = g.now; g.emit({ t: 'spun', pos: { x: it.x, y: it.y, z: it.z } }); }
     }
   }
@@ -119,16 +121,22 @@ export class Belt extends Haz {
   constructor(g, c) {
     super(g, c.kind || 'belt', c); const R = g.R; this.items = c.items.map((l) => {
       const p = this.F.at(l.u), hx = c.ax === 'z' ? c.hw : l.w / 2, hz = c.ax === 'z' ? l.w / 2 : c.hw, slope = c.slope || 0, y = c.y + (l.u) * slope, body = g.world.createRigidBody(R.RigidBodyDesc.kinematicVelocityBased().setTranslation(p[0], y, p[1])), a = Math.atan(slope);
-      const d = R.ColliderDesc.cuboid(hx, 0.1, hz * (c.ax === 'z' ? 1 / Math.cos(a) : 1)).setTranslation(0, -0.1 + 0.012, 0).setFriction(c.mu ?? 0.7).setCollisionGroups(GR.static); if (c.ax === 'z') d.setRotation({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) });
+      const Hz = hz * (c.ax === 'z' ? 1 / Math.cos(a) : 1), z = c.ax === 'z', e = 0.14, P = []; for (const sx of [1, -1]) for (const sz of [1, -1]) P.push(sx * hx, -0.1, sz * Hz, sx * (hx - (z ? 0 : e)), 0.1, sz * (Hz - (z ? e : 0)), sx * hx, 0.1 - 0.024, sz * Hz); // 건너는 쪽 모서리를 비스듬히 깎는다: 끌고 온 물건이 벨트 턱에 걸리지 않게
+      const d = R.ColliderDesc.convexHull(new Float32Array(P)).setTranslation(0, -0.1 + 0.012, 0).setFriction(c.mu ?? 0.7).setCollisionGroups(GR.static); if (c.ax === 'z') d.setRotation({ x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) });
       const col = g.world.createCollider(d, body); g.own(col, this); return { l, body, col, home: { x: p[0], y, z: p[1] }, k: c.on ? 0 : 1, warn: 0, hx, hz };
     });
   }
+  reset() { for (const it of this.items) it.hv = 1; }
   step(dt, g) {
     const c = this.c, R = this.F.r; for (const it of this.items) {
-      const q = g.dragging && g.phase === 'carry' ? g.cargo?.root.body.worldCom() : null, on = q && Math.abs(q.x - it.home.x) < it.hx + 0.6 && Math.abs(q.z - it.home.z) < it.hz + 0.6; it.hv = (it.hv ?? 1) + ((on ? c.on ? 0.4 : 0.5 : 1) - (it.hv ?? 1)) * 0.08; // 끌어야 할 만큼 무거운 것이 올라오면 벨트도 모래도 버거워서 느려진다
+      const q = g.dragging && g.phase === 'carry' ? g.cargo?.root.body.worldCom() : null, on = q && Math.abs(q.x - it.home.x) < it.hx + 0.6 && Math.abs(q.z - it.home.z) < it.hz + 0.6;
+      const want = !c.on && (g.phase === 'ending' || g.phase === 'receipt') ? 0 : on ? c.on ? 0.4 : 0.5 : 1; // 망하면 벨트는 비상 정지: 혼나는 사람이 화면 밖으로 실려 가지 않게. 끌어야 할 만큼 무거운 것이 올라오면 벨트도 모래도 버거워서 느려진다
+      it.hv = (it.hv ?? 1) + (want - (it.hv ?? 1)) * 0.08;
       if (c.on) { const b = pulse(g.now, { ...c, phase: it.l.phase }); if (b.k > 0 && it.k === 0) g.emit({ t: 'pour', pos: it.home, dur: c.on }); if (b.warn > 0 && !it.w) g.emit({ t: 'pourWarn', pos: it.home }); it.w = b.warn > 0; it.k = b.k; it.warn = b.warn; }
       else it.k = it.hv;
       it.body.setTranslation(it.home, false); const v = c.speed * it.l.dir * it.k * (c.on ? it.hv : 1); it.body.setLinvel({ x: R[0] * v, y: 0, z: R[1] * v }, true);
+      if (Math.abs(v) > 0.35) { const id = c.on ? 'sand' : 'belt', d = it.l.dir, over = (x, y, z) => Math.abs(x - it.home.x) < it.hx + 0.15 && Math.abs(z - it.home.z) < it.hz + 0.1 && Math.abs(y - it.home.y) < 2.6; // 실려 가는 중이라고 적어 둔다
+        for (const p of g.players) if (p.grounded && over(p.pos.x, p.pos.y - 0.9, p.pos.z)) g.cause.hit(p.idx, id, R[0] * d, R[1] * d); if (g.cargo && g.phase === 'carry') { const q = g.cargo.root.body.worldCom(); if (over(q.x, q.y - 0.6, q.z)) g.cause.hit('cargo', id, R[0] * d, R[1] * d); } }
       if (c.push && it.k > 0) { // 쏟아지는 모래가 몸을 때린다
         for (const p of g.players) if (p.state === 'walk' && Math.abs(p.pos.x - it.home.x) < it.hx + 0.2 && Math.abs(p.pos.z - it.home.z) < it.hz && Math.abs(p.pos.y - it.home.y) < 3) p.body.applyImpulse({ x: R[0] * it.l.dir * c.push * 50 * it.k * dt * (p.grips ? heft(g) : 1), y: 0, z: R[1] * it.l.dir * c.push * 50 * it.k * dt * (p.grips ? heft(g) : 1) }, true);
         const cg = g.cargo; if (cg && g.phase === 'carry') { const q = cg.root.body.worldCom(), h = heft(g); if (Math.abs(q.x - it.home.x) < it.hx + 0.3 && Math.abs(q.z - it.home.z) < it.hz + 0.2 && Math.abs(q.y - it.home.y) < 3) for (const b of cg.parts) b.body.applyImpulse({ x: R[0] * it.l.dir * c.push * 0.8 * h * b.m * it.k * dt, y: cg.lift > 0 ? -9 * b.m * it.k * dt : 0, z: R[1] * it.l.dir * c.push * 0.8 * h * b.m * it.k * dt }, true); }
@@ -148,19 +156,25 @@ export class Crumble extends Haz {
       const body = g.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p[0], c.y - 0.3, p[1])), col = g.world.createCollider(R.ColliderDesc.roundCuboid(h[0] - 0.02, h[1] - 0.02, h[2] - 0.02, 0.02).setFriction(0.7).setCollisionGroups(GR.static), body); /* 모서리를 둥글려 낮게 든 물건이 틈에 걸리지 않게 */ g.own(col, this); const it = { i, u, x: p[0], z: p[1], body, col, solid, st: 'ok', t: 0, y: c.y, vy: 0 }; this.byCol.set(col.handle, it); this.items.push(it);
     }
   }
-  reset() { for (const it of this.items) { it.st = 'ok'; it.t = 0; it.y = this.c.y; it.vy = 0; it.col.setEnabled(true); it.body.setTranslation({ x: it.x, y: it.y - 0.3, z: it.z }, true); } }
-  _press(it, g) { if (it.solid || it.st !== 'ok') return; it.st = 'crack'; it.t = 0; g.emit({ t: 'crackle', pos: { x: it.x, y: it.y, z: it.z } }); }
+  reset() { for (const it of this.items) { it.st = 'ok'; it.t = 0; it.wait = 1; it.y = this.c.y; it.vy = 0; it.col.setEnabled(true); it.body.setTranslation({ x: it.x, y: it.y - 0.3, z: it.z }, true); } }
+  _press(it, g) { if (it.solid || it.st !== 'ok') return; it.st = 'crack'; it.t = 0; it.wait = 1; g.emit({ t: 'crackle', pos: { x: it.x, y: it.y, z: it.z } }); }
+  // 돌이 꺼질 때 그 위에 있던 것들
+  _drop(it, g) { const on = (x, y, z) => { const [u, v] = this.F.uv(x, z); return Math.abs(u - it.u) < this.c.w / 2 + 0.35 && Math.abs(v) < this.c.hw + 0.5 && Math.abs(y - this.c.y) < 1.6; }; for (const p of g.players) if (on(p.pos.x, p.pos.y - 0.9, p.pos.z)) g.cause.hit(p.idx, 'crumble'); const q = g.phase === 'carry' && g.cargo?.root.body.worldCom(); if (q && on(q.x, q.y - 0.6, q.z)) g.cause.hit('cargo', 'crumble'); }
   stepOn(p, h) { this._press(this.byCol.get(h), this.g); }
   step(dt, g) {
     const c = this.c, cg = g.cargo; if (cg && g.phase === 'carry' && (g.dragging || !g.holders)) { const q = cg.root.body.worldCom(), [u, v] = this.F.uv(q.x, q.z), i = Math.floor(u / c.w); if (i >= 0 && i < c.n && Math.abs(v) < c.hw + 0.4 && q.y - c.y < 2.4 && q.y > c.y - 0.5 && (cg.gScale > 0.05)) this._press(this.items[i], g); }
     for (const it of this.items) {
-      it.t += dt; if (it.st === 'crack' && it.t > c.hold * (g.dragging ? 3.6 : g.holders === 1 && g.combo?.noun.id === 'sloth' ? 1.6 : 1) /* 혼자 끌다시피 드는 것은 한참 뒤에 딸려 오므로 돌이 그만큼 더 버틴다 */) { it.st = 'fall'; it.t = 0; it.vy = 0; it.col.setEnabled(false); g.emit({ t: 'crumble', pos: { x: it.x, y: it.y, z: it.z } }); }
+      // 혼자 끌다시피 드는 것은 한참 뒤에 딸려 오므로 돌이 그만큼 더 버틴다. 버텨 주다가 갑자기 그만두지는 않는다 (자던 물건이 깨서 가벼워지는 순간 돌 셋이 한꺼번에 꺼지던 일)
+      it.t += dt; it.wait = Math.max(it.wait, g.dragging ? 3.6 : g.holders === 1 && g.combo?.noun.id === 'sloth' ? 1.6 : 1);
+      if (it.st === 'crack' && it.t > c.hold * it.wait) { it.st = 'fall'; it.t = 0; it.vy = 0; it.col.setEnabled(false); this._drop(it, g); g.emit({ t: 'crumble', pos: { x: it.x, y: it.y, z: it.z } }); }
       else if (it.st === 'fall') { it.vy -= 20 * dt; it.y = Math.max(-6, it.y + it.vy * dt); if (it.t > c.back) { it.st = 'back'; it.t = 0; it.y = c.y - 5; g.emit({ t: 'stoneBack', pos: { x: it.x, y: c.y, z: it.z } }); } }
-      else if (it.st === 'back') { const k = smooth(0, 1.1, it.t); it.y = c.y - 5 * (1 - k) * (1 - k); if (it.t > 1.1) { const on = (x, y, z) => Math.abs(x - it.x) < 1.6 && Math.abs(z - it.z) < c.hw + 0.4 && y < c.y + 0.75 && y > c.y - 3; const q = cg?.root.body.worldCom(); if (!g.players.some((p) => on(p.pos.x, p.pos.y - 0.6, p.pos.z)) && !(q && on(q.x, q.y - 0.5, q.z))) { it.st = 'ok'; it.y = c.y; it.col.setEnabled(true); } else it.t = 1.1; } }
+      else if (it.st === 'back') { const k = smooth(0, 1.1, it.t); it.y = c.y - 5 * (1 - k) * (1 - k); if (it.t > 1.1) { const on = (x, y, z) => Math.abs(x - it.x) < 1.6 && Math.abs(z - it.z) < c.hw + 0.4 && y < c.y + 0.75 && y > c.y - 3; const q = cg?.root.body.worldCom(); if (!g.players.some((p) => p.pos.y - 0.9 < c.y - 0.1 && on(p.pos.x, p.pos.y - 0.6, p.pos.z)) && !(q && on(q.x, q.y - 0.5, q.z) && cg.bottomY() < c.y - 0.1)) /* 옆 돌을 딛고 기다리면 돌아온다: 예전엔 몇 발 물러설 때까지 영영 안 돌아왔다 */ { it.st = 'ok'; it.y = c.y; it.col.setEnabled(true); } else it.t = 1.1; } }
       it.body.setNextKinematicTranslation({ x: it.x, y: it.y - 0.3, z: it.z });
     }
   }
-  gates() { return [{ s0: this.sOf(-0.2), s1: this.sOf(this.c.n * this.c.w), group: true, rush: true, slack: 0.4, ok: () => this.items.every((i) => i.st === 'ok') }]; }
+  gates() { // 단단한 돌과 돌 사이가 한 구간
+    if (this._gt) return this._gt; const G = [], c = this.c; for (let i = 0; i < c.n; i++) { if (this.items[i].solid) continue; let j = i; while (j + 1 < c.n && !this.items[j + 1].solid) j++; const run = this.items.slice(i, j + 1); G.push({ s0: this.sOf(i * c.w), s1: this.sOf((j + 1) * c.w), group: true, rush: true, slack: 0.4, ok: () => run.every((q) => q.st === 'ok') }); i = j; } return (this._gt = G);
+  }
 }
 
 // 타고 가는 것: 곤돌라, 경사 승강기. 물건과 사람이 다 타면 종을 치고 떠난다. 한쪽에 몰리면 기운다.
@@ -174,21 +188,36 @@ export class Ride extends Haz {
       for (const [d, at] of [[-1, 'A'], [1, 'B']]) { bar(this.body, [d * (hu + 0.06), 0.8, 0], [0.05, 0.8, hv], at, true); const e = at === 'A' ? c.a : c.b; bar(null, [e[0] + d * (hu + 0.2), e[1] + 0.8, e[2]], [0.05, 0.8, hv + 0.12], at, false); } }
     this.reset();
   }
-  reset() { this.st = 'A'; this.u = 0; this.t = 0; this.roll = this.pitch = this.vr = this.vp = 0; this.bell = 0; this._put(true); }
+  reset() { this.pinch = null; this.st = 'A'; this.u = 0; this.t = 0; this.roll = this.pitch = this.vr = this.vp = 0; this.bell = 0; this._put(true); }
   get pos() { const { a, b } = this.c, k = this.u; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
   _put(now) { for (const b of this.bars) { const o = b.at === this.st; if (o !== b.open) { b.open = o; b.col.setEnabled(!o); } } const p = this.pos, cr = Math.cos(this.roll / 2), sr = Math.sin(this.roll / 2), cp = Math.cos(this.pitch / 2), sp = Math.sin(this.pitch / 2); this.q = { x: sr * cp, y: sr * sp, z: cr * sp, w: cr * cp }; const t = { x: p[0], y: p[1], z: p[2] }; if (now) { this.body.setTranslation(t, true); this.body.setRotation(this.q, true); } else { this.body.setNextKinematicTranslation(t); this.body.setNextKinematicRotation(this.q); } }
   on(x, y, z, m = 0) { const p = this.pos, [hu, hv] = this.c.half; return Math.abs(x - p[0]) < hu + m && Math.abs(z - p[2]) < hv + 0.2 && y > p[1] - 0.6 && y < p[1] + 4; }
   step(dt, g) {
     const c = this.c, cg = g.cargo, q = cg?.root.body.worldCom(), P = g.players.filter((p) => p.state !== 'gone'), onP = P.filter((p) => this.on(p.pos.x, p.pos.y - 0.9, p.pos.z, -0.1)), cOn = !!q && g.phase === 'carry' && this.on(q.x, q.y - 0.4, q.z, -0.15), near = P.some((p) => p.s < this.s0 + 1 && !onP.includes(p)); this.t += dt;
+    if (this.st !== 'B') { const id = this.st === 'A' ? c.kind + '0' : c.kind; for (const p of onP) g.cause.hit(p.idx, id); if (cOn) g.cause.hit('cargo', id); } // 아직 도착하지 않았다
     const all = onP.length === g.players.length, go = (st) => { this.st = st; this.t = 0; };
     if (this.st === 'A') { const ready = onP.length && (cOn || (q && g.cargoS > this.s1 - 1.5)); if (ready) { if (!this.bell) g.emit({ t: 'bell', pos: { x: this.pos[0], y: this.pos[1] + 2, z: this.pos[2] } }); this.bell += dt * (all ? 1 : 0.22); if (this.bell > 1) { this.bell = 0; go('go'); g.emit({ t: 'rideGo', kind: c.kind, dur: c.time }); } } else this.bell = Math.max(0, this.bell - dt * 3); }
     else if (this.st === 'go' || this.st === 'back') { const k = clamp(this.t / (this.st === 'go' ? c.time : c.time * 0.7), 0, 1), e = k * k * (3 - 2 * k); this.u = this.st === 'go' ? e : 1 - e; if (k >= 1) { go(this.st === 'go' ? 'B' : 'A'); g.emit({ t: 'rideStop', kind: c.kind, pos: { x: this.pos[0], y: this.pos[1], z: this.pos[2] } }); } }
+    else if (this.st === 'B' && onP.length && q && g.phase === 'carry' && g.cargoS < this.s0 + 1 && !cOn) { this.bell += dt; if (this.bell > 1) { this.bell = 0; go('back'); g.emit({ t: 'rideGo', kind: c.kind, dur: c.time * 0.7 }); } } // 물건만 아래에 남았다: 탄 사람을 데리고 가지러 간다
     else if (this.st === 'B' && !onP.length && near && this.t > (cOn ? 1.4 : 0.8)) { go('back'); g.emit({ t: 'rideGo', kind: c.kind, dur: c.time * 0.7 }); }
     // 기울기: 무게가 몰린 쪽으로
     let mr = 0, mp = 0; const p0 = this.pos, add = (x, z, m) => { mr += m * (z - p0[2]); mp += m * (x - p0[0]); }; for (const p of onP) add(p.pos.x, p.pos.z, 50); if (cOn) add(q.x, q.z, Math.min(110, cg.mass * cg.gScale));
     const free = this.st === 'A' || this.st === 'B' ? 0.35 : 1, sway = this.st === 'go' ? Math.sin(this.t * 1.7) * (c.sway || 0) * Math.sin(Math.PI * this.u) : 0, tr = clamp(mr * c.tilt * free / 100, -c.max, c.max) + sway, tp = clamp(-mp * c.tilt * 0.4 * free / 100, -c.max, c.max) * 0.5;
     if (cOn && cg.adj === 'slippery' && g.holders) { const k = 1.1 + 1.3 * Math.min(1.6, cg.s), vx = this._px ? (p0[0] - this._px[0]) / dt : 0, vz = this._px ? (p0[2] - this._px[2]) / dt : 0; for (const p of cg.parts) { const v = p.body.linvel(); p.body.applyImpulse({ x: (vx - v.x) * k * p.m * dt, y: 0, z: (vz - v.z) * k * p.m * dt }, true); } } this._px = p0; // 붙들고 있으면 미끄러운 물건도 바닥을 따라온다
+    if (cg && g.phase === 'carry') this.freePinched(cg, dt);
     this.vr += ((tr - this.roll) * 16 - this.vr * 3.2) * dt; this.vp += ((tp - this.pitch) * 16 - this.vp * 3.2) * dt; this.roll += this.vr * dt; this.pitch += this.vp * dt; this._put(false);
+  }
+  // 정류장과 바닥 사이 틈에 늘어진 목이나 꼬리가 끼면 쏙 빼 준다. 틈은 5cm라 한번 끼면 사람 힘으로는 안 빠진다
+  freePinched(cg, dt) {
+    const p = this.pos, [hu, hv] = this.c.half, near = this.u > 0.9 ? 1 : this.u < 0.1 ? -1 : 0, set = (part, gr) => part.cols.forEach(({ col }) => col.setCollisionGroups(gr));
+    this.pinch ||= new Map();
+    for (const part of cg.parts) {
+      const at = part.body.worldCom(), gap = (at.x - p[0]) * near - hu, out = Math.abs(at.z - p[2]) - hv, low = p[1] - at.y;
+      const stuck = part !== cg.root && near && gap > -0.45 && gap < 0.45 && low < 1.4 && (low > -0.06 && out < 0.3 || low > -(this.c.side || 0) && out > -0.2 && out < 0.5); // 틈 언저리에서 바닥보다 아래로 처졌거나, 옆 난간과 정류장 기둥 사이에 꼈다
+      const t = this.pinch.get(part) || 0;
+      if (stuck) { if (t <= 0) set(part, GR.cargoLoose); this.pinch.set(part, 0.25); const v = part.body.linvel(); if (v.y < 1.6) part.body.setLinvel({ x: v.x, y: Math.min(1.6, v.y + 40 * dt), z: v.z }, true); }
+      else if (t > 0) { this.pinch.set(part, t - dt); if (t - dt <= 0) set(part, GR.cargo); }
+    }
   }
   gates() { const h = this.c.half[0]; return [{ s0: this.s0 - h - 0.1, s1: this.s0 - h + 0.3, group: true, ok: () => this.st === 'A' && this.t > 0.2 || (this.st === 'B' && this.g.cargoS > this.s0 + h + 1) }]; }
 }

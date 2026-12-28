@@ -1,4 +1,5 @@
-// 영수증 글: 범인 이유와 한줄평
+// 영수증 글: 한줄평과 의리상 (범인 이유는 reasons.js)
+export { culpritText } from './reasons.js';
 const recent = []; // 최근에 나온 말은 피한다
 const pick = (l, r) => { const f = l.filter((x) => !recent.includes(x)), m = f.length ? f : [...l].sort((a, b) => recent.lastIndexOf(a) - recent.lastIndexOf(b)).slice(0, Math.ceil(l.length / 2)), v = m[Math.floor(r() * m.length) % m.length]; recent.push(v); if (recent.length > 8) recent.shift(); return v; };
 const LINES = {
@@ -30,9 +31,12 @@ export function oneLiner(res, rnd) {
   const sea = res.map === 'hill' && res.wet, n = (own?.[res.kind] || []).filter((x) => sea || res.kind !== 'fall' || !SEA.test(x)); if (n.length && rnd() < 0.45) return pick(n, rnd);
   if (res.kind === 'fall' && !sea) return pick(LINES.fall.filter((x) => !SEA.test(x)).concat(res.wet ? FALL.river : FALL[res.map]), rnd); return pick(LINES[res.kind], rnd);
 }
-export function culpritText(res, names) {
-  const c = res.culprit, solo = res.solo; if (c.why === 'giveup') return ['공동 포기', '']; if (c.why === 'gravity') return ['중력', '아무도 안 잡고 있었어'];
-  if (solo) return ['너', c.why === 'slip' ? '마지막으로 손을 놨어' : '너밖에 없었어']; const n = c.who.map((i) => names[i]).join(', ');
-  if (c.why === 'slip') return c.who.length > 1 ? [n, '거의 동시에 손을 놨어'] : [n, res.kind === 'ascend' ? '마지막으로 손을 놨어' : '마지막으로 손을 놨어']; return [n, c.who.length > 1 ? '끝까지 들고 있었어' : '그때 혼자 들고 있었어'];
-}
+// 의리상: 어떻게 버텨 줬는지 (sim/culprit.js의 loyalOf)
+const LOYAL = {
+  held: ['같이 끌려가 줌', '놓을 수 있었는데 안 놓음', '끝까지 같이 가 줌'],
+  arm: ['팔 빠질 때까지 버팀', '팔이 먼저 포기함', '놓은 게 아니라 뽑힘'],
+  follow: ['말없이 따라 나감', '왜 가는지도 모르고 따라감', '뒤따라 걸어 나가 줌'],
+};
+export const loyalText = (res, names, rnd) => (res.loyal || []).map((l) => `${names[l.p]} (${pick(LOYAL[l.how], rnd)})`).join(', ');
+
 export const mmss = (t) => `${Math.floor(t / 60)}분 ${String(Math.floor(t % 60)).padStart(2, '0')}초`;

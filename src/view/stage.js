@@ -66,7 +66,7 @@ export class Stage {
   // ── 후처리 ──
   _post() {
     const O = { type: T.HalfFloatType, format: T.RGBAFormat, colorSpace: T.NoColorSpace, minFilter: T.LinearFilter, magFilter: T.LinearFilter };
-    this.rt = new T.WebGLRenderTarget(4, 4, { ...O, samples: this.o.msaa ?? 4, depthBuffer: true });
+    this.rt = new T.WebGLRenderTarget(4, 4, { ...O, samples: this.o.msaa ?? 4, depthBuffer: true, stencilBuffer: true });
     this.bl = Array.from({ length: 5 }, () => new T.WebGLRenderTarget(4, 4, { ...O, depthBuffer: false }));
     this.refr = new T.WebGLRenderTarget(4, 4, { ...O, depthBuffer: true, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
     this.jr = this.refr.clone(); for (const t of [this.refr, this.jr]) { t.depthBuffer = true; t.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType); } U.uJr.value = this.jr.texture; this.fancy = this.o.fancy ?? true; this.furN = this.fancy ? 16 : 10;
@@ -133,7 +133,7 @@ export class Stage {
         const S = new Set(jel), rest = []; this.scene.traverseVisible((o) => { if ((o.isMesh || o.isPoints) && !S.has(o)) rest.push(o); }); const lay = rest.map((o) => o.layers.mask); rest.forEach((o) => o.layers.set(5)); r.setRenderTarget(this.refr); r.render(this.scene, this.cam); rest.forEach((o, i) => { o.layers.mask = lay[i]; }); }
       g0?.(); U.uRes.value.copy(res);
     }
-    U.uGhost.value = this.ghost || 0; r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.cam); this.scene.matrixWorldAutoUpdate = true;
+    U.uGhost.value = this.ghost || 0; U.uMsN.value = this.rt.samples || 0; r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.cam); U.uMsN.value = 0; this.scene.matrixWorldAutoUpdate = true;
     // 번짐
     let src = this.rt.texture, sw = this.rt.width, sh = this.rt.height;
     this.bl.forEach((t, i) => { const u = this.mDown.uniforms; u.t.value = src; u.px.value.set(1 / sw, 1 / sh); u.thr.value = i ? 0 : 1.05; this._fs(this.mDown, t); src = t.texture; sw = t.width; sh = t.height; });

@@ -17,8 +17,8 @@ export class Gate {
     if (this.phase === 'closing' && this.open > 0.06 && this.open < 0.9) { this.phase = 'reopen'; this.t = 0; game.emit({ t: 'gateHit' }); return true; }
     return false;
   }
-  hitPlayer(game, p) { if (this.vel < -0.5 && this.bump(game)) p.knock(-1.6, 2.2, 0, game); }
-  hitCargo(game) { return this.vel < -0.5 && this.bump(game) ? this.c.hit ?? 4.2 : 0; }
+  hitPlayer(game, p) { if (this.vel < -0.5 && this.bump(game)) game.cause.hit(p.idx, 'gate'), p.knock(-1.6, 2.2, 0, game); }
+  hitCargo(game) { if (!(this.vel < -0.5 && this.bump(game))) return 0; game.cause.hit('cargo', 'gate'); return this.c.hit ?? 4.2; }
   step(dt, game) {
     const g = this.c, was = this.open; this.t += dt;
     if (this.phase === 'open') {

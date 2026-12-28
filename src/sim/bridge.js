@@ -2,6 +2,9 @@
 import { GR } from './groups.js';
 import { clamp } from './mathx.js';
 
+// 빠진 발판에 걸린 사람: 발이 발판보다 depth만큼 아래, time초 버틴다. slips 때마다 한 번씩 덜컹 더 빠지며 곧 떨어진다고 알려 준다
+const WEDGE = { depth: 0.88, time: 1.8, slips: [0.75, 1.3], drop: 0.17 };
+
 export class Bridge {
   constructor(game, b) {
     const R = game.R, world = game.world; this.c = b; this.id = 'bridge'; this.game = game; this.idxOf = new Map(); this.n = b.n; this.pitch = (b.x1 - b.x0) / b.n;
@@ -33,7 +36,7 @@ export class Bridge {
     for (const p of this.planks) { const d = Math.abs(p.x - c.x); if (d < 1) { p.load += w * (1 - d) * 0.8; p.rl += w * (1 - d) * 0.8 * (c.z - b.z - p.z); } }
   }
   step(dt, game) {
-    const t = game.time + game.subT; this._rails(dt, game); this._ledge(dt, game); if (game.cargo) this._net(dt, game.cargo);
+    const t = game.time + game.subT; this._rails(dt, game); this._holes(dt, game); this._ledge(dt, game); if (game.cargo) this._net(dt, game.cargo);
     const P = this.planks, n = this.n, b = this.c;
     for (let i = 0; i < n; i++) {
       const p = P[i], a = P[i - 1], c = P[i + 1];
@@ -70,10 +73,33 @@ export class Bridge {
       if (Math.abs(off) > lim) { const e = Math.abs(off) - lim; p.body.applyImpulse({ x: 0, y: 0, z: -Math.sign(off) * Math.min(e * 5200, 1500) * dt - p.vel.z * 90 * dt }, true); }
     }
   }
+  // 빠진 발판: 뛰지 않고 걸어 들어온 사람은 쑥 빠진다. 물건을 쥐고 있었으면 겨드랑이까지 빠져 잠깐 매달린다 (그동안 뛰면 올라온다)
+  _holes(dt, game) {
+    const b = this.c;
+    for (const p of game.players) {
+      const hole = p.state === 'walk' && !p.grounded && Math.abs(p.pos.z - b.z) < b.hw + 0.2 && this._holeAt(p);
+      p.inHole = !!hole;
+      p.sink = p.state === 'walk' && !p.grounded && !p.leapt && Math.abs(p.pos.z - b.z) < b.hw + 0.2 && this.planks.some((q) => q.gone && Math.abs(p.pos.x - q.x) < this.pitch / 2 && Math.abs(p.pos.y - 0.9 - q.y) < 0.7);
+      if (!hole || !p.grips) { p.wedge = null; continue; }
+      if (!p.wedge) {
+        if (p.jumpCd > 0 || p.vel.y > 0 || p.pos.y - 0.9 > hole.y - 0.62) continue;
+        p.wedge = { q: hole, t: 0, n: 0 }; game.emit({ t: 'hole', p: p.idx, pos: { x: hole.x, y: hole.y, z: p.pos.z } });
+      }
+      const w = p.wedge; w.t += dt;
+      if (w.t > WEDGE.time) { game.release(p, 'slip', 'hole'); p.wedge = null; continue; }
+      if (w.t > WEDGE.slips[w.n]) { w.n++; game.emit({ t: 'holeSlip', p: p.idx, n: w.n, pos: { x: hole.x, y: hole.y, z: p.pos.z } }); }
+      const v = p.body.linvel(), y = hole.y + 0.9 - WEDGE.depth - WEDGE.drop * w.n, k = 1 - Math.exp(-22 * dt);
+      p.body.setLinvel({ x: v.x + (clamp((hole.x - p.pos.x) * 9, -3, 3) - v.x) * k, y: v.y + (clamp((y - p.pos.y) * 11, -4, 2.5) - v.y) * k, z: v.z * (1 - k) }, true);
+    }
+  }
+  _holeAt(p) {
+    for (const q of this.planks) if (q.gone && Math.abs(p.pos.x - q.x) < this.pitch / 2 + 0.12 && p.pos.y - 0.9 < q.y - 0.12 && p.pos.y - 0.9 > q.y - 2.4) return q;
+    return null;
+  }
   // 빠진 발판을 뛰어넘다 발끝이 턱에 닿으면 짚고 올라선다 (아슬아슬하게 못 미쳐 떨어지는 억울함을 없앤다)
   _ledge(dt, game) {
     const b = this.c; for (const p of game.players) {
-      if (p.state !== 'walk' || p.grounded || p.wish < 0.3 || Math.abs(p.pos.z - b.z) > b.hw + 0.2) continue; const d = Math.sign(p.wishX); if (Math.abs(p.wishX) < 0.3) continue;
+      if (p.state !== 'walk' || p.grounded || !p.leapt || p.wish < 0.3 || Math.abs(p.pos.z - b.z) > b.hw + 0.2) continue; const d = Math.sign(p.wishX); if (Math.abs(p.wishX) < 0.3) continue;
       for (const q of this.planks) {
         if (!q.gone) continue; const xe = q.x + d * this.pitch / 2, gap = (xe - p.pos.x) * d; if (gap < -0.15 || gap > 0.5) continue; const n = this.planks[q.i + d], top = n && !n.gone ? n.y : b.y, f = p.pos.y - 0.9 - top;
         if (f > -0.62 && f < 0.06 && p.vel.y < 2.4) { const v = p.body.linvel(); p.body.setLinvel({ x: d * Math.max(1.6, v.x * d), y: Math.max(v.y, 1.2 - f * 4.2), z: v.z }, true); }
