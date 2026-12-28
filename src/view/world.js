@@ -80,7 +80,6 @@ export class World {
       case 'rattle': cg?.kick(clamp(e.v * 0.3, 0.4, 1.6), { x: 0, y: 1, z: 0 }); break;
       case 'hit': cg?.kick(clamp(e.v * 0.35, 0, 5), e.dir); if (e.v > 1.7) this.fx.dust(_v.copy(e.pos), 5, clamp(e.v / 5, 0.5, 1.4)); if (e.v > 3.4) this.rig.shake(clamp(e.v * 0.035, 0, 0.3)); break;
       case 'crack': cg?.setHp(e.hp, e.pos, e.dmg); this.rig.shake(clamp(0.28 + e.dmg * 0.012, 0, 0.7)); for (const c of this.chars) { c.gasp(0.8); if (e.held && g.players.find((q) => q.idx === c.idx)?.grips) c.squashHit(2.2); } this.fx.dust(_v.copy(e.pos), 6, 0.8, [0.97, 0.95, 0.92]); this.chips(e.pos, clamp(e.dmg / 5, 2, 10)); break;
-      case 'strain': this.char(e.p)?.squashHit(1.2 + 1.6 * e.k); break;
       case 'burn': { const c = this.char(e.p); c?.squashHit(-3.2); c?.gasp(0.7); this.rig.shake(0.2); this.fx.dust(_v.copy(e.pos), 7, 0.9, [1, 0.98, 0.95]); if (c) for (let i = 0; i < 5; i++) this.sweat(c, 1); } break;
       case 'tired': this.char(e.p)?.squashHit(5); this.rig.shake(0.35); if (cg) { cg.kick(5, { x: 0, y: 1, z: 0 }); const c = cg.cur[0].p; this.fx.dust(_v.set(c.x, c.y + 0.2, c.z), 10, 1.3, [0.97, 0.95, 0.92]); this.chips(_v.set(c.x, c.y + 0.9, c.z), 9, 1.2); } { const c = this.char(e.p); if (c) for (let i = 0; i < 7; i++) this.sweat(c, 1); } break;
       case 'relief': for (const i of [e.p, e.by]) this.char(i)?.squashHit(-4.6); cg?.kick(4.5, { x: 0, y: 1, z: 0 }); this.fx.spark(_v.copy(e.pos), 26, [1, 0.92, 0.5], 1.4); break;

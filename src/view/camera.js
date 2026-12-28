@@ -109,13 +109,15 @@ export class CameraRig {
       const t = sc.t - sc.t1, rx = d.z, rz = -d.x; let side = 0; for (const p of ex) side += (p.pos.x - M.x) * rx + (p.pos.z - M.z) * rz; let dy = 0; for (const p of ex) dy += p.pos.y - M.y; // 화면 오른쪽 = (d.z, -d.x)
       let D = clamp((star.length > 1 ? 3.4 + sep * 1.5 : 3.7 + Math.max(0, sep - 1.4) * 0.75 + Math.abs(dy) * 0.8) + tall * 1.4, 3.4, 8) - 0.35 * sst(0, 1.6, t); if (!tall) D = Math.max(D, Math.abs(side) * 1.8); D = Math.min(D, Math.max(2.8, (sc.free ?? 9) * 0.92)); F = 40 + tall * 14;
       // 영수증이 올라오면 범인은 그 옆으로 비켜선다. 찌르는 손가락은 영수증 뒤에서 튀어나온다
-      const k = wide ? sst(0.05, 0.55, o.phaseT ?? 0) * (o.paper ? 1 : 0) : 0; if (star.length > 1) D += (clamp(sep * 3.1, 3.0, D) - D) * k;
-      const W = 2 * Math.tan(F * Math.PI / 360) * D * o.aspect; let off = star.length > 1 ? 0 : (sc.side || (side >= 0 ? 1 : -1)) * W * (0.255 * k + clamp(Math.abs(side) / W - 0.38, ex.length ? 0.03 : 0, 0.13) * (1 - k));
+      const k = wide ? sst(0.05, 0.55, o.phaseT ?? 0) * (o.paper ? 1 : 0) : 0; if (star.length > 1) D += (clamp(sep * 3.1, 3.0, D) - D) * k; else if (ex.length && Math.abs(side) > 1.2) D += (clamp(Math.abs(side) * 1.55, 2.6, D) - D) * k; // 친구도 영수증 반대쪽으로 다 나오게 다가선다
+      const W = 2 * Math.tan(F * Math.PI / 360) * D * o.aspect; let off = star.length > 1 ? 0 : (sc.side || (side >= 0 ? 1 : -1)) * W * ((ex.length ? 0.268 : 0.255) * k + clamp(Math.abs(side) / W - 0.38, ex.length ? 0.03 : 0, 0.13) * (1 - k));
       if (tall) { // 세로로 긴 화면: 두 사람의 양 끝이 폭에 꼭 들어오게 물러서고, 모자라면 화각을 넓힌다
         const X = [...ex, ...star].map((p) => (p.pos.x - M.x) * rx + (p.pos.z - M.z) * rz), lo = Math.min(...X), hi = Math.max(...X), need = hi - lo + 1.6; off = (lo + hi) / 2;
         D = clamp(need / (2 * Math.tan(27 * Math.PI / 180) * o.aspect), 4.2, Math.max(2.8, Math.min(7, (sc.free ?? 9) * 0.92))) - 0.35 * sst(0, 1.6, t); F = clamp(Math.atan(need / (2 * D * o.aspect)) * 114.6, 50, 84);
       }
       A.set(M.x + rx * off, M.y + 0.24 + clamp(dy, -1, 1) * 0.32 - tall * 0.5, M.z + rz * off); const ce = 1 / Math.hypot(1, sc.el); P.copy(A).addScaledVector(d, D * ce); P.y = M.y + 0.24 + D * ce * sc.el + tall * 0.1;
+      // 세로 화면은 영수증이 아래쪽을 다 덮는다. 고개를 숙여 얼굴을 영수증 위 빈 자리로 올린다
+      if (tall) { const h = Math.hypot(A.x - P.x, A.z - P.z), up = Math.atan2(M.y + 0.42 + Math.max(0, dy) * 0.5 - P.y, h) - Math.atan(0.56 * Math.tan(F * Math.PI / 360)), k2 = sst(0.05, 0.55, o.phaseT ?? 0) * (o.paper ? 1 : 0); A.y += (P.y + h * Math.tan(up) - A.y) * k2; }
     } else if (sc.kind !== 'break') {
       act = act.filter((p) => sc.shown.some((q) => q.idx === p.idx)); /* 곁에 아무도 안 남았으면 떨어지는 물건을 본다 */ const M = V(), I = o.lastCargo; if (act.length) for (const p of act) M.addScaledVector(p.pos, 1 / act.length); else M.set(I.x - d.x * 2.5, (this.fallY ??= I.y + 2), I.z - d.z * 2.5); if (act.length) this.fallY = M.y;
       const up = sc.kind === 'ascend', D = Math.min((up ? 7.6 : 7.4) + tall * 1.2, Math.max(3.2, (sc.free ?? 9) * 0.92)); const ce = 1 / Math.hypot(1, sc.el); P.copy(M).addScaledVector(d, D * ce); P.y = M.y + 0.4 + D * ce * sc.el; P.copy(this.fallP ??= P.clone()); // 사람이 떨어져도 카메라는 제자리에서 고개만 돌린다 (따라 내려가면 벽에 박힌다)

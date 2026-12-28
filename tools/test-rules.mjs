@@ -275,7 +275,7 @@ for (const map of ['hill', 'snow', 'neon', 'canyon']) {
   for (const [map, noun, s, deg, what] of [['hill', 'cake', 26, 0, '벽'], ['canyon', 'cake', 35, 45, '담'], ['snow', 'cake', 23, 45, '눈 담'], ['neon', 'cake', 44, 0, '난간']]) {
     const c = scrape(map, noun, s, deg)[0]; ok(c && c.dmg > 3 && c.dmg < 30 && c.how === 'swing', `매운맛에서 돌다가 한 번 스치면 금은 가도 3분의 1을 넘지 않는다: ${map}`, c ? `${c.how} -${c.dmg.toFixed(0)}` : '안 부딪힘'); ok(c && wallName(c.what, c.how) === what, `무엇에 박았는지 안다: ${what}`, c?.what);
   }
-  const g = new Game(RAPIER, { players: 1, seed: 7, map: 'hill', diff: 2 }); g.stage(makeCombo('quite', 'heavy', 'cake')); step(g, { ...NONE, grab: true }, 3, (q) => q.players[0].grips); const B = g.bump, away = { x: 1, y: 0, z: 0 }, W = P.walk; // away: 벽이 물건을 밀어낸 쪽
+  const g = new Game(RAPIER, { players: 1, seed: 7, map: 'hill', diff: 2 }); g.stage(makeCombo('quite', 'hot', 'cake')); step(g, { ...NONE, grab: true }, 3, (q) => q.players[0].grips); const B = g.bump, away = { x: 1, y: 0, z: 0 }, W = P.walk; // away: 벽이 물건을 밀어낸 쪽
   const going = (v) => { B.went = [[{ x: -v, y: 0, z: 0 }]]; }, lost = (o) => { g.hp = 100; g.phase = 'carry'; B.hit({ dir: away, what: 'wall', ...o }); g.drain(); return 100 - g.hp; };
   going(2); ok(B.swung(6, away) === 6 - W && B.swung(W, away) === 0, '걷는 빠르기까지는 걸어가 박은 것과 같다'); going(6); ok(B.swung(6, away) === 0, '미끄러지거나 달려가 박은 것은 휘두른 것이 아니다');
   going(2); const swing = lost({ dv: 6 }), whirl = lost({ dv: 12 }), walk = lost({ dv: W }), haz = lost({ dv: 6, haz: true }); going(6); const slide = lost({ dv: 6 });
